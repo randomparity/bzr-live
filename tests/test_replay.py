@@ -1435,10 +1435,12 @@ class ThroughTest(_EngineFixture):
         replies = self._full_run_replies()[:5]
         self._process(_FakeRun(replies), "replay", through="update-triage")
         run = _FakeRun()
+        opener = _FakeOpener()
         self.assertEqual(
-            self._process(run, "resume", through="update-triage"),
+            self._process(run, "resume", opener=opener, through="update-triage"),
             [("skipped", "create-checkout-race"), ("skipped", "update-triage")])
         self.assertEqual(run.calls, [])
+        self.assertEqual(opener.requests, [])
 
     def test_resume_through_settles_an_in_flight_record(self) -> None:
         self._new_journal()
@@ -1459,6 +1461,23 @@ class ThroughTest(_EngineFixture):
         self.assertIn("'comment-triage'", str(caught.exception))
         self.assertEqual(run.calls, [])
         self.assertIsNone(self.store.read("create-checkout-race"))
+
+    def test_resume_through_refuses_completed_records_further_on(self) -> None:
+        self._new_journal()
+        replies = self._full_run_replies()[:7]
+        self._process(_FakeRun(replies), "replay", through="attach-notes")
+        run = _FakeRun()
+        with self.assertRaises(ReplayError) as caught:
+            self._process(run, "resume", through="create-checkout-race")
+        self.assertIn("already has a journal record", str(caught.exception))
+        self.assertEqual(run.calls, [])
+
+    def test_resume_through_refuses_a_non_adjacent_later_record(self) -> None:
+        self._new_journal()
+        self._in_flight(self._event(self.scenario, "flag-review"))
+        with self.assertRaises(ReplayError) as caught:
+            self._process(_FakeRun(), "resume", through="update-triage")
+        self.assertIn("'flag-review'", str(caught.exception))
 
     def test_an_unknown_event_is_refused_before_anything_happens(self) -> None:
         for command in ("replay", "resume"):
