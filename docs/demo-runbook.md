@@ -24,8 +24,8 @@ the environment and `--server-url`, so nothing is written to your own `bzr` conf
 
 ## First run
 
-Set the session up. The checkpoint directory is a sibling of the checkout, because a
-checkpoint directory may not overlap the state it saves and both paths must be canonical.
+Set the session up. The checkpoint directory is a sibling of the checkout, which keeps the
+bundles and their keys out of the tree; its path and `state/`'s must be canonical.
 
 ```sh
 ROOT=$(pwd -P)
@@ -73,7 +73,8 @@ Each section below continues from the one above it: replay up to the event, veri
 checkpoint, run the demo, and restore the checkpoint. `verify` must report `0 divergences`; the
 `&&` keeps a failed step from saving a checkpoint under the boundary's name. If a replay is
 interrupted, run its block again with `resume` in place of `replay`.
-The claims it counts as unverifiable are recorded in [bzr-findings.md](bzr-findings.md).
+The claims `verify` counts as unverifiable are recorded in [bzr-findings.md](bzr-findings.md)
+or against a tracking issue, and each printed line gives its reason.
 Saving and restoring stop and restart the stack by themselves.
 
 To return to a boundary later, run its `restore` command in a session set up as above.
@@ -179,8 +180,8 @@ scripts/checkpoint restore post-release-cleanup-closed --store "$STORE" --runner
 ## Checkpoint recovery
 
 A restore replaces the database, Bugzilla's data and `state/` together, so it also recovers
-from a demo that went wrong or a reset. It works only with the checkout commit, `.env`,
-containers and `state/` path the checkpoint was saved with; after changing any of them, start
+from a demo that went wrong or a reset. It works only with the checkout commit, stack files,
+`.env`, containers and `state/` path the checkpoint was saved with; after changing any of them, start
 over and replay. A save never overwrites: remove `"$STORE/<name>"` before saving that name
 again. A failed restore leaves the bundle unchanged, so run it again. If a command reports a
 stale lock, or the stack stays down, follow [State and recovery](../README.md#state-and-recovery)
@@ -194,7 +195,7 @@ longer describes it, and the saved checkpoints, whose names a save would refuse 
 ```sh
 CONFIRM_RESET=1 make reset
 make up
-rm -rf -- "$STATE" "$STORE"
+rm -rf -- "${STATE:?set the session up first}" "${STORE:?set the session up first}"
 mkdir -m 700 "$STORE"
 uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --bzr "$BZR"
 ```
@@ -218,11 +219,12 @@ it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
 ## Full cleanup
 
 This removes the containers, volumes, locally built image, `.env`, actor keys and saved
-checkpoints of this checkout. See [Lifecycle commands](../README.md#lifecycle-commands).
+checkpoints of this checkout, from its root in any shell. See
+[Lifecycle commands](../README.md#lifecycle-commands).
 
 ```sh
 CONFIRM_CLEAN=1 make clean
-rm -rf -- "$STATE" "$STORE"
+rm -rf -- state "$(pwd -P)-checkpoints"
 ```
 
 ## Observed durations
