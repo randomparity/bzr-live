@@ -3,55 +3,58 @@
 ## Problem
 
 No runbook takes an operator to a named point in the canonical history and demonstrates
-`bzr` there. Some story text also claims more than the scenario leaves, and plain `verify`
-of a partial replay suggests only `resume`, which moves the fixture forward.
+`bzr` there. Some story text claims more than the scenario leaves, and plain `verify` of a
+partial replay suggests only `resume`, which moves the fixture forward.
 
 ## Scope
 
-- New `docs/demo-runbook.md`: a table of the four boundary events; one recipe per boundary
-  (replay or resume `--through`, `verify --through`, checkpoint save, restore) with a demo
-  (search; history; links; history, links and search after closure); one mutation demo at
-  intake ending in restore and a clean re-verify; first run, authoring, secrets, checkpoint
-  recovery, cleanup, measured durations and the unrun arm64 macOS proof. It links to
-  `README.md` rather than repeating it. `README.md` links to it.
-- `tests/test_canonical_scenario.py` parses the table and every `--through` in the runbook.
-- `resolve_ids` suggests `verify --through <event>` before `resume`. Message only.
+- New `docs/demo-runbook.md`, linked from `README.md`:
+  - prerequisites (the README list, uv, Python 3.11, `bzr` v0.11.0+), secrets, authoring,
+    checkpoint recovery and its preconditions, cleanup, links to `README.md`;
+  - one setup block naming `bzr`, canonical state and store paths, and a `bz` helper that
+    passes `rosa-marin`'s key by environment variable to `--server-url`;
+  - blocks that paste into bash 3.2 or zsh;
+  - a four-event table; per boundary: replay or resume, verify, save, restore, and a demo
+    with a stated observation (search; history; links; history and search after closure);
+  - one mutation demo at intake, ending in restore and a clean re-verify;
+  - measured durations, host facts, `bzr` revision, the unrun arm64 macOS proof.
+- `resolve_ids`: when the failing event has no journal record and has a predecessor,
+  suggest `verify --through <predecessor>` before `resume`. Message only.
 - Generator: rewrite the triage and final closing comments and the revised-patch
-  attachment description; regenerate. Events, names, order and field values are unchanged.
-- No ownership moves; no runner feature or format change. A `bzr` gap met live is recorded
-  in `docs/bzr-findings.md`, not worked around.
+  description; regenerate. Correct the matching README stopping-point rows.
+- No ownership, feature or format change. A `bzr` gap goes to `docs/bzr-findings.md`.
 
 ### Failure model
 
-- **Actors and deployments**
-  - A local operator running the disposable fixture on loopback.
+- **Actors and deployments:** a local operator on the disposable loopback fixture.
 - **Invariants and assets at stake**
-  - Published commands run as written and leave the fixture matching the scenario.
-  - Actor keys and checkpoint bundles stay owner-only and out of public text.
+  - Published commands run as written and end matching the scenario.
+  - Keys and checkpoint bundles stay owner-only and out of public text.
 - **Accepted failure classes**
-  - Published durations vary by host; they are observations.
+  - Durations vary by host.
   - Bug ids are not stable; recipes look them up.
-  - Journals and checkpoints from the old scenario digest go stale (ADR 0006).
-- **Covered elsewhere**
-  - Lifecycle and checkpoint failures: ADR 0005 and `README.md`.
+  - A new scenario digest or checkout commit stales journals or checkpoints.
+- **Covered elsewhere:** checkpoint failure handling, ADR 0005.
 
 ## Success
 
-- The test fails if a table event is missing, out of order, or if a `--through` in the
-  runbook names no boundary.
-- Every command in the runbook's fenced blocks ran as written, from this checkout, on the
-  committed scenario.
+- The parsed table names, and the set of `--through` arguments, each equal the four
+  boundaries; the table is in event order.
+- The runbook's shell blocks ran, in order, in one shell, on the committed scenario, with
+  each stated observation met.
 - Each boundary's `verify --through` reports zero divergences.
-- Old and new event streams differ only in the named text values.
+- Old and new event streams differ only in the named text, and each new sentence matches
+  the folded state at its boundary.
 
 ## Validation
 
-- Contract: boundary names. `Mode: focused-test`;
-  `tests.test_canonical_scenario`, red with the runbook absent; green
-  `uv run --python 3.11 python -m unittest tests.test_canonical_scenario`.
-- Contract: verify refusal message. `Mode: focused-test`; `tests.test_verify_journal`, red
-  on the missing `verify --through` text; green with the same runner.
-- Contract: story text. `Mode: focused-test`; the byte-identical regeneration test plus a
-  one-off diff of old and new events.
-- Contract: runbook recipes. `Mode: task-test-not-applicable`; they need a live fixture and
-  an operator, so the proof is one recorded live run, not a suite test.
+- Contract: boundary names. `Mode: focused-test`; `tests.test_canonical_scenario`, red with
+  the runbook absent; green `uv run --python 3.11 python -m unittest` on that module.
+- Contract: refusal message. `Mode: focused-test`; `tests.test_verify_journal`, red on the
+  missing suggestion; green with the same runner.
+- Contract: regenerated output. `Mode: focused-test`; byte-identical regeneration and
+  attachment-limit guards, red on stale files.
+- Contract: story truth. `Mode: task-test-not-applicable`; prose meaning has no executable
+  consumer, so fold the state once and diff old and new events.
+- Contract: recipes. `Mode: task-test-not-applicable`; they need a live fixture, so the
+  proof is one recorded live run.
