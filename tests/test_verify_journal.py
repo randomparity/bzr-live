@@ -648,7 +648,6 @@ class VerifierRunTest(_JournalFixture):
             self.assertEqual(call["env"][KEY_ENV], self.KEY)
 
 
-
 class VerifyThroughTest(_JournalFixture):
     """`verify --through <event>`: the journal and expectations stop at that event."""
 
