@@ -26,6 +26,15 @@ _RECONCILED_EXIT = -1     # the invocation's status did not decide this record
 _Record = InFlightRecord | CompletedRecord | None
 
 
+def require_declared(scenario: ValidatedScenario, through: str) -> None:
+    """Refuse a `--through` value that names no declared event."""
+    names = [event.name for event in scenario.events]
+    if through not in names:
+        raise ReplayError(
+            f"--through {through!r} names no event in scenario "
+            f"{scenario.name!r}; declared events, in order: {', '.join(names)}")
+
+
 class ReplayEngine:
     """Preconditions, the ordered event loop, and every journal write for one run."""
 
@@ -69,13 +78,6 @@ class ReplayEngine:
                     f"(found journal record {name!r}); use resume, or reset the fixture "
                     "and remove the journal directory")
 
-    def _require_declared(self, through: str) -> None:
-        names = [event.name for event in self._scenario.events]
-        if through not in names:
-            raise ReplayError(
-                f"--through {through!r} names no event in scenario "
-                f"{self._scenario.name!r}; declared events, in order: {', '.join(names)}")
-
     def _require_nothing_after(
             self, through: str, latest: Mapping[str, _Record]) -> None:
         """Refuse a stop point the journal has already gone past."""
@@ -90,7 +92,7 @@ class ReplayEngine:
 
     def _check_local_preconditions(self, through: str | None) -> dict[str, _Record]:
         if through is not None:
-            self._require_declared(through)
+            require_declared(self._scenario, through)
         for event in self._scenario.events:
             HANDLERS[event.action].check_supported(event)
         self._require_no_stray_records()
