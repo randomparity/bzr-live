@@ -1528,8 +1528,8 @@ class MainTest(unittest.TestCase):
                 code = exit_.code
         return code, errors.getvalue()
 
-    def test_through_reaches_the_engine_for_replay_and_resume(self) -> None:
-        for command in ("replay", "resume"):
+    def test_through_refuses_an_undeclared_name_for_every_command(self) -> None:
+        for command in ("replay", "resume", "verify"):
             for name in ("nope", ""):
                 with self.subTest(command=command, through=name):
                     code, errors = self._main(
@@ -1537,13 +1537,6 @@ class MainTest(unittest.TestCase):
                     self.assertEqual(code, 1)
                     self.assertIn(
                         f"{command} failed: --through {name!r} names no event", errors)
-
-    def test_verify_rejects_through(self) -> None:
-        for name in ("create-checkout-race", ""):
-            with self.subTest(through=name):
-                code, errors = self._main("verify", str(FIXTURE), "--through", name)
-                self.assertEqual(code, 2)
-                self.assertIn("--through applies to replay and resume", errors)
 
     def test_missing_actor_key_exits_one_with_a_replay_failed_message(self) -> None:
         from bzr_live.replay import __main__ as cli
