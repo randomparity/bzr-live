@@ -32,6 +32,15 @@ last event).
 Authoring rules the generator follows, because replay or verify fails otherwise:
 
 - Creates declare a version and no estimate, remaining hours, duplicate or custom field.
+- Status follows Bugzilla's stock workflow: CONFIRMED to IN_PROGRESS or RESOLVED;
+  IN_PROGRESS to CONFIRMED or RESOLVED; RESOLVED to CONFIRMED or VERIFIED; VERIFIED to
+  CONFIRMED. Every move to RESOLVED declares a resolution; no other move does.
+- A duplicate is never reopened or changed in status again: the verifier's fold keeps its
+  duplicate target.
+- Multi-select values are declared in sorted order, which the history comparison expects.
+- A private comment or attachment is written by an insider. A flag requestee on a restricted
+  bug is a member of its groups. An `attachment.update` declares no description: replay sends
+  it as the whole summary while the verifier expects the marked form.
 - Every declared update value differs from the current one. A new bug is already `CONFIRMED`
   (observed on the fixture), so that status is declared only as a reopening.
 - A multi-select custom field is written once per bug: Bugzilla's history records only the
@@ -49,7 +58,8 @@ change does not claim they are asserted.
 ### Failure model
 
 1. **Actors and deployments:** an operator or CI job running offline tests; an operator
-   loading the scenario into the loopback fixture with bzr v0.11.0.
+   loading the scenario into the loopback fixture with bzr v0.11.0 (the `bzr` on PATH may be
+   older and stops `verify` at the restricted bug, finding D12).
 2. **Invariants:** committed files equal the generator's output; the live replay and verify
    complete with 0 divergences; a payload `bzr` cannot express is recorded, never rewritten.
 3. **Accepted:** the live canonical run is not in CI, so a later change to replay, verify or
@@ -72,7 +82,9 @@ change does not claim they are asserted.
 4. A restricted bug is written by `bzr` and read back by the verifier.
 5. One full provision, replay and verify of the committed files on a fresh fixture with bzr
    v0.11.0 reports 0 divergences; the PR states durations, host facts and the bzr revision.
-6. Any new limit of `bzr` met while authoring is recorded in `docs/bzr-findings.md`.
+6. Any new limit of `bzr` met while authoring is recorded in `docs/bzr-findings.md`. If one
+   makes a declared value fail at replay or verify, the change stops and reports Success 5 as
+   unmet; the declaration is not dropped or weakened to pass.
 7. The four stopping points above exist in that order and the last one is the last event.
 
 ## Validation

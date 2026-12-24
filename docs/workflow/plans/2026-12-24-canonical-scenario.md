@@ -53,10 +53,12 @@ expects a `scenario` class attribute loaded in `setUpClass` through
 - Write `tests/test_canonical_scenario.py` first (red: no `scenarios/canonical`): counts;
   each content kind of spec Success 1; `HANDLERS[...].check_supported` over every event;
   `check_link_bound(fold(scenario))`; acyclic `blocks_graph`; the four boundary names in
-  order with the last one final; every update changes state (walk the events with a
-  state model: status, resolution, assignee, milestone, summary, set fields, custom
-  fields, flags, obsolete); multi-select written once per bug; no `cc` addition of a
-  server-added duplicate reporter; restricted bugs carry no edge and no time field;
+  order with the last one final and the state each leaves, from `fold()` of the events up to
+  it; every declared change moves state (compare `fold()` before and after each event, no
+  second state model); status moves follow the spec's workflow; duplicates are not changed
+  again; multi-select sorted and written once per bug; no `cc` addition of a server-added
+  duplicate reporter; restricted bugs carry no edge and no time field, and their flag
+  requestees are members; private attachments come from insiders;
   regeneration into a `TemporaryDirectory` is byte-identical and has the same file set.
 - Write the generator: narrative tables (one block per component: summary, symptom, cause),
   duplicate reports, release trackers, hand-listed dependency clusters and restricted bugs;
@@ -76,10 +78,13 @@ expects a `scenario` class attribute loaded in `setUpClass` through
 
 ## Task 4: live proof
 
-- Shake out with `replay --through` / `verify --through` on the fixture, using
-  `scripts/checkpoint` so a late failure does not replay from the start.
-- Fix divergences in the generator (never by weakening a declared value to hide a `bzr` gap;
-  record the gap instead), regenerate, rerun tests.
+- Use `BZR_LIVE_BZR` (v0.11.0) and pass it as `--bzr`; check `--version` first.
+- Shake out with `replay --through` / `verify --through`. A generator edit changes the digest
+  and invalidates journals, so restore the post-provision checkpoint (none if
+  `resources.json` changed), remove the journal directory and replay from the start.
+  A `resume` from a checkpoint is only for a transient failure on unchanged files.
+- Fix authoring mistakes in the generator, regenerate, rerun tests. A `bzr` gap is recorded
+  and stops the run per spec Success 6.
 - On the final committed files: `CONFIRM_RESET=1 make reset && make up`, then provision,
   replay, verify, timed. Expected: `0 divergences`. Record durations, host facts and
   `bzr --version` in the PR body.
