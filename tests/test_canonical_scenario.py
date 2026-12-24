@@ -146,6 +146,12 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
         self.assertGreater(
             sum(b.scalars.get("target_milestone", "").endswith("m-4-1")
                 for b in cleanup.values()), 10)
+        done = {"RESOLVED", "VERIFIED"}
+        for alias, bug in cleanup.items():
+            if bug.scalars.get("status") in done or bug.duplicate_of is not None:
+                continue
+            self.assertFalse(bug.scalars.get("target_milestone", "").endswith("m-4-0"), alias)
+            self.assertNotIn("release-blocker", bug.names.get("keywords", ()), alias)
 
     def _state(self, last):
         return fold(_Prefix(self.scenario, last + 1)).bugs
@@ -180,6 +186,12 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
                 current = before.scalars.get("status", "CONFIRMED")
                 self.assertIn(status, WORKFLOW[current], event.name)
             self.assertEqual("resolution" in values, status == "RESOLVED", event.name)
+
+    def test_blockers_are_linked_and_marked_before_they_are_fixed(self):
+        for event, before, values in self._walk():
+            if event.name.startswith(("link-", "mark-blocker-")):
+                self.assertNotIn(
+                    before.scalars.get("status"), {"RESOLVED", "VERIFIED"}, event.name)
 
     def test_custom_field_values_survive_the_history_comparison(self):
         """Bugzilla records only the added members of a multi-select, in catalog order."""

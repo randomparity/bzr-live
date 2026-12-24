@@ -1274,11 +1274,15 @@ class Stream:
 def build_bugs():
     bugs = {}
     number = 0
+    linked = {key for cluster in CLUSTERS for edge in cluster for key in edge}
+    linked |= {key for keys in TRACKERS.values() for key in keys}
     for position, (_, component, _) in enumerate(COMPONENTS):
         lines = ISSUES[component].strip().split("\n")
         for index in range(len(lines) // 3):
             summary, symptom, cause = lines[3 * index:3 * index + 3]
             track = pick(TRACKS, index + position * 4)
+            if f"{component}:{index}" in linked:
+                track = "verified"  # nothing that blocks 4.0 is left open when it ships
             filed = {9: "triage", 10: "blocker"}.get(index, "intake")
             bugs[f"{component}:{index}"] = Bug(
                 number, component, summary, symptom, cause, track, filed)
@@ -1341,13 +1345,13 @@ def keywords_for(bug):
         ("regression", ("after upgrading", "since", "after the", "stopped")),
     )
     for keyword, needles in rules:
-        if any(needle in text for needle in needles):
+        if any(re.search(rf"\b{needle}", text) for needle in needles):
             chosen.append(keyword)
     if bug.restricted and "security" not in chosen:
         chosen.append("security")
     if bug.number % 9 == 3:
         chosen.append("customer-reported")
-    return chosen[:3] or ["customer-reported"]
+    return chosen[:3]
 
 
 def triage(stream, bug):
@@ -1355,6 +1359,8 @@ def triage(stream, bug):
     changes = {"assignee": ref(f"actor:{bug.owner}"),
                "milestone": ref(f"milestone:{milestone_of(bug, 'm-4-0')}")}
     keywords = keywords_for(bug)
+    if "release-blocker" in bug.keywords:
+        keywords.append("release-blocker")
     if set(keywords) != set(bug.keywords):
         bug.keywords = keywords
         changes["keywords"] = [ref(f"keyword:{k}") for k in keywords]
@@ -1364,7 +1370,7 @@ def triage(stream, bug):
             bug.cc = [*bug.cc, watcher]
             changes["cc"] = [ref(f"actor:{name}") for name in bug.cc]
     if bug.number % 19 == 4:
-        changes["summary"] = f"{bug.summary} (confirmed on {version_of(bug)})"
+        changes["summary"] = f"{bug.summary} (confirmed on {version_of(bug)[-3:].replace('-', '.')})"
     stream.update("triage", bug, actor, **changes)
 
 
@@ -1405,7 +1411,7 @@ def fixer(bug):
 def fix(stream, bug):
     actor = fixer(bug)
     stream.update("resolve", bug, actor, status="RESOLVED", resolution="FIXED")
-    if bug.number % 8 == 2:
+    if bug.number % 16 == 2:
         stream.comment("note-fix", bug, actor, pick(FIXED, bug.number))
 
 
@@ -1413,31 +1419,39 @@ def extras(stream, bug):
     """Evidence around a fix: patches, review flags, work time, classification."""
     actor = fixer(bug)
     number = bug.number
-    if number % 6 == 0:
+    if number % 8 == 0:
         first = stream.attach(bug, actor, "patch", "fix-patch", "Proposed fix")
-        if number % 12 == 0:
+        if number % 16 == 0:
             stream.obsolete(bug, actor, first)
             stream.attach(bug, actor, "patch-v2", "revised-patch",
                           "Proposed fix, revised after review")
-    if number % 7 == 1:
+    if number % 11 == 1:
         reviewer = bug.staff(DEVELOPERS[bug.product], 1)
         stream.flag("ask-review", bug, actor, "review", "?", reviewer)
         stream.flag("grant-review", bug, reviewer, "review", "+")
-    if number % 4 == 1 and not bug.restricted:
+    if (number % 4 == 1 or number % 10 == 2) and not bug.restricted:
         hours = pick(("0.5", "1", "1.5", "2.25", "3", "4.5"), number)
         stream.add("log-time", bug.alias, actor, "bug.worktime", {
             "bug": ref(f"bug:{bug.alias}"), "hours": hours,
             "comment": f"Investigated and fixed: {bug.summary.lower()}."})
 
 
+SURFACES = {  # the clients each product's bugs can show up on
+    "storefront": (("web",), ("api", "web")),
+    "mobile": (("android", "ios"), ("android",), ("ios",)),
+    "payments": (("api",), ("api", "web")),
+    "fulfillment": (("api", "web"), ("web",)),
+    "identity": (("api", "web"), ("android", "ios", "web")),
+    "insights": (("web",), ("api",)),
+}
+
+
 def classify(stream, bug):
     values = {"risk": pick(("low", "medium", "high"), bug.number // 3),
               "root_cause": pick(("logic", "configuration", "data", "concurrency"),
                                  bug.number // 5)}
-    if bug.number % 8 == 0:
-        values["surfaces"] = list(pick(
-            (("web",), ("android", "ios"), ("api", "web"), ("android", "ios", "web")),
-            bug.number // 8))
+    if bug.number % 10 == 0:
+        values["surfaces"] = list(pick(SURFACES[bug.product], bug.number // 10))
     if bug.number % 7 == 0:
         values["customer_ticket"] = f"HL-{40000 + bug.number * 13}"
     stream.custom(bug, bug.staff(TRIAGERS, 1), **values)
@@ -1457,7 +1471,7 @@ def plan_lifecycle(stream, bug):
     track = bug.track
     step(bug.filed, plan_create, stream, bug)
     if track == "watch":
-        if bug.number % 3 == 0:
+        if bug.number % 6 == 0:
             step(bug.filed, stream.comment, "add-detail", bug, bug.staff(REPORTERS, 3),
                  "Still happening today. Happy to provide more detail if it helps.")
         return
@@ -1472,23 +1486,20 @@ def plan_lifecycle(stream, bug):
              status="RESOLVED", resolution=resolution)
         return
     step(first, triage, stream, bug)
-    if bug.number % 16 == 5:
+    if bug.number % 32 == 5:
         step(first, stream.comment, "reproduce", bug, bug.staff(TESTERS),
              pick(REPRO, bug.number).format(symptom=bug.symptom))
-    if bug.number % 4 == 0:
+    if bug.number % 5 == 0:
         step(first, classify, stream, bug)
     if bug.number % 10 == 2 and not bug.restricted:
         step(first, estimate, stream, bug)
     if track in ("backlog", "deferred"):
         phase = first if track == "backlog" else "blocker"
-        if bug.number % 2:
+        if bug.number % 4 == 1:
             step(phase, stream.comment, "defer", bug, bug.staff(TRIAGERS, 2),
                  "Real but not urgent. Keeping it on the list for after the release.")
-        if bug.number % 2:
-            step("cleanup", stream.update, "retarget", bug, "rosa-marin",
-                 milestone=ref(f"milestone:{milestone_of(bug, 'm-4-1')}"))
         return
-    if track == "reopened" or (track == "verified" and bug.number % 2):
+    if track == "reopened" or (track == "verified" and bug.number % 4 == 1):
         step(first, stream.update, "start", bug, fixer(bug), status="IN_PROGRESS")
     if track == "reopened":
         step(first, fix, stream, bug)
@@ -1499,13 +1510,13 @@ def plan_lifecycle(stream, bug):
         step("cleanup", fix, stream, bug)
         step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 1), status="VERIFIED")
         return
-    if bug.number % 3:
+    if bug.number % 3 == 0:
         step("blocker", analyse, stream, bug)
     step("blocker", extras, stream, bug)
     step("blocker", fix, stream, bug)
     if track == "verified":
         step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 1), status="VERIFIED")
-        if bug.number % 6 == 0:
+        if bug.number % 12 == 0:
             step("cleanup", stream.comment, "checked", bug, bug.staff(TESTERS, 1),
                  pick(CHECKED, bug.number))
 
@@ -1529,18 +1540,26 @@ def private_notes(stream, bugs):
                 private=True)))
 
 
+def evidence_for(bug):
+    """(label, asset, description) of the evidence this kind of report would carry."""
+    text = f"{bug.summary} {bug.symptom}".lower()
+    if re.search(r"\b(slow|time out|times out|seconds|latency)", text):
+        if bug.product == "insights":
+            return "plan", "query-plan", "Query plan for the slow request"
+        return "capture", "har", "Network capture of the slow request"
+    if bug.product == "mobile" and "crash" in text:
+        return "trace", "stack-trace", "Stack trace from an affected device"
+    if bug.product in ("payments", "fulfillment"):
+        return "log", "request-log", "Server log around the failure"
+    return "repro", "repro", "Steps to reproduce"
+
+
 def evidence(stream, bugs):
     """Reporter and tester attachments unrelated to a patch, and needinfo round trips."""
-    kinds = (("repro", "repro", "Steps to reproduce"),
-             ("capture", "har", "Network capture of the failing request"),
-             ("trace", "stack-trace", "Stack trace from an affected device"),
-             ("log", "request-log", "Server log around the failure"),
-             ("plan", "query-plan", "Query plan for the slow request"))
     chosen = [b for b in bugs.values() if b.track != "watch"]
-    for index, bug in enumerate(chosen[2::12]):
-        label, asset, description = pick(kinds, index)
-        phase = bug.filed
-        bug.steps.insert(1, (phase, lambda b=bug, x=label, y=asset, z=description: stream.attach(
+    for bug in chosen[2::18]:
+        label, asset, description = evidence_for(bug)
+        bug.steps.insert(1, (bug.filed, lambda b=bug, x=label, y=asset, z=description: stream.attach(
             b, b.staff(TESTERS, 3), x, y, z)))
     for index, bug in enumerate(chosen[4::26]):
         asker = bug.staff(TRIAGERS, 1)
@@ -1583,7 +1602,7 @@ def dependencies(stream, bugs):
     for cluster in CLUSTERS:
         for blocker, blocked in cluster:
             link(stream, bugs, index, blocker, blocked)
-            if index % 3 == 0:
+            if index % 6 == 0:
                 stream.comment("explain-link", bugs[blocker], pick(TRIAGERS, index + 1),
                                f"This blocks '{bugs[blocked].summary}'. Fix order matters.")
             index += 1
@@ -1600,8 +1619,8 @@ def dependencies(stream, bugs):
                assignee=ref("actor:rosa-marin"),
                milestone=ref(f"milestone:{milestone_of(tracker, 'm-4-0')}"),
                keywords=[ref("keyword:release-blocker")])
-        stream.flag("ask-signoff", tracker, "rosa-marin", "signoff", "?",
-                    pick(TESTERS, position))
+        tracker.signer = pick(TESTERS, position)
+        stream.flag("ask-signoff", tracker, "rosa-marin", "signoff", "?", tracker.signer)
         bugs[f"tracker:{product}"] = tracker
     linked = sorted({key for cluster in CLUSTERS for edge in cluster for key in edge}
                     | {key for keys in TRACKERS.values() for key in keys})
@@ -1639,6 +1658,34 @@ def followups(stream, bugs):
         bugs[f"followup:{position}"] = bug
 
 
+def ship(stream, bugs):
+    """Sign off and close the release trackers, then move what is still open to 4.1."""
+    for key, tracker in bugs.items():
+        if key.startswith("tracker:"):
+            stream.flag("grant-signoff", tracker, tracker.signer, "signoff", "+")
+            stream.update("close-tracker", tracker, "rosa-marin",
+                          status="RESOLVED", resolution="FIXED")
+    milestones, closed = {}, set()
+    for event in stream.events:
+        payload = event["payload"]
+        if event["action"] == "bug.create":
+            alias, values = payload["alias"], payload
+        elif event["action"] == "bug.update":
+            alias, values = payload["bug"]["ref"].removeprefix("bug:"), payload["set"]
+        else:
+            continue
+        if "milestone" in values:
+            milestones[alias] = values["milestone"]["ref"]
+        if "duplicate_of" in values or values.get("status") in ("RESOLVED", "VERIFIED"):
+            closed.add(alias)
+        elif "status" in values:
+            closed.discard(alias)
+    for bug in bugs.values():
+        if bug.alias not in closed and milestones.get(bug.alias, "").endswith("m-4-0"):
+            stream.update("retarget", bug, "rosa-marin",
+                          milestone=ref(f"milestone:{milestone_of(bug, 'm-4-1')}"))
+
+
 def build_events():
     stream = Stream()
     bugs = build_bugs()
@@ -1662,13 +1709,19 @@ def build_events():
         "4.0 is out. Fixes are verified and the remaining work has moved to 4.1.",
     )
     for number, phase in enumerate(PHASES):
+        if phase == "blocker":
+            # File this phase's reports, then link, so analysis and fixes follow the links.
+            for bug in bugs.values():
+                if bug.filed == phase:
+                    bug.steps.pop(0)[1]()
+            dependencies(stream, bugs)
         queues = [[s for p, s in bug.steps if p == phase] for bug in bugs.values()]
         for turn in range(max(map(len, queues))):
             for queue in queues:
                 if turn < len(queue):
                     queue[turn]()
-        if phase == "blocker":
-            dependencies(stream, bugs)
+        if phase == "cleanup":
+            ship(stream, bugs)
         stream.events.append({
             "format_version": 1, "name": CLOSERS[number], "actor": ref("actor:rosa-marin"),
             "action": "bug.comment",
