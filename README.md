@@ -177,23 +177,25 @@ repository has filed. Today that is a group-restricted bug's `bug links` read, w
 finding [D12](docs/bzr-findings.md#d12) makes report the bug as absent. `verify` stops and
 names the defect and its upstream issue rather than reporting an unverifiable claim.
 [ADR 0015](docs/adr/0015-unreadable-declared-value-fails-the-run.md) records why, and what
-retires it. Nothing triggers it at present — no committed scenario declares a bug group.
+retires it. The smoke scenario restricts one bug, so it needs a `bzr` carrying the
+[bzr#719](https://github.com/randomparity/bzr/issues/719) fix — v0.11.0, the revision CI
+builds, has it; a build without it stops `verify` here.
 
 Smoke scenario
 --------------
 
 `scenarios/smoke/` is the committed 20-bug scenario. It spans two products and four
-components with five actors, and its 47 events exercise every supported action: a
+components with five actors, and its 48 events exercise every supported action: a
 cross-product dependency chain three deep, a diamond spanning both products, a duplicate
 pair, a reopening cycle, public and private comments, attachments with an obsolescence,
-flags with and without a requestee, work time, keywords, milestones, and text,
-single-select and multi-select custom fields.
+flags with and without a requestee, work time, keywords, milestones, a bug restricted to a
+group, and text, single-select and multi-select custom fields.
 
 Two tiers prove it. The offline tier needs no server and runs with the rest of the suite:
 
     uv run --python 3.11 python -m unittest tests.test_smoke_scenario
 
-Fourteen assertions cover the topology and coverage invariants, including the scenario
+Fifteen assertions cover the topology and coverage invariants, including the scenario
 digest, which is pinned so that editing the fixture is a deliberate change. Six are guards:
 the insider group behind private comments, the 255-byte attachment summary ceiling, the rule
 that any create declaring an assignee or a dependency edge is filed by an actor declaring
@@ -204,11 +206,6 @@ failures a live run would raise anyway into a container-free run; only the third
 substitution Bugzilla makes silently, and on this image even that is unreachable, because
 stock Bugzilla grants `editbugs` to every account by regexp. The offline tier's value is
 speed and no Docker, not extra reach.
-
-The three group guards assert nothing today, because no scenario declares a bug `groups`
-value and each iterates an empty set. They are here so the first one that does is checked
-without a container. [ADR 0015](docs/adr/0015-unreadable-declared-value-fails-the-run.md)
-records why none declares one yet.
 
 The live tier runs ten stages against the running fixture:
 
@@ -249,17 +246,18 @@ requirements bear on the revision, and only one of them is a measurement:
   here, because no run has established it.
 
 So `5fb99362` is where the D6 defect stops, not a floor this repository has evidence for. Use
-`b80303b7` or later, and treat anything below `63abb94e` as untested. The script prints the
+`b80303b7` or later, and treat anything below `63abb94e` as untested. The restricted bug
+raises that: the scenario now needs the bzr#719 fix noted above. The script prints the
 `bzr` revision as its first line for this reason — the same scenario passes or fails on that
 revision alone.
 
-Observed: **47 events replayed in 72.80s**, then **69 checks verified in 56.94s**, and after
-the checkpoint round trip the same **69 checks re-verified in 59.02s** — every run reporting
-0 divergences and 4 unverifiable claims. Each figure covers its own stage alone, excluding
-provisioning and `make up`. Measured on Apple M5 Max, macOS (Darwin 25.6.0, arm64), Docker
-29.7.2, with `bzr 0.8.3-dev (63abb94e)`, against a fixture reset immediately beforehand.
-Provisioning the 28 resources, `make up`, and the checkpoint save and restore are each
-separate intervals and are not included.
+Observed, on the scenario before it restricted a bug: **47 events replayed in 72.80s**, then
+**69 checks verified in 56.94s**, and after the checkpoint round trip the same **69 checks
+re-verified in 59.02s** — every run reporting 0 divergences and 4 unverifiable claims. Each
+figure covers its own stage alone, excluding provisioning and `make up`. Measured on Apple
+M5 Max, macOS (Darwin 25.6.0, arm64), Docker 29.7.2, with `bzr 0.8.3-dev (63abb94e)`,
+against a fixture reset immediately beforehand. Provisioning the 28 resources, `make up`,
+and the checkpoint save and restore are each separate intervals and are not included.
 
 Those figures were produced under `/bin/bash` 3.2.57, which `make smoke` resolves from
 `PATH` on this machine. Ordinary failures propagate correctly there — issue #20's run was

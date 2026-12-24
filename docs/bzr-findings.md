@@ -843,20 +843,24 @@ the operator's authorization. It cross-links [bzr#713](https://github.com/random
 and argues the compounding: #713 leaves the read anonymous, and this entry makes an anonymous
 links read indistinguishable from a deleted bug.
 
-**What the fixture does.** Refuses, naming this entry and `bzr#719` at the point of failure
-(`src/bzr_live/verify/runner.py`, `Verifier._links`) — and **no committed scenario triggers it
-today.** The verifier reads every bug's topology unconditionally, so any scenario declaring a
-bug group stops `verify` here whatever else it gets right, and the refusal unwinds
-`Verifier.run` before it prints, so the verify stage would report no assertions at all.
+**Observed at `bzr 0.11.0 (5137b98f)`.** *2026-12-24, `make smoke` against a freshly built
+fixture, with `scenarios/smoke` declaring `restrict-refund-rounding` again (issue #42).*
+The replay applied the restriction, and `verify`, reading as `admin-ops`, read the restricted
+bug's links on the default transport and reported 70 checks, 0 divergences, both before the
+checkpoint save and after the restore. The refusal described below did not fire.
 
-Issue #42 wrote such a scenario, measured that cost, and held the data back rather than turning
-a merge gate red on both CI arms until upstream moves. That is not caution about an unproven
-risk: the scenario ran, on this fixture and again on CI's `x86_64-linux` runner, and both
-stopped here.
-[ADR 0015](adr/0015-unreadable-declared-value-fails-the-run.md) records the decision, the cost
-ADR 0008's *Considered & rejected* predicted in exactly these terms — "a gate that is always
-red is a gate nobody reads" — and the condition that retires it. The rule is latent: it fires
-the first time a scenario genuinely needs a bug group.
+**What the fixture does.** Refuses, naming this entry and `bzr#719` at the point of failure
+(`src/bzr_live/verify/runner.py`, `Verifier._links`). The verifier reads every bug's topology
+unconditionally, so on a `bzr` that has this defect a scenario declaring a bug group stops
+`verify` here whatever else it gets right, and the refusal unwinds `Verifier.run` before it
+prints, so the verify stage reports no assertions at all.
+
+Issue #42 first wrote such a scenario, measured that cost, and held the data back rather than
+turning a merge gate red on both CI arms. That was not caution about an unproven risk: the
+scenario ran, on this fixture and again on CI's `x86_64-linux` runner, and both stopped here.
+[ADR 0015](adr/0015-unreadable-declared-value-fails-the-run.md) records that decision and the
+cost ADR 0008's *Considered & rejected* predicted in exactly these terms — "a gate that is
+always red is a gate nobody reads".
 
 The refusal retires itself: when the read succeeds the rewrite never fires, so nothing here
 has to be removed. Two alternatives were rejected. Routing the links reads through
