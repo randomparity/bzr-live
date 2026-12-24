@@ -20,8 +20,8 @@ btrfs state root replay fails at its first event on a stale directory listing.
   - measured durations, host facts, `bzr` revision, the unrun arm64 macOS proof.
 - `resolve_ids`: when the failing event has no journal record and has a predecessor,
   suggest `verify --through <predecessor>` before `resume`. Message only.
-- Generator: rewrite the triage and final closing comments, the revised-patch description
-  and the renamed blocker's quoted title; regenerate. Correct the matching README stopping-point rows.
+- Generator: fix the triage and final closing comments, revised-patch description and
+  quoted blocker title; regenerate. Correct the matching README stopping-point rows.
 - `JournalStore._records` rewinds its retained descriptor before listing.
 - No ownership, feature or format change. A `bzr` gap goes to `docs/bzr-findings.md`.
 
