@@ -1,0 +1,3 @@
+Seq Scan on events  (rows=48210334)
+  Filter: (day >= '2025-01-01')
+Planning time 2 ms, execution time 41877 ms

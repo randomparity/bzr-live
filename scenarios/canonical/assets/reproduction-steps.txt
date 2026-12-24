@@ -1,0 +1,4 @@
+1. Sign in with a test account.
+2. Add two items and open checkout.
+3. Change the delivery address, then return to review.
+4. Observe the order summary.

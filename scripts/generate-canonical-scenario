@@ -1,0 +1,1747 @@
+#!/usr/bin/env python3
+"""Write scenarios/canonical/ (ADR 0016): Harborline's commerce platform around release 4.0.
+
+Usage: scripts/generate-canonical-scenario [OUTPUT_DIR]
+
+Deterministic and standard library only: fixed narrative tables, index arithmetic, no
+randomness, clock or environment input. The committed output must equal what this writes,
+so change the scenario here and regenerate; never edit the files by hand.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NAME = "canonical"
+PHASES = ("intake", "triage", "blocker", "cleanup")
+CLOSERS = (
+    "intake-closed",
+    "active-triage-closed",
+    "release-blocker-analysis-closed",
+    "post-release-cleanup-closed",
+)
+
+# name, description, version slugs, milestone prefix
+PRODUCTS = (
+    ("storefront", "Web storefront: catalog, cart, search and reviews", "store"),
+    ("mobile", "Customer mobile application for Android and iOS", "mobile"),
+    ("payments", "Card processing, ledger, refunds and subscriptions", "pay"),
+    ("fulfillment", "Warehouse, shipping, returns and stock", "ship"),
+    ("identity", "Sign-in, sessions, accounts and permissions", "id"),
+    ("insights", "Event ingestion, pipelines, dashboards and exports", "data"),
+)
+
+# product, component, description
+COMPONENTS = (
+    ("storefront", "catalog", "Product listing and product pages"),
+    ("storefront", "cart", "Cart contents, coupons and totals"),
+    ("storefront", "search", "Search, filters and ranking"),
+    ("storefront", "reviews", "Customer reviews and ratings"),
+    ("mobile", "app-shell", "Startup, navigation and theming"),
+    ("mobile", "offline-sync", "Local store and synchronisation"),
+    ("mobile", "push", "Push notification registration and delivery"),
+    ("mobile", "deep-links", "Universal links and in-app routing"),
+    ("payments", "gateway", "Card authorisation and capture"),
+    ("payments", "ledger", "Double-entry ledger and settlement"),
+    ("payments", "refunds", "Full and partial refunds"),
+    ("payments", "subscriptions", "Recurring billing and plan changes"),
+    ("fulfillment", "warehouse", "Picking, packing and handhelds"),
+    ("fulfillment", "shipping", "Carrier labels, rates and tracking"),
+    ("fulfillment", "returns", "Return authorisation and inspection"),
+    ("fulfillment", "inventory", "Stock levels and reservations"),
+    ("identity", "login", "Password, passkey and federated sign-in"),
+    ("identity", "sessions", "Session and token lifetime"),
+    ("identity", "accounts", "Profile, address book and account closure"),
+    ("identity", "permissions", "Staff roles and entitlements"),
+    ("insights", "ingest", "Event collection and validation"),
+    ("insights", "pipelines", "Batch and streaming transforms"),
+    ("insights", "dashboards", "Operational and commercial dashboards"),
+    ("insights", "exports", "Scheduled and ad hoc exports"),
+)
+
+# Eleven issues per component, three lines each: summary, what was seen, why it happened.
+# A summary starting "!s " is restricted to the security group, "!p " to the partner group.
+ISSUES = {}
+
+ISSUES["catalog"] = """
+Product page shows the list price after a sale has started
+A 09:00 sale still shows the full price on product pages until about 09:20.
+The page cache key ignores the price-book revision, so entries live out their full TTL.
+Variant picker keeps a sold-out size selected
+Choosing a colour with no medium leaves medium selected and the add button enabled.
+The picker restores the previous size without checking the new colour's availability.
+Breadcrumbs point at a retired category
+Products moved in the spring restructure still link to the old category and 404.
+Breadcrumbs are built from the import-time path instead of the current tree.
+Image zoom loads the thumbnail at full width
+Zooming on a desktop screen shows a blurred 320 pixel image stretched to fit.
+The srcset lists the thumbnail last, so the browser treats it as the widest candidate.
+Listing pagination repeats items across pages
+Sorting by newest shows the same four products at the end of page one and on page two.
+The sort has no tie-breaker and products imported in one batch share a timestamp.
+Unit price is wrong for multipacks
+A six pack shows the price per pack labelled as price per item.
+Unit price divides by the variant count instead of the pack quantity.
+Out-of-stock badge ignores the selected warehouse region
+Items stocked only in the eastern region show as available everywhere.
+The badge sums stock across regions before the delivery address is known.
+Structured data publishes a price with the wrong currency
+Search engines show euro amounts labelled as dollars for the German storefront.
+The JSON-LD template hard-codes the default currency code.
+Compare table drops attributes with long names
+Comparing two blenders omits the row for maximum ice crushing capacity.
+Attribute keys are truncated to 32 characters when the table is pivoted.
+Recently viewed strip shows discontinued products
+Visitors see items that were withdrawn months ago and click through to an error.
+The strip reads identifiers from local storage and never re-checks publication state.
+Gift card page allows a zero amount
+Typing 0 in the custom amount field lets the customer reach the payment step.
+Only the preset buttons apply the minimum; the free text field is unvalidated.
+"""
+
+ISSUES["cart"] = """
+Cart charges shipping twice after an address change
+Editing the delivery address at review adds a second shipping line to the total.
+The recalculation appends a new shipping adjustment without removing the old one.
+Coupon stays applied after its items are removed
+Removing the only eligible item keeps the discount and can drive a line negative.
+Eligibility is evaluated when the coupon is entered and never re-evaluated.
+Merged guest cart loses quantities at sign-in
+Three units added as a guest become one unit after logging in.
+The merge keeps the signed-in line and discards the guest quantity on conflict.
+Cart total is stale after removing a line item
+The list updates but the previous total stays until the page is reloaded.
+The totals component memoises on line count and misses a removal plus an addition.
+Save for later forgets the chosen variant
+Moving a saved shirt back to the cart restores the default colour.
+The saved entry stores the product identifier rather than the variant identifier.
+Free shipping banner counts tax toward the threshold
+The banner promises free shipping and the charge still appears at payment.
+The banner sums gross prices while the rate engine compares net merchandise value.
+Quantity field accepts fractions
+Entering 1.5 produces a line that the warehouse export rejects overnight.
+The client input has no step constraint and the server parses a decimal.
+Cart page times out with more than a hundred lines
+Business buyers with large carts see a gateway error instead of their cart.
+Each line issues its own stock reservation query during render.
+Currency switcher leaves old prices on saved carts
+A cart saved in pounds shows pound amounts with a euro symbol after switching.
+Line prices are cached without the currency in the key.
+Express checkout button ignores a minimum order rule
+A restricted category can be bought below its minimum through the express button.
+The express path builds the order without running the cart validation chain.
+Estimated delivery date skips public holidays
+Orders placed before a holiday promise delivery on a day carriers do not run.
+The estimator adds business days from a calendar with weekends only.
+"""
+
+ISSUES["search"] = """
+Search returns nothing for hyphenated model numbers
+Searching KX-200 finds no results while KX200 finds the kettle.
+The tokenizer splits on hyphens at query time but not at index time.
+Price filter excludes items priced exactly at the upper bound
+A 50 to 100 filter hides everything priced at 100.
+The range query uses a strict less-than for the upper bound.
+Suggestions keep offering a deleted product
+The type-ahead still completes to an item removed last quarter.
+The suggestion index is rebuilt weekly and ignores deletion events.
+Sorting by rating puts unrated items first
+Products without reviews outrank five star products.
+Missing ratings are indexed as null, which sorts above any number.
+Synonym list is ignored for plural terms
+Couch finds sofas but couches returns only cushions.
+Synonyms are expanded before stemming.
+Filter counts disagree with the number of results
+The sidebar says 14 blue items and selecting blue shows 9.
+Counts are computed per variant while results are grouped per product.
+Accented queries miss unaccented titles
+Searching creme brulee with accents returns no torches or ramekins.
+The query analyzer lacks the folding filter that the index analyzer applies.
+Zero results page repeats the query unescaped
+A query containing angle brackets breaks the layout of the empty state.
+The template inserts the query into a heading without encoding it.
+Boosted products stay boosted after the campaign ends
+Winter coats still lead results in late spring.
+Campaign boosts are stored without an end date and never expire.
+Search latency spikes during nightly reindex
+Queries take over four seconds between 02:00 and 02:40.
+The reindex writes into the live index instead of building an alias swap target.
+Category pages ignore the in-stock only toggle
+The toggle works on search results and does nothing on category listings.
+Category listings use a separate query builder that never reads the flag.
+"""
+
+ISSUES["reviews"] = """
+Review form loses text when the session expires
+A long review disappears after pressing submit and the customer sees sign-in.
+The form posts without refreshing the token and the draft is not stored locally.
+Average rating counts rejected reviews
+A product shows 2.1 stars although every visible review is four or five.
+The aggregate query filters on submission state rather than moderation state.
+Photo upload rotates portrait pictures sideways
+Pictures taken on phones appear rotated by ninety degrees.
+Orientation metadata is stripped before the image is rotated.
+Verified purchase badge missing for gift recipients
+People reviewing a gift are shown as unverified.
+Verification matches the buyer account only.
+Helpful votes can be cast repeatedly
+Reloading the page lets the same visitor vote again and again.
+The vote is de-duplicated by a client cookie alone.
+Moderation queue shows the oldest items last
+New spam is handled quickly while month old reviews wait.
+The queue sorts descending by submission time.
+Profanity filter rejects ordinary place names
+A review mentioning a town name is held as abusive.
+The filter matches substrings without word boundaries.
+Review emails are sent for cancelled orders
+Customers are asked to rate products they never received.
+The scheduler keys on order creation and does not check fulfilment status.
+Merchant replies are not translated
+Translated storefronts show the review in German and the reply in English.
+Replies are stored outside the translatable content type.
+Star widget cannot be operated with a keyboard
+Screen reader users cannot choose a rating and so cannot submit.
+The widget is built from images with click handlers and no form control.
+Review count badge overflows on narrow screens
+Counts above ten thousand push the price onto a second line.
+The badge renders the exact number instead of an abbreviated one.
+"""
+
+ISSUES["app-shell"] = """
+App crashes on launch after upgrading from 3.9
+Roughly one in twenty upgraded Android devices close immediately on open.
+A renamed preference is read as a string while older installs stored an integer.
+Dark theme leaves the checkout header unreadable
+White text is drawn on a white header in dark mode.
+The header colour is hard-coded and bypasses the theme tokens.
+Back gesture exits the app from a product page
+Swiping back from a product opened by search closes the app.
+The screen is pushed with replace semantics, so no history entry exists.
+Tab bar badge does not clear after visiting the cart
+The badge keeps showing three items after the cart is emptied.
+The badge subscribes to add events only.
+Large text setting clips primary buttons
+At the largest accessibility size the pay button shows half a label.
+Buttons use a fixed height rather than a minimum height.
+Splash screen lingers for eight seconds on slow networks
+Users report the app appears frozen when the connection is poor.
+Startup waits for the remote configuration request with no timeout.
+Rotation on tablets resets the scroll position
+Turning the tablet returns long listings to the top.
+The list is recreated on configuration change without saving its offset.
+Language change needs two restarts to apply
+Menus switch immediately but screen titles stay in the previous language.
+Titles are resolved once and cached in the navigation registry.
+Memory grows while browsing image galleries
+After a few dozen products the system terminates the app in the background.
+Gallery views retain decoded bitmaps after they are detached.
+Crash reports are missing for the first screen
+Failures during startup never reach the crash dashboard.
+The reporting library is initialised after the configuration loader runs.
+Pull to refresh triggers two network requests
+The order list flickers and the server logs show duplicate calls.
+Both the list and its container register a refresh handler.
+"""
+
+ISSUES["offline-sync"] = """
+Offline edits to an address are overwritten on reconnect
+A corrected address made on a train reverts once the phone is online.
+The pull applies server rows before the push of local changes.
+Cart synchronises a removed item back again
+Items deleted while offline reappear a minute later.
+Deletions are not recorded as tombstones in the local store.
+Sync stalls after one malformed order record
+No further orders arrive until the app is reinstalled.
+A parse failure aborts the batch and the cursor is never advanced.
+Background sync drains the battery overnight
+Phones lose a third of their charge while idle.
+A failed request is retried every five seconds with no backoff.
+Wishlist duplicates entries created on two devices
+The same item appears twice after using a phone and a tablet.
+Entries are keyed by a device generated identifier instead of the product.
+Order history is empty for a minute after sign-in
+Customers think their orders are lost when they first log in.
+The first pull is queued behind the full catalog download.
+Local database migration fails on low storage
+Devices with little free space lose all offline data on upgrade.
+The migration copies every table before dropping any of them.
+Conflict dialog shows raw field names
+Users are asked to choose between two values of ship_addr_2.
+The dialog renders schema keys because no labels are mapped.
+Sync runs on metered connections despite the setting
+Data saver users see the catalog downloaded on mobile data.
+The setting gates image prefetch but not the catalog job.
+Clock skew makes recent changes look old
+A device set five minutes slow never uploads its edits.
+Change detection compares device timestamps with server timestamps.
+Sign-out keeps the previous user's cached orders
+A shared tablet shows the last customer's order list after signing out.
+Sign-out clears the token but not the local order table.
+"""
+
+ISSUES["push"] = """
+Delivery notifications arrive twice on Android
+Customers get two identical out for delivery alerts.
+The token is re-registered on every launch without replacing the old row.
+Opted-out users still receive marketing pushes
+People who disabled offers get the weekend sale notice.
+The campaign job reads the device permission rather than the category preference.
+Tapping a notification opens the home screen
+An order update tap should open the order and opens the home page.
+The payload carries the order number under a key the router does not read.
+Quiet hours use the server time zone
+Alerts wake customers at three in the morning on the west coast.
+The window is evaluated before converting to the device zone.
+Token refresh fails silently after a restore
+Restored phones never receive another notification.
+The refresh callback is registered only on first install.
+Notification text is truncated in German
+The arrival window is cut off on lock screens.
+The template leads with a long greeting before the useful text.
+Badge count never decreases on iOS
+The icon shows dozens of unread items that no longer exist.
+The server sends absolute badge numbers from a counter it never decrements.
+Price drop alerts fire for out-of-stock items
+Customers follow the alert and cannot buy anything.
+The alert job watches price changes without joining availability.
+Silent push for sync is shown as a blank alert
+Some devices display an empty notification every hour.
+The silent payload includes an empty alert dictionary.
+Delivery provider outage drops notifications
+Alerts sent during a provider outage never arrive later.
+The sender treats a 503 reply as delivered.
+Unsubscribe link in the in-app inbox does nothing
+The link highlights and nothing changes.
+The inbox web view blocks the custom scheme used by the link.
+"""
+
+ISSUES["deep-links"] = """
+Product links from email open the browser instead of the app
+Tapping a campaign link on iOS goes to the mobile website.
+The association file omits the path used by the new campaign tool.
+Deep link to an order requires signing in twice
+After sign-in the app returns to the login screen once more.
+The pending destination is replayed before the session is stored.
+Links with tracking parameters are not recognised
+A link with a source parameter opens the home screen.
+The route matcher compares the whole query string.
+Shared cart link discards quantities
+Recipients see one of each item.
+The link encodes identifiers only.
+Expired promotion link shows a blank screen
+Old links render a white page with no way back.
+The router treats a missing campaign as still loading.
+Password reset link is consumed by mail scanners
+Customers are told the link was already used.
+The token is spent on the first request rather than on form submission.
+Deep links ignore the chosen country store
+A German product link opens the United States catalog.
+The store is taken from the last session, not from the link host.
+Universal link claims the help centre pages
+Help articles open an empty app screen.
+The association file matches every path under the domain.
+QR codes on packing slips lead to a missing route
+Scanning the return code shows page not found.
+The returns route was renamed and printed codes still use the old one.
+Back button after a deep link loops
+Going back from the target screen reopens the same screen.
+The router pushes the destination again when the home screen resumes.
+Link preview shows the wrong product image
+Shared links preview the first image in the catalog.
+The preview metadata is rendered before the product is loaded.
+"""
+
+ISSUES["gateway"] = """
+Retry loop resubmits an already authorised payment
+A slow gateway reply leads to a second authorisation on the card.
+The client retries timeouts without an idempotency key.
+!s Gateway credentials are written to the request log
+The live gateway secret appears in plain text at info level.
+The request logger redacts headers but not the signed body parameters.
+3-D Secure challenge times out before the bank app returns
+Orders are abandoned after about thirty seconds on the challenge page.
+The window expiry is measured from page load instead of challenge start.
+Declined cards show a generic server error
+Customers see something went wrong and retry the same card.
+Issuer decline codes are mapped to the internal error class.
+Capture fails for orders older than seven days
+Preorders ship and the capture is refused.
+Authorisations expire and nothing reauthorises before capture.
+Currency with no minor unit is charged a hundred times
+A test order in yen was authorised for one hundred times the total.
+The amount converter multiplies every currency by one hundred.
+!p Partner acquirer drops the reference on partial capture
+Settlement files arrive without the merchant reference for split shipments.
+The acquirer adapter sends the reference only on the first capture request.
+Wallet payments skip the address verification step
+Wallet orders ship to addresses the card check would reject.
+The wallet flow builds the request without the billing address block.
+Gateway health check reports success during outages
+The status page stayed green through a forty minute failure.
+The check calls a static endpoint that does not touch the processor.
+Webhook signature check rejects rotated keys
+All asynchronous confirmations failed after the quarterly rotation.
+Only the newest key is loaded and in-flight events use the previous one.
+Saved cards disappear after expiry date update
+Updating the expiry removes the card from the wallet page.
+The update creates a new token and leaves the default pointing at the old one.
+"""
+
+ISSUES["ledger"] = """
+Settlement report is off by one cent per thousand orders
+Finance cannot reconcile daily totals against the processor statement.
+Tax is rounded per line in the ledger and per order at the processor.
+Entries posted near midnight land in the wrong period
+Month end reports include sales from the following day.
+Posting dates use server local time while periods are defined in UTC.
+Reversal of a split order leaves a dangling receivable
+Cancelled split shipments keep an open balance on the books.
+The reversal only offsets the first shipment's entry.
+Ledger export omits manual adjustments
+Auditors found totals that the export does not explain.
+The export query joins on order, which adjustments do not have.
+Concurrent postings break the running balance
+Account balances drift during flash sales.
+The balance is read and written in separate transactions.
+Exchange gains are booked to revenue
+Margin reports are inflated in volatile weeks.
+The posting rule maps the rate difference to the sales account.
+Duplicate webhook creates a second journal entry
+Revenue is counted twice when the processor redelivers an event.
+The event identifier is not unique in the journal table.
+Nightly close locks checkout for several minutes
+Orders queue while the close job runs.
+The job holds a table lock while computing summaries.
+Fee accrual ignores refunded transactions
+Accrued processing fees exceed the invoice every month.
+The accrual subtracts refunds from volume but not from fee count.
+Gift card liability is never released on expiry
+The liability account only grows.
+No posting rule exists for the expiry event.
+!p Payout file sends partner balances with swapped columns
+A partner payout file listed fees as amounts due.
+The file writer follows the old column order from the partner specification.
+"""
+
+ISSUES["refunds"] = """
+Partial refund rounds a cent away from the customer
+Splitting a refund across two lines returns one cent less than charged.
+Each share is truncated and the remainder is never assigned.
+Refund can exceed the captured amount
+Two agents refunding at once returned more than the order total.
+The remaining balance check is not inside the same transaction as the refund.
+Refunded tax is missing from the credit note
+Customers receive credit notes showing tax of zero.
+The note template reads tax from the order, which is cleared on cancel.
+Refund email is sent before the processor confirms
+Customers are told money is on the way and it never is.
+The email is triggered by the request rather than the confirmation.
+Store credit refunds expire after thirty days
+Credit issued as a refund vanishes like a promotional voucher.
+Refund credit is created with the promotion credit type.
+Refunds for closed cards fail without a fallback
+Agents see an error and have no way to pay the customer.
+No alternative tender is offered when the processor reports a closed account.
+Bulk refund job stops at the first failure
+A recall refunded only the first forty orders.
+The job raises instead of recording the failure and continuing.
+Shipping fee is not refunded for wrong items
+Customers who received the wrong item still pay delivery.
+The reason code table marks the carrier fee as non refundable for all errors.
+Exchange refunds use today's rate
+Foreign customers get back less than they paid.
+The refund converts at the current rate instead of the captured rate.
+Refund status stays pending forever
+Completed refunds show as pending in the account page.
+The status listener handles captured events only.
+Agent limit can be bypassed by splitting a refund
+Refunds over the approval limit go through as two smaller ones.
+The limit applies to each request rather than to the order total.
+"""
+
+ISSUES["subscriptions"] = """
+Plan downgrade takes effect immediately and removes paid days
+Members lose features they already paid for this month.
+The change applies the new plan at once instead of at renewal.
+Renewal charges a cancelled subscription
+A customer cancelled on the last day and was billed anyway.
+The renewal batch is selected hours before it is charged.
+Proration credits are shown as negative charges
+Invoices look like the company owes money to every upgrader.
+Credits are rendered with the charge template.
+Dunning retries all fire in the same minute
+A failed card is tried four times in one minute and then blocked.
+The retry schedule is computed from the first failure with a zero multiplier.
+Trial reminder arrives after the trial ended
+People are charged before they are warned.
+The reminder job runs weekly for a three day window.
+Paused subscriptions resume on the wrong date
+A one month pause restarts after two weeks.
+The pause length is stored in days and read as billing cycles.
+Annual invoices show a monthly unit price
+Business customers query every annual invoice.
+The line description reuses the monthly plan record.
+Card update does not retry the open invoice
+Accounts stay suspended after a working card is added.
+The update handler stores the card and queues nothing.
+Coupon applies to every renewal instead of the first
+A first month discount has been running for a year.
+The discount duration field is ignored by the renewal calculator.
+Tax location is frozen at signup
+Customers who moved are taxed for their old country.
+Renewal reuses the tax context captured at creation.
+Family plan allows more members than it sells
+Groups of eight share a five seat plan.
+The seat check counts accepted invitations but not pending ones.
+"""
+
+ISSUES["warehouse"] = """
+Pick list orders aisles alphabetically instead of by route
+Pickers walk back and forth between aisle 2 and aisle 10.
+Aisle labels are compared as text.
+Handheld scanner accepts the wrong variant
+A blue kettle passes verification for a red kettle order.
+Verification compares the product code and ignores the variant suffix.
+Packing station suggests boxes that are too small
+Fragile items are forced into the smallest carton.
+Dimensions are summed by volume without checking the longest side.
+Batch picking loses items when a picker signs out
+Items already picked return to the queue and are picked twice.
+The batch is released on sign-out without recording scanned lines.
+Priority orders wait behind standard orders
+Express parcels miss the afternoon carrier collection.
+The wave planner sorts by order time only.
+Returns shelf stock is offered for new orders
+Customers receive items that have not been inspected.
+The return location is missing from the non sellable list.
+Printer queue stalls after one bad label
+No labels print until the spooler is restarted.
+An unprintable character makes the driver reject the job repeatedly.
+Cycle count overwrites movements made during the count
+Stock is wrong after counting a busy bin.
+The count sets the quantity instead of applying a difference.
+Handheld session times out during lunch and loses the tote
+Totes are orphaned on the packing bench.
+The tote assignment lives in the session and expires with it.
+Weight check rejects multipacks
+Every twelve pack is flagged for manual inspection.
+The expected weight uses the single unit weight.
+!p Partner stock feed exposes another partner's quantities
+A partner portal listed quantities belonging to a different supplier.
+The feed query filters by warehouse but not by supplier.
+"""
+
+ISSUES["shipping"] = """
+Carrier labels print the billing address
+Parcels for gifts arrive at the buyer instead of the recipient.
+The label builder falls back to billing when a second address line is empty.
+Tracking page shows delivered before dispatch
+Customers see a delivered status for parcels still on the shelf.
+A reused tracking number brings back the history of an old parcel.
+Rate quote ignores dimensional weight
+Large light items are undercharged for delivery.
+Only actual weight is sent to the rating service.
+Address validation rejects rural routes
+Customers with rural route addresses cannot place orders.
+The validator requires a street number.
+Customs form lists the sale currency as dollars
+International parcels are held at the border.
+The declaration fills the currency from the warehouse country.
+Label reprint creates a second billable shipment
+The carrier invoices twice for reprinted labels.
+Reprint calls the create endpoint rather than fetching the stored label.
+Split shipments send one tracking email
+Customers think half of their order is missing.
+The notification de-duplicates by order number.
+Weekend delivery option appears for excluded postcodes
+Saturday delivery is sold where the carrier does not offer it.
+The exclusion list is loaded once and never refreshed.
+Carrier outage blocks order confirmation
+Checkout fails when the rating service is unavailable.
+The rate call has no cached fallback.
+Pickup point list shows closed locations
+Customers choose lockers that were removed.
+The nightly import adds points and never deactivates them.
+Tracking webhook drops events that arrive out of order
+Some parcels stay in transit forever.
+Events older than the current status are discarded including terminal ones.
+"""
+
+ISSUES["returns"] = """
+Return label is generated for non returnable items
+Customers ship back personalised goods and are then refused.
+Eligibility is checked in the list view but not when the label is created.
+Return window is counted from order date
+Preorders are out of the window before they arrive.
+The window starts at purchase rather than delivery.
+Inspection result does not reach the refund service
+Inspected returns wait weeks for money.
+The inspection event is published on a topic nobody consumes.
+Exchange reserves no stock for the replacement
+The replacement sells out before the original arrives back.
+Reservation happens at receipt instead of at request.
+Partial return marks the whole order returned
+Customers can no longer return the rest of the order.
+Status is set on the order rather than on the lines.
+Return reason text is cut at 100 characters
+Agents cannot read why items were sent back.
+The column is shorter than the form allows.
+Duplicate return requests create two labels
+Customers who double click receive two authorisations.
+The request endpoint has no uniqueness check.
+Damaged items are restocked as new
+A cracked jug was sent to the next customer.
+The restock action defaults to sellable for every condition code.
+Return portal rejects orders from guest checkout
+Guests are told the order does not exist.
+The portal looks orders up by account only.
+Refund timeline email quotes the wrong days
+Customers chase refunds that are not yet due.
+The template counts calendar days while the policy uses business days.
+Bulk returns from retailers exceed the upload limit
+Retail partners split files by hand.
+The upload reads the whole file into memory and caps the size low.
+"""
+
+ISSUES["inventory"] = """
+Stock reservation is not released when payment fails
+Popular items show sold out while sitting on the shelf.
+The failure path returns before releasing the reservation.
+Overselling during flash sales
+More units were sold than existed in the launch sale.
+Availability is checked and decremented in separate statements.
+Negative stock after a supplier correction
+Listings show minus three units.
+Corrections are applied as deltas on top of an already corrected count.
+Stock sync from the warehouse lags by an hour
+The storefront offers items picked long ago.
+The sync polls hourly although movements are published as events.
+Bundle availability ignores component stock
+Bundles are sold when one component is missing.
+The bundle has its own stock figure that nobody updates.
+Low stock alert fires for discontinued lines
+Buyers receive hundreds of irrelevant alerts.
+The alert query does not exclude retired products.
+Reservation expiry runs in the wrong time zone
+Carts lose reservations an hour early in summer.
+Expiry compares a local timestamp with a UTC timestamp.
+Transfers between sites count stock twice
+Total stock jumps while goods are on the road.
+The destination is credited at dispatch without debiting the source.
+Preorder quantity counts against available stock
+Current items show unavailable during a preorder campaign.
+Preorders use the same reservation type as normal orders.
+Import drops rows with a leading zero code
+Some products never receive stock updates.
+The importer reads product codes as numbers.
+Stock history page times out for busy items
+Buyers cannot investigate the best sellers.
+The page loads every movement since launch.
+"""
+
+ISSUES["login"] = """
+Sign-in form rejects addresses with a plus sign
+Customers using tagged addresses cannot sign in after registering.
+The login field applies a stricter pattern than registration.
+!s Password reset accepts a token for a different account
+Changing the address in the reset form applied the token to another user.
+The token is validated on its own and the account is taken from the form.
+Passkey prompt appears on devices without one
+Users are stuck on a prompt that can never succeed.
+The server offers passkeys whenever the account has one registered anywhere.
+!s Account lockout can be avoided by changing letter case
+Unlimited password attempts succeed by varying the capitals in the address.
+The attempt counter is keyed by the address as typed.
+Federated sign-in creates a second account
+Customers lose their order history after using a social login.
+The external identity is matched on its subject only and never on verified email.
+Remember me is ignored in private relay browsers
+Customers are asked to sign in on every visit.
+The persistent cookie is set from a redirect the browser treats as third party.
+One-time codes arrive after they expire
+Text message codes are refused as old.
+Expiry starts when the code is queued rather than sent.
+Login page error discloses whether an address exists
+The message differs between unknown address and wrong password.
+The two branches render separate templates.
+Single sign-on loop for staff tools
+Staff bounce between the portal and the identity page.
+The assertion audience was not updated for the new portal address.
+Captcha blocks screen reader users
+Visually impaired customers cannot complete sign-in.
+The audio alternative was disabled with the previous provider migration.
+Sign-in takes ten seconds during mail outages
+Login waits on a notification that has nothing to do with access.
+The new device email is sent synchronously.
+"""
+
+ISSUES["sessions"] = """
+!s Session stays valid after a password change
+A stolen session kept working after the customer reset the password.
+Password change rotates the current session and leaves the others.
+Users are signed out in the middle of checkout
+The pay button leads to the sign-in page with a full cart.
+The session slides on page views but not on background requests.
+Refresh token reuse is not detected
+Two devices can use the same refresh token indefinitely.
+Rotation stores the new token without marking the old one spent.
+Session store grows without bound
+The cache server evicts active users every evening.
+Anonymous visitors receive a stored session on their first page.
+Sign out everywhere skips mobile devices
+The app stays signed in after using the button on the web.
+Mobile tokens live in a separate table that the action does not touch.
+Clock skew invalidates fresh tokens
+Some requests fail immediately after sign-in.
+Token validation allows no leeway between service clocks.
+Cookie is sent without the secure attribute on one host
+The legacy help host receives the session cookie over plain transport.
+The host has its own cookie configuration that predates the policy.
+Idle timeout ignores activity in open dialogs
+Staff lose long forms while still typing.
+Only full navigations count as activity.
+Session list shows cryptic device names
+Customers cannot tell which session to revoke.
+The list prints the raw user agent string.
+Tokens keep old permissions for a day
+Removed staff roles still work until the next morning.
+Permissions are baked into a token with a long lifetime.
+Concurrent refresh signs the user out
+Opening several tabs ends the session.
+Parallel requests each try to rotate the same token and all but one fail.
+"""
+
+ISSUES["accounts"] = """
+Account deletion leaves addresses behind
+A closed account's addresses still appear in agent search.
+Deletion anonymises the profile row only.
+Address book shows entries of a merged account twice
+Every address is listed two times after a merge.
+The merge copies rows without comparing them.
+Marketing preference resets after a profile edit
+Opted-out customers start receiving mail again.
+The profile form submits an unchecked box as missing and the default is opt in.
+!s Data export includes another customer's messages
+A privacy export contained support threads from a different account.
+The export joins messages on email address, which had been reused.
+Phone numbers lose the leading plus
+International numbers cannot be dialled by couriers.
+The normaliser strips every non digit.
+Email change does not require confirmation
+A typo locks customers out of their account.
+The new address replaces the old one immediately.
+Profile page fails for names with emoji
+Saving such a name returns an error.
+The column uses a three byte character set.
+Birthday discount is sent to everyone born in February
+Customers report the voucher arriving weeks early.
+The job matches on month and ignores the day.
+Business accounts cannot add a second tax number
+Traders in two countries must open two accounts.
+The model stores a single tax identifier.
+Closed accounts can still receive gift cards
+Value is sent to accounts nobody can open.
+The recipient lookup ignores account state.
+Avatar upload accepts very large files
+The upload request ties up a worker for minutes.
+The size limit is checked after the whole file is stored.
+"""
+
+ISSUES["permissions"] = """
+!s Support role can issue refunds without the finance role
+Front line agents were able to refund any amount from the order page.
+The order page checks only that the user is staff.
+Role changes are not written to the audit log
+Security cannot say who granted an administrator role.
+The bulk editor writes directly to the table and bypasses the audit hook.
+Removing a role leaves its menu entries visible
+Staff see links that lead to access denied pages.
+The navigation tree is cached per user and not invalidated.
+Warehouse leads cannot reassign picks on weekends
+Weekend leads are refused although they hold the role.
+The role grant carries a weekday schedule copied from a template.
+Permission check fails open when the policy service times out
+During an outage every staff action was allowed.
+The client treats a timeout as no objection.
+New staff receive the previous holder's entitlements
+Reused employee numbers inherit old access.
+Entitlements are keyed by employee number.
+Partner users can see internal order notes
+Suppliers read notes meant for support agents.
+The note serializer does not filter by audience.
+Approval limits are stored in mixed currencies
+An approver with a yen limit can approve very large euro refunds.
+Limits are compared as bare numbers.
+Role search is case sensitive
+Administrators create duplicate roles they failed to find.
+The search compares names exactly.
+Temporary access does not expire
+Contractor access granted for a week is still active months later.
+The expiry date is recorded but no job enforces it.
+Export of entitlements times out
+The quarterly access review cannot be produced.
+The export resolves each user's roles one query at a time.
+"""
+
+ISSUES["ingest"] = """
+Events from the mobile app are dropped as malformed
+Conversion figures for the app fell by half after the last release.
+The app sends timestamps with milliseconds that the validator rejects.
+Duplicate events inflate page view counts
+Traffic appears to double for users on poor connections.
+The collector accepts resends without checking the event identifier.
+Collector returns success when the queue is full
+Peak hour events vanish without any error.
+The enqueue result is ignored.
+Consent flag is ignored for server side events
+Events are stored for users who declined analytics.
+The server path does not read the consent record.
+Large batches exceed the request limit
+Devices coming back online lose their whole backlog.
+The client sends everything in one request and discards it on rejection.
+Bot traffic is counted as visits
+Crawlers dominate the morning dashboard.
+The filter list is matched against a truncated user agent.
+Schema change breaks older app versions
+Old installs send events that are now refused.
+A field became required without a default.
+Collector latency rises with geographic lookups
+The beacon takes seconds for some regions.
+The lookup calls a remote service for every event.
+Order events arrive before their session
+Funnel reports show purchases with no visit.
+The two event types travel through queues with different delays.
+Personal data appears in event properties
+Email addresses were found in search term properties.
+The search box value is forwarded without scrubbing.
+Dead letter queue is never drained
+Rejected events expire unexamined after a week.
+No consumer or alert was set up for the queue.
+"""
+
+ISSUES["pipelines"] = """
+Nightly revenue job double counts refunded orders
+The morning figure is higher than finance reports.
+Refunds are joined as additional sales rows.
+Backfill overwrites corrected figures
+Rerunning last month undid manual corrections.
+The backfill truncates the partition including the adjustment rows.
+Streaming job falls behind during sales
+Live dashboards are two hours stale on sale days.
+All traffic for one product lands on a single partition.
+Daylight saving night produces an empty hour
+Hourly charts show a gap twice a year.
+Partitions are named with local hours.
+Failed step is reported as success
+A broken transform published partial tables for three days.
+The wrapper script returns the exit status of the logging command.
+Customer dimension keeps stale segments
+Lapsed buyers are still targeted as loyal.
+Segments are appended and never closed.
+Join on currency code drops rows
+Sales in newly added currencies disappear from reports.
+The rate table is updated after the job runs.
+Retried job creates duplicate output files
+Totals triple after a flaky night.
+Output names include the attempt number and readers take every file.
+Schema drift silently nulls a column
+Delivery region has been empty for a week.
+An upstream rename is selected with a permissive column match.
+Job cluster stays up after completion
+The compute bill doubled in one month.
+The termination hook is skipped when a step raises a warning.
+Late events are discarded by the daily window
+App sales from offline devices never appear.
+The window closes at midnight with no allowance for late arrival.
+"""
+
+ISSUES["dashboards"] = """
+Conversion rate exceeds one hundred percent
+The morning dashboard showed a rate of 140 percent.
+Orders and visits are filtered by different time zones.
+Dashboard shows yesterday's data as today's
+Managers act on stale numbers after a late pipeline.
+The header prints the current date instead of the data date.
+Date range picker excludes the final day
+Week totals are missing Sunday.
+The range ends at midnight at the start of the last day.
+Charts time out for the yearly view
+The annual review page never loads.
+The query scans raw events instead of daily rollups.
+Colour palette is unreadable for colour blind users
+Gains and losses look identical to several staff.
+Status is shown by red and green alone.
+Filters reset when switching tabs
+Analysts reapply the region filter over and over.
+Filter state is held in the tab component.
+Exported image cuts off the legend
+Charts pasted into reports have no key.
+The export renders at the chart size without the legend box.
+Permissions hide totals but show rows
+Restricted viewers can add up the rows to get the hidden total.
+The total is suppressed in the view and not in the data.
+Empty region shows the previous region's chart
+Selecting a region with no sales keeps the old graph on screen.
+The chart ignores an empty result.
+Refresh button launches parallel queries
+The warehouse slows down when a meeting reloads together.
+No in-flight check or cache guards the button.
+Currency totals add mixed currencies
+The global revenue figure is meaningless.
+Amounts are summed before conversion.
+"""
+
+ISSUES["exports"] = """
+Scheduled export stops after the recipient's password changes
+Weekly files silently stopped arriving for two teams.
+The job stores the recipient's session token and not a service credential.
+Spreadsheet export runs formulas from product names
+A product name beginning with an equals sign is evaluated on open.
+Cell values are written without neutralising leading formula characters.
+Large export is truncated at 65,536 rows
+Finance received a file missing a third of the orders.
+The writer uses the legacy spreadsheet format.
+Export uses a comma where the locale needs a semicolon
+German users see each record in a single cell.
+The delimiter is fixed regardless of locale.
+Download link expires before the email arrives
+Recipients click a dead link.
+The expiry is counted from job start and large jobs take hours.
+Character encoding breaks accented names
+Names are garbled when opened in a spreadsheet.
+The file lacks the byte order mark the application expects.
+Cancelled export keeps running
+Cancel returns immediately and the query still consumes the warehouse.
+Cancellation marks the record and never signals the worker.
+Export includes deleted customers
+Removed customers reappear in marketing files.
+The export reads from a snapshot taken before deletion.
+Two schedules write to the same filename
+One team's file overwrites another's.
+Names are built from the report title and date only.
+Timestamps are exported without a zone
+Partners interpret order times incorrectly.
+Times are formatted as local strings.
+Export queue has no per user limit
+One user's repeated requests delay everyone else.
+The queue is first in first out with no fairness rule.
+"""
+
+# Reports filed by a customer-facing actor that triage later marks as duplicates:
+# component, index of the original issue, summary, description.
+DUPLICATES = (
+    ("cart", 0, "Delivery fee appears two times on my order",
+     "I changed my address before paying and now I see two delivery charges."),
+    ("cart", 2, "Lost most of my basket when I logged in",
+     "I had three of each in the basket and after logging in there is one of each."),
+    ("search", 0, "Cannot find the KX-200 kettle by its model number",
+     "The number on the box gets no results, only removing the dash works."),
+    ("reviews", 2, "My review photo is sideways",
+     "I uploaded a picture from my phone and it shows lying on its side."),
+    ("app-shell", 0, "App will not open since the update",
+     "I updated this morning and it closes the moment I tap the icon."),
+    ("app-shell", 1, "Cannot read checkout title at night",
+     "With the phone in night mode the top of the checkout page is blank white."),
+    ("push", 0, "Two alerts for every parcel",
+     "My phone buzzes twice with the same delivery message."),
+    ("deep-links", 0, "Email offers open the website on my iPhone",
+     "I have the app but the links in your emails open the browser."),
+    ("refunds", 0, "Refund was one cent short",
+     "I returned part of my order and got back one cent less than I paid."),
+    ("subscriptions", 1, "Charged after cancelling",
+     "I cancelled yesterday evening and the renewal still appeared today."),
+    ("shipping", 6, "Second half of my order never got tracking",
+     "I received one tracking email and two parcels are expected."),
+    ("returns", 1, "Preorder return refused as too late",
+     "It arrived last week and the site says the return period is over."),
+    ("inventory", 0, "Item shows sold out after my payment failed",
+     "My card failed once and now the last lamp shows as sold out."),
+    ("login", 0, "Cannot log in with my plus address",
+     "Registration took my address with a plus in it but sign-in refuses it."),
+    ("sessions", 1, "Logged out while paying",
+     "I was filling in my card and it asked me to sign in again."),
+    ("accounts", 2, "Newsletter keeps coming back",
+     "I unsubscribed, changed my phone number and the offers started again."),
+    ("dashboards", 0, "Morning numbers cannot be right",
+     "Store managers report a conversion figure above 100 percent."),
+    ("exports", 3, "All my columns are in one cell",
+     "The weekly file opens with everything squeezed into the first column."),
+)
+
+# Regressions reported after the release: component, summary, description, cause.
+FOLLOWUPS = (
+    ("catalog", "4.0 sale badge shows on full price items",
+     "After the release every item in the outdoor category carries a sale badge.",
+     "The new badge rule treats a missing compare price as zero."),
+    ("cart", "4.0 cart forgets the gift message",
+     "Gift messages typed before the release update are gone.",
+     "The new cart schema renamed the field without migrating open carts."),
+    ("search", "4.0 search ranks accessories above the product",
+     "Searching for a kettle lists descaler and filters first.",
+     "The retrained ranking weights popularity over title match."),
+    ("app-shell", "4.0 app asks for notification permission on every start",
+     "Users who declined are asked again each launch.",
+     "The answer is stored under a key the new shell does not read."),
+    ("offline-sync", "4.0 first sync downloads the catalog twice",
+     "Upgraded devices use twice the usual data on first launch.",
+     "The migration and the scheduled job both start a full pull."),
+    ("gateway", "4.0 wallet payments show the old merchant name",
+     "Statements and wallet sheets still name the previous trading entity.",
+     "The new wallet profile was deployed with the staging display name."),
+    ("refunds", "4.0 refund screen hides partial amounts",
+     "Agents see only the full refund button after the release.",
+     "The redesigned screen collapses the amount field on narrow windows."),
+    ("shipping", "4.0 labels print at half size for one carrier",
+     "Depot scanners cannot read the barcode on the new labels.",
+     "The new template renders at the wrong resolution for that printer model."),
+    ("inventory", "4.0 reservation counts drift after deploys",
+     "Available stock falls a little after each rolling restart.",
+     "In-flight reservations are recreated on startup without releasing the old."),
+    ("login", "4.0 sign-in page loops in an older browser",
+     "Customers on an old tablet browser return to the form repeatedly.",
+     "The new script relies on a feature the browser lacks and fails silently."),
+    ("ingest", "4.0 checkout events carry no country",
+     "Country breakdowns are empty since the release.",
+     "The new checkout sends the field under a different name."),
+    ("dashboards", "4.0 launch dashboard double counts app orders",
+     "Launch week figures for the app are twice the ledger.",
+     "App orders are read from both the old and the new event stream."),
+)
+
+# Dependency clusters, each a connected component of at most nine bugs. An edge (a, b)
+# reads "a blocks b"; a bug is "component:issue-index".
+CLUSTERS = (
+    # chain across three products
+    (("inventory:0", "gateway:0"), ("gateway:0", "ledger:6"), ("ledger:6", "subscriptions:1"),
+     ("subscriptions:1", "dashboards:0"), ("dashboards:0", "exports:2")),
+    # diamonds across products
+    (("cart:0", "shipping:6"), ("cart:0", "ledger:0"),
+     ("shipping:6", "exports:8"), ("ledger:0", "exports:8")),
+    (("ingest:0", "pipelines:2"), ("ingest:0", "dashboards:1"),
+     ("pipelines:2", "catalog:6"), ("dashboards:1", "catalog:6")),
+    (("sessions:10", "cart:2"), ("sessions:10", "offline-sync:2"),
+     ("cart:2", "app-shell:0"), ("offline-sync:2", "app-shell:0"),
+     ("app-shell:0", "push:2")),
+    (("inventory:1", "cart:7"), ("cart:7", "warehouse:4"), ("warehouse:4", "shipping:8")),
+    (("refunds:1", "returns:2"), ("returns:2", "ledger:2"), ("returns:2", "accounts:0")),
+    (("deep-links:1", "login:4"), ("login:4", "accounts:1")),
+    (("search:9", "catalog:4"), ("catalog:4", "reviews:5"), ("search:9", "reviews:5")),
+    (("subscriptions:3", "subscriptions:7"), ("subscriptions:7", "pipelines:4"),
+     ("pipelines:4", "exports:0")),
+    (("push:9", "returns:0"), ("shipping:1", "push:9")),
+)
+
+# Each product's release tracker blocks on these bugs.
+TRACKERS = {
+    "storefront": ("cart:0", "search:1", "reviews:1"),
+    "mobile": ("app-shell:4", "offline-sync:0", "push:1"),
+    "payments": ("gateway:3", "refunds:3"),
+    "fulfillment": ("warehouse:1", "returns:4", "inventory:8"),
+    "identity": ("permissions:1", "accounts:5"),
+    "insights": ("pipelines:0", "exports:1"),
+}
+
+# name, display name, role
+PEOPLE = (
+    ("rosa-marin", "Rosa Marin", "release"),
+    ("tobias-lindqvist", "Tobias Lindqvist", "security-lead"),
+    ("nadia-farouk", "Nadia Farouk", "support-lead"),
+    ("ines-duarte", "Ines Duarte", "security"),
+    ("kofi-mensah", "Kofi Mensah", "security"),
+    ("marta-kowal", "Marta Kowal", "triage"),
+    ("devon-pryce", "Devon Pryce", "triage"),
+    ("yuki-tanaka", "Yuki Tanaka", "triage"),
+    ("alex-okafor", "Alex Okafor", "dev:storefront"),
+    ("priya-raman", "Priya Raman", "dev:storefront"),
+    ("lukas-brandt", "Lukas Brandt", "dev:storefront"),
+    ("sofia-ricci", "Sofia Ricci", "dev:mobile"),
+    ("minh-pham", "Minh Pham", "dev:mobile"),
+    ("jonas-ekberg", "Jonas Ekberg", "dev:mobile"),
+    ("amara-diallo", "Amara Diallo", "dev:payments"),
+    ("ruben-castillo", "Ruben Castillo", "dev:payments"),
+    ("hana-novak", "Hana Novak", "dev:payments"),
+    ("owen-gallagher", "Owen Gallagher", "dev:fulfillment"),
+    ("fatima-rahimi", "Fatima Rahimi", "dev:fulfillment"),
+    ("pedro-alves", "Pedro Alves", "dev:fulfillment"),
+    ("leila-haddad", "Leila Haddad", "dev:identity"),
+    ("sam-whitaker", "Sam Whitaker", "dev:identity"),
+    ("mei-lin-zhou", "Mei Lin Zhou", "dev:identity"),
+    ("arjun-mehta", "Arjun Mehta", "dev:insights"),
+    ("greta-hoffmann", "Greta Hoffmann", "dev:insights"),
+    ("tariq-aziz", "Tariq Aziz", "dev:insights"),
+    ("noor-siddiqui", "Noor Siddiqui", "qa"),
+    ("carlos-ibarra", "Carlos Ibarra", "qa"),
+    ("ewa-zielinska", "Ewa Zielinska", "qa"),
+    ("ben-adeyemi", "Ben Adeyemi", "qa"),
+    ("chloe-martin", "Chloe Martin", "reporter"),
+    ("ivan-petrov", "Ivan Petrov", "reporter"),
+    ("zara-khan", "Zara Khan", "reporter"),
+    ("liam-oconnor", "Liam O'Connor", "reporter"),
+    ("ana-silva", "Ana Silva", "reporter"),
+    ("felix-wagner", "Felix Wagner", "reporter"),
+)
+
+_STAFF_GROUPS = ["editbugs", "canconfirm"]
+ROLE_GROUPS = {
+    "release": ["admin", *_STAFF_GROUPS, "security-restricted", "partner-restricted"],
+    "security-lead": ["admin", *_STAFF_GROUPS, "security-restricted", "partner-restricted"],
+    "support-lead": ["admin", *_STAFF_GROUPS],
+    "security": [*_STAFF_GROUPS, "security-restricted", "partner-restricted"],
+    "reporter": [],
+}
+
+# name, description, products it can be set on
+BUG_GROUPS = (
+    ("security-restricted", "Security-sensitive reports",
+     ("storefront", "payments", "identity")),
+    ("partner-restricted", "Reports naming a commercial partner", ("payments", "fulfillment")),
+)
+
+KEYWORDS = (
+    ("regression", "Worked in an earlier release"),
+    ("release-blocker", "Must be fixed before the release ships"),
+    ("performance", "Latency, throughput or resource use"),
+    ("accessibility", "Affects use with assistive technology"),
+    ("data-loss", "Customer or business data lost or corrupted"),
+    ("security", "Has a security or privacy impact"),
+    ("customer-reported", "Raised by a customer"),
+    ("localization", "Specific to a language, currency or region"),
+)
+
+# name, type, values (sorted: the history comparison expects sorted multi-selects)
+CUSTOM_FIELDS = (
+    ("customer-ticket", "text", ()),
+    ("risk", "single-select", ("high", "low", "medium")),
+    ("surfaces", "multi-select", ("android", "api", "ios", "web")),
+    ("root-cause", "single-select", ("concurrency", "configuration", "data", "logic")),
+)
+
+FLAG_TYPES = (
+    ("review", "Code review of the fix"),
+    ("signoff", "Release sign-off"),
+    ("needinfo", "Waiting for more information"),
+)
+
+ASSETS = {
+    "request-log": ("gateway-request.log",
+                    "09:14:02 info  POST /authorise order=HL-48213 attempt=1\n"
+                    "09:14:32 warn  upstream timeout after 30000 ms\n"
+                    "09:14:32 info  POST /authorise order=HL-48213 attempt=2\n"
+                    "09:14:33 info  authorised amount=8450 currency=EUR\n"),
+    "stack-trace": ("startup-trace.txt",
+                    "java.lang.ClassCastException: Integer cannot be cast to String\n"
+                    "    at com.harborline.shell.Prefs.theme(Prefs.java:88)\n"
+                    "    at com.harborline.shell.Launch.onCreate(Launch.java:41)\n"),
+    "repro": ("reproduction-steps.txt",
+              "1. Sign in with a test account.\n2. Add two items and open checkout.\n"
+              "3. Change the delivery address, then return to review.\n"
+              "4. Observe the order summary.\n"),
+    "har": ("network-capture.json",
+            '{"log": {"entries": [{"request": {"url": "/api/cart"}, '
+            '"response": {"status": 504}, "time": 30012}]}}\n'),
+    "query-plan": ("query-plan.txt",
+                   "Seq Scan on events  (rows=48210334)\n  Filter: (day >= '2025-01-01')\n"
+                   "Planning time 2 ms, execution time 41877 ms\n"),
+    "fix-patch": ("proposed-fix.patch",
+                  "--- a/retry.py\n+++ b/retry.py\n@@ -12 +12,2 @@\n-    send(request)\n"
+                  "+    request.headers['Idempotency-Key'] = order.key\n+    send(request)\n"),
+    "revised-patch": ("revised-fix.patch",
+                      "--- a/retry.py\n+++ b/retry.py\n@@ -12 +12,3 @@\n-    send(request)\n"
+                      "+    key = order.idempotency_key()\n"
+                      "+    request.headers['Idempotency-Key'] = key\n+    send(request)\n"),
+    "test-report": ("verification-report.txt",
+                    "suite: release regression\npassed: 214\nfailed: 0\nskipped: 3\n"),
+}
+
+# One lifecycle per issue position, rotated by component so no component looks alike.
+TRACKS = ("verified", "fixed", "watch", "reopened", "backlog", "verified",
+          "deferred", "fixed", "watch", "closed", "backlog")
+
+
+def ref(value):
+    return {"ref": value}
+
+
+def slug(text, limit):
+    words = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return words[:limit].rstrip("-")
+
+
+def pick(items, index):
+    return items[index % len(items)]
+
+
+def role(*roles):
+    return [name for name, _, held in PEOPLE if held in roles]
+
+
+DEVELOPERS = {product: role(f"dev:{product}") for product, _, _ in PRODUCTS}
+TRIAGERS = role("triage")
+TESTERS = role("qa")
+REPORTERS = role("reporter")
+SECURITY = role("security")
+
+
+class Bug:
+    """One bug's narrative and the state the server holds after its events so far."""
+
+    def __init__(self, number, component, summary, symptom, cause, track, filed="intake"):
+        self.number = number
+        self.component = component
+        self.product = next(p for p, c, _ in COMPONENTS if c == component)
+        self.group = None
+        if summary.startswith(("!s ", "!p ")):
+            self.group = "security-restricted" if summary[1] == "s" else "partner-restricted"
+            summary = summary[3:]
+        self.summary, self.symptom, self.cause = summary, symptom, cause
+        self.track, self.filed = track, filed
+        self.alias = slug(f"{component} {summary}", 40)
+        self.owner = pick(DEVELOPERS[self.product], number)
+        self.cc = []
+        self.blocks, self.depends = [], []
+        self.steps = []          # (phase, callable) in the order they happen
+        self.keywords = []
+
+    @property
+    def restricted(self):
+        return self.group is not None
+
+    def staff(self, people, offset=0):
+        """A member of the restricting group for a restricted bug, else one of `people`."""
+        if self.restricted:
+            return pick([*SECURITY, "tobias-lindqvist"], self.number + offset)
+        return pick(people, self.number + offset)
+
+
+class Stream:
+    def __init__(self):
+        self.events = []
+        self.names = set()
+
+    def add(self, kind, subject, actor, action, payload):
+        name = f"{kind}-{subject}"[:62].rstrip("-")
+        count = 1
+        while name in self.names:
+            count += 1
+            name = f"{kind}-{count}-{subject}"[:62].rstrip("-")
+        self.names.add(name)
+        self.events.append({"format_version": 1, "name": name, "actor": ref(f"actor:{actor}"),
+                            "action": action, "payload": payload})
+        return name
+
+    def update(self, kind, bug, actor, **changes):
+        self.add(kind, bug.alias, actor, "bug.update",
+                 {"bug": ref(f"bug:{bug.alias}"), "set": changes})
+
+    def comment(self, kind, bug, actor, body, private=False):
+        self.add(kind, bug.alias, actor, "bug.comment",
+                 {"bug": ref(f"bug:{bug.alias}"), "body": body, "private": private})
+
+    def custom(self, bug, actor, **values):
+        self.add("classify", bug.alias, actor, "bug.custom-field-set", {
+            "bug": ref(f"bug:{bug.alias}"),
+            "values": [{"field": ref(f"custom-field:{key.replace('_', '-')}"), "value": value}
+                       for key, value in values.items()]})
+
+    def flag(self, kind, bug, actor, flag_type, status, requestee=None):
+        payload = {"bug": ref(f"bug:{bug.alias}"),
+                   "flag_type": ref(f"flag-type:{flag_type}"), "status": status}
+        if requestee:
+            payload["requestee"] = ref(f"actor:{requestee}")
+            if requestee not in bug.cc:
+                bug.cc = [*bug.cc, requestee]  # Bugzilla puts a flag requestee on the CC
+        self.add(kind, bug.alias, actor, "bug.flag", payload)
+
+    def attach(self, bug, actor, label, asset, description, private=False):
+        alias = f"{label}-{bug.alias}"[:62].rstrip("-")
+        self.add("attach-" + label, bug.alias, actor, "bug.attach", {
+            "alias": alias, "bug": ref(f"bug:{bug.alias}"), "asset": ref(f"asset:{asset}"),
+            "description": description,
+            "content_type": "application/json" if asset == "har" else "text/plain",
+            "private": private})
+        return alias
+
+    def obsolete(self, bug, actor, attachment):
+        self.add("obsolete", bug.alias, actor, "attachment.update",
+                 {"attachment": ref(f"attachment:{attachment}"), "obsolete": True})
+
+
+def build_bugs():
+    bugs = {}
+    number = 0
+    for position, (_, component, _) in enumerate(COMPONENTS):
+        lines = ISSUES[component].strip().split("\n")
+        for index in range(len(lines) // 3):
+            summary, symptom, cause = lines[3 * index:3 * index + 3]
+            track = pick(TRACKS, index + position * 4)
+            filed = {9: "triage", 10: "blocker"}.get(index, "intake")
+            bugs[f"{component}:{index}"] = Bug(
+                number, component, summary, symptom, cause, track, filed)
+            number += 1
+    return bugs
+
+
+def version_of(bug):
+    stem = next(s for p, _, s in PRODUCTS if p == bug.product)
+    if bug.filed == "cleanup":
+        return f"{stem}-4-0"
+    return f"{stem}-{pick(('3-9', '4-0', '4-0'), bug.number)}"
+
+
+def milestone_of(bug, which):
+    stem = next(s for p, _, s in PRODUCTS if p == bug.product)
+    return f"{stem}-{which}"
+
+
+def create(stream, bug, actor, **extra):
+    payload = {
+        "alias": bug.alias,
+        "product": ref(f"product:{bug.product}"),
+        "component": ref(f"component:{bug.component}"),
+        "summary": bug.summary,
+        "description": bug.symptom,
+        "version": ref(f"version:{version_of(bug)}"),
+    }
+    payload.update(extra)
+    stream.add("file", bug.alias, actor, "bug.create", payload)
+
+
+def plan_create(stream, bug):
+    """File the bug: customers, testers or triagers, a few with details set up front."""
+    reporters = (REPORTERS, REPORTERS, TESTERS, TRIAGERS)
+    actor = bug.staff(pick(reporters, bug.number), bug.number // 7)
+    extra = {}
+    if bug.number % 6 == 1:
+        watcher = bug.staff(TESTERS, 1)
+        bug.cc = [watcher]
+        extra["cc"] = [ref(f"actor:{watcher}")]
+    bug.keywords = ["customer-reported"] if bug.number % 9 == 3 else []
+    if bug.keywords:
+        extra["keywords"] = [ref("keyword:customer-reported")]
+    if bug.restricted and bug.number % 2:
+        extra["groups"] = [ref(f"group:{bug.group}")]
+        bug.create_restricted = True
+    create(stream, bug, actor, **extra)
+
+
+def keywords_for(bug):
+    text = f"{bug.summary} {bug.symptom}".lower()
+    chosen = []
+    rules = (
+        ("performance", ("slow", "time out", "times out", "seconds", "latency", "drain")),
+        ("data-loss", ("lose", "lost", "overwrit", "disappear", "vanish")),
+        ("security", ("token", "password", "session", "credential", "permission")),
+        ("accessibility", ("screen reader", "keyboard", "colour", "accessib")),
+        ("localization", ("currency", "german", "language", "locale", "zone")),
+        ("regression", ("after upgrading", "since", "after the", "stopped")),
+    )
+    for keyword, needles in rules:
+        if any(needle in text for needle in needles):
+            chosen.append(keyword)
+    if bug.restricted and "security" not in chosen:
+        chosen.append("security")
+    if bug.number % 9 == 3:
+        chosen.append("customer-reported")
+    return chosen[:3] or ["customer-reported"]
+
+
+def triage(stream, bug):
+    actor = bug.staff(TRIAGERS)
+    changes = {"assignee": ref(f"actor:{bug.owner}"),
+               "milestone": ref(f"milestone:{milestone_of(bug, 'm-4-0')}")}
+    keywords = keywords_for(bug)
+    if set(keywords) != set(bug.keywords):
+        bug.keywords = keywords
+        changes["keywords"] = [ref(f"keyword:{k}") for k in keywords]
+    if bug.number % 3 == 0:
+        watcher = bug.staff(TESTERS, 2)
+        if watcher not in bug.cc:
+            bug.cc = [*bug.cc, watcher]
+            changes["cc"] = [ref(f"actor:{name}") for name in bug.cc]
+    if bug.number % 19 == 4:
+        changes["summary"] = f"{bug.summary} (confirmed on {version_of(bug)})"
+    stream.update("triage", bug, actor, **changes)
+
+
+REPRO = (
+    "Reproduced on the current build: {symptom}",
+    "Confirmed with a test account. Steps match the report.",
+    "Seen twice today in the staging store. Raising it for this release if we can.",
+    "I can reproduce this reliably. Support has two more customers asking about it.",
+)
+CAUSE = (
+    "Root cause found. {cause} Working on a fix.",
+    "Traced it: {cause} The change is small but needs a test.",
+    "{cause} I have a fix on a branch and will put it up for review.",
+    "This one is on us. {cause} Fix in progress.",
+)
+FIXED = (
+    "Fix is merged and will ship with the next build.",
+    "Merged. Added a regression test covering the reported case.",
+    "Deployed to staging; the reported steps now behave correctly.",
+)
+CHECKED = (
+    "Verified on the release candidate. Closing the loop with support.",
+    "Checked in production after rollout; no further reports.",
+    "Retested with the original steps and could not reproduce.",
+)
+
+
+def analyse(stream, bug):
+    body = pick(CAUSE, bug.number).format(cause=bug.cause)
+    stream.comment("diagnose", bug, bug.owner if not bug.restricted else bug.staff(SECURITY, 1),
+                   body)
+
+
+def fixer(bug):
+    return bug.staff([bug.owner], 1) if bug.restricted else bug.owner
+
+
+def fix(stream, bug):
+    actor = fixer(bug)
+    stream.update("resolve", bug, actor, status="RESOLVED", resolution="FIXED")
+    if bug.number % 8 == 2:
+        stream.comment("note-fix", bug, actor, pick(FIXED, bug.number))
+
+
+def extras(stream, bug):
+    """Evidence around a fix: patches, review flags, work time, classification."""
+    actor = fixer(bug)
+    number = bug.number
+    if number % 6 == 0:
+        first = stream.attach(bug, actor, "patch", "fix-patch", "Proposed fix")
+        if number % 12 == 0:
+            stream.obsolete(bug, actor, first)
+            stream.attach(bug, actor, "patch-v2", "revised-patch",
+                          "Proposed fix, revised after review")
+    if number % 7 == 1:
+        reviewer = bug.staff(DEVELOPERS[bug.product], 1)
+        stream.flag("ask-review", bug, actor, "review", "?", reviewer)
+        stream.flag("grant-review", bug, reviewer, "review", "+")
+    if number % 4 == 1 and not bug.restricted:
+        hours = pick(("0.5", "1", "1.5", "2.25", "3", "4.5"), number)
+        stream.add("log-time", bug.alias, actor, "bug.worktime", {
+            "bug": ref(f"bug:{bug.alias}"), "hours": hours,
+            "comment": f"Investigated and fixed: {bug.summary.lower()}."})
+
+
+def classify(stream, bug):
+    values = {"risk": pick(("low", "medium", "high"), bug.number // 3),
+              "root_cause": pick(("logic", "configuration", "data", "concurrency"),
+                                 bug.number // 5)}
+    if bug.number % 8 == 0:
+        values["surfaces"] = list(pick(
+            (("web",), ("android", "ios"), ("api", "web"), ("android", "ios", "web")),
+            bug.number // 8))
+    if bug.number % 7 == 0:
+        values["customer_ticket"] = f"HL-{40000 + bug.number * 13}"
+    stream.custom(bug, bug.staff(TRIAGERS, 1), **values)
+
+
+def estimate(stream, bug):
+    hours = pick(("4", "6", "8", "12", "16"), bug.number)
+    stream.update("estimate", bug, fixer(bug), estimated_hours=hours, remaining_hours=hours)
+
+
+def plan_lifecycle(stream, bug):
+    """Queue this bug's steps; each step is (phase, function)."""
+    def step(phase, function, *args, **kwargs):
+        bug.steps.append((phase, lambda: function(*args, **kwargs)))
+
+    first = "triage" if bug.filed == "intake" else bug.filed
+    track = bug.track
+    step(bug.filed, plan_create, stream, bug)
+    if track == "watch":
+        if bug.number % 3 == 0:
+            step(bug.filed, stream.comment, "add-detail", bug, bug.staff(REPORTERS, 3),
+                 "Still happening today. Happy to provide more detail if it helps.")
+        return
+    if track == "closed":
+        resolution = pick(("WONTFIX", "WORKSFORME", "INVALID"), bug.number)
+        reason = {"WONTFIX": "Not worth changing before the replacement ships next year.",
+                  "WORKSFORME": "Cannot reproduce on any supported version or device.",
+                  "INVALID": "Behaviour matches the published policy; support informed."}
+        if bug.number % 2:
+            step(first, stream.comment, "assess", bug, bug.staff(TRIAGERS), reason[resolution])
+        step(first, stream.update, "close", bug, bug.staff(TRIAGERS),
+             status="RESOLVED", resolution=resolution)
+        return
+    step(first, triage, stream, bug)
+    if bug.number % 16 == 5:
+        step(first, stream.comment, "reproduce", bug, bug.staff(TESTERS),
+             pick(REPRO, bug.number).format(symptom=bug.symptom))
+    if bug.number % 4 == 0:
+        step(first, classify, stream, bug)
+    if bug.number % 10 == 2 and not bug.restricted:
+        step(first, estimate, stream, bug)
+    if track in ("backlog", "deferred"):
+        phase = first if track == "backlog" else "blocker"
+        if bug.number % 2:
+            step(phase, stream.comment, "defer", bug, bug.staff(TRIAGERS, 2),
+                 "Real but not urgent. Keeping it on the list for after the release.")
+        if bug.number % 2:
+            step("cleanup", stream.update, "retarget", bug, "rosa-marin",
+                 milestone=ref(f"milestone:{milestone_of(bug, 'm-4-1')}"))
+        return
+    if track == "reopened" or (track == "verified" and bug.number % 2):
+        step(first, stream.update, "start", bug, fixer(bug), status="IN_PROGRESS")
+    if track == "reopened":
+        step(first, fix, stream, bug)
+        step("blocker", stream.update, "reopen", bug, bug.staff(TESTERS), status="CONFIRMED")
+        step("blocker", stream.comment, "regressed", bug, bug.staff(TESTERS),
+             "Reopening: the reported case still fails on the release candidate.")
+        step("blocker", analyse, stream, bug)
+        step("cleanup", fix, stream, bug)
+        step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 1), status="VERIFIED")
+        return
+    if bug.number % 3:
+        step("blocker", analyse, stream, bug)
+    step("blocker", extras, stream, bug)
+    step("blocker", fix, stream, bug)
+    if track == "verified":
+        step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 1), status="VERIFIED")
+        if bug.number % 6 == 0:
+            step("cleanup", stream.comment, "checked", bug, bug.staff(TESTERS, 1),
+                 pick(CHECKED, bug.number))
+
+
+def private_notes(stream, bugs):
+    """Insider-only notes on bugs that are not restricted (an outsider reads these)."""
+    notes = (
+        "Internal: the affected customer is on an enterprise contract; handle this week.",
+        "Internal: legal asked that we do not confirm the impact externally yet.",
+        "Internal: support credit of one month approved for the reporting customer.",
+    )
+    chosen = [b for b in bugs.values() if not b.restricted and b.track != "watch"]
+    for index, bug in enumerate(chosen[5::15]):
+        actor = pick(("nadia-farouk", "rosa-marin", "tobias-lindqvist"), index)
+        phase = bug.filed if bug.filed != "intake" else "triage"
+        bug.steps.append((phase, lambda b=bug, a=actor, i=index: stream.comment(
+            "internal-note", b, a, pick(notes, i), private=True)))
+        if index % 4 == 1:
+            bug.steps.append((phase, lambda b=bug, a=actor: stream.attach(
+                b, a, "private", "request-log", "Customer log excerpt, internal only",
+                private=True)))
+
+
+def evidence(stream, bugs):
+    """Reporter and tester attachments unrelated to a patch, and needinfo round trips."""
+    kinds = (("repro", "repro", "Steps to reproduce"),
+             ("capture", "har", "Network capture of the failing request"),
+             ("trace", "stack-trace", "Stack trace from an affected device"),
+             ("log", "request-log", "Server log around the failure"),
+             ("plan", "query-plan", "Query plan for the slow request"))
+    chosen = [b for b in bugs.values() if b.track != "watch"]
+    for index, bug in enumerate(chosen[2::12]):
+        label, asset, description = pick(kinds, index)
+        phase = bug.filed
+        bug.steps.insert(1, (phase, lambda b=bug, x=label, y=asset, z=description: stream.attach(
+            b, b.staff(TESTERS, 3), x, y, z)))
+    for index, bug in enumerate(chosen[4::26]):
+        asker = bug.staff(TRIAGERS, 1)
+        answerer = bug.staff(TESTERS, 2)
+        bug.steps.insert(1, (bug.filed, lambda b=bug, a=asker, r=answerer: stream.flag(
+            "need-info", b, a, "needinfo", "?", r)))
+        if index % 3:
+            bug.steps.insert(2, (bug.filed, lambda b=bug, r=answerer: stream.flag(
+                "gave-info", b, r, "needinfo", "+")))
+
+
+def restrictions(stream, bugs):
+    """Restrict, during blocker analysis, the sensitive bugs not restricted when filed."""
+    for bug in bugs.values():
+        if bug.restricted and not bug.number % 2:
+            position = next((i for i, (phase, _) in enumerate(bug.steps)
+                             if i and PHASES.index(phase) >= PHASES.index("blocker")),
+                            len(bug.steps))
+            bug.steps.insert(position, ("blocker", lambda b=bug: stream.update(
+                "restrict", b, "tobias-lindqvist", groups=[ref(f"group:{b.group}")])))
+
+
+def link(stream, bugs, index, blocker, blocked):
+    """Declare one edge from either end; the set replaces, so it lists every current one."""
+    first, second = bugs[blocker], bugs[blocked]
+    if first.restricted or second.restricted:
+        raise SystemExit(f"restricted bug in a dependency cluster: {blocker} -> {blocked}")
+    first.blocks.append(second.alias)
+    second.depends.append(first.alias)
+    if index % 2:
+        stream.update("link", second, pick(TRIAGERS, index),
+                      depends_on=[ref(f"bug:{alias}") for alias in second.depends])
+    else:
+        stream.update("link", first, pick(TRIAGERS, index),
+                      blocks=[ref(f"bug:{alias}") for alias in first.blocks])
+
+
+def dependencies(stream, bugs):
+    index = 0
+    for cluster in CLUSTERS:
+        for blocker, blocked in cluster:
+            link(stream, bugs, index, blocker, blocked)
+            if index % 3 == 0:
+                stream.comment("explain-link", bugs[blocker], pick(TRIAGERS, index + 1),
+                               f"This blocks '{bugs[blocked].summary}'. Fix order matters.")
+            index += 1
+    for position, (product, keys) in enumerate(TRACKERS.items()):
+        component = next(c for p, c, _ in COMPONENTS if p == product)
+        tracker = Bug(1000 + position, component,
+                      f"Release 4.0 blockers for {product}",
+                      f"Tracks what has to be fixed in {product} before 4.0 ships.",
+                      "", "tracker", "blocker")
+        tracker.alias = f"release-4-0-{product}"
+        tracker.depends = [bugs[key].alias for key in keys]
+        create(stream, tracker, "rosa-marin",
+               depends_on=[ref(f"bug:{alias}") for alias in tracker.depends],
+               assignee=ref("actor:rosa-marin"),
+               milestone=ref(f"milestone:{milestone_of(tracker, 'm-4-0')}"),
+               keywords=[ref("keyword:release-blocker")])
+        stream.flag("ask-signoff", tracker, "rosa-marin", "signoff", "?",
+                    pick(TESTERS, position))
+        bugs[f"tracker:{product}"] = tracker
+    linked = sorted({key for cluster in CLUSTERS for edge in cluster for key in edge}
+                    | {key for keys in TRACKERS.values() for key in keys})
+    for position, key in enumerate(linked):
+        bug = bugs[key]
+        if position % 2 == 0 and "release-blocker" not in bug.keywords:
+            bug.keywords = [*bug.keywords, "release-blocker"]
+            stream.update("mark-blocker", bug, "rosa-marin",
+                          keywords=[ref(f"keyword:{k}") for k in bug.keywords])
+
+
+def duplicates(stream, bugs):
+    for position, (component, index, summary, description) in enumerate(DUPLICATES):
+        original = bugs[f"{component}:{index}"]
+        dupe = Bug(2000 + position, component, summary, description, "", "duplicate")
+        reporter = pick(REPORTERS, position)
+        dupe.steps.append(("intake", lambda d=dupe, r=reporter: create(stream, d, r)))
+        triager = pick(TRIAGERS, position)
+        dupe.steps.append(("triage", lambda d=dupe, t=triager, o=original: stream.comment(
+            "match", d, t, f"Same problem as '{o.summary}'. Merging the reports.")))
+        dupe.steps.append(("triage", lambda d=dupe, t=triager, o=original: stream.update(
+            "duplicate", d, t, duplicate_of=ref(f"bug:{o.alias}"))))
+        bugs[f"duplicate:{position}"] = dupe
+
+
+def followups(stream, bugs):
+    for position, (component, summary, symptom, cause) in enumerate(FOLLOWUPS):
+        bug = Bug(3000 + position, component, summary, symptom, cause, "followup", "cleanup")
+        bug.steps.append(("cleanup", lambda b=bug: create(
+            stream, b, pick(TRIAGERS, b.number), keywords=[ref("keyword:regression")],
+            assignee=ref(f"actor:{b.owner}"))))
+        bug.steps.append(("cleanup", lambda b=bug: analyse(stream, b)))
+        if position % 3:
+            bug.steps.append(("cleanup", lambda b=bug: fix(stream, b)))
+        bugs[f"followup:{position}"] = bug
+
+
+def build_events():
+    stream = Stream()
+    bugs = build_bugs()
+    for bug in bugs.values():
+        plan_lifecycle(stream, bug)
+    private_notes(stream, bugs)
+    evidence(stream, bugs)
+    restrictions(stream, bugs)
+    duplicates(stream, bugs)
+    followups(stream, bugs)
+
+    coordination = Bug(4000, "dashboards", "Harborline 4.0 release coordination",
+                       "Running notes for the 4.0 release: intake, triage, blockers, cleanup.",
+                       "", "meta")
+    coordination.alias = "release-4-0-coordination"
+    create(stream, coordination, "rosa-marin")
+    closing = (
+        "Intake for 4.0 is closed. New reports from here on go to triage as they arrive.",
+        "Active triage is done: owners and milestones are set. Starting blocker analysis.",
+        "Release blockers are identified and linked. We ship when the trackers are clear.",
+        "4.0 is out. Fixes are verified and the remaining work has moved to 4.1.",
+    )
+    for number, phase in enumerate(PHASES):
+        queues = [[s for p, s in bug.steps if p == phase] for bug in bugs.values()]
+        for turn in range(max(map(len, queues))):
+            for queue in queues:
+                if turn < len(queue):
+                    queue[turn]()
+        if phase == "blocker":
+            dependencies(stream, bugs)
+        stream.events.append({
+            "format_version": 1, "name": CLOSERS[number], "actor": ref("actor:rosa-marin"),
+            "action": "bug.comment",
+            "payload": {"bug": ref(f"bug:{coordination.alias}"), "body": closing[number],
+                        "private": False}})
+    return stream.events
+
+
+def resources():
+    result = [{"kind": "group", "name": "admin", "description": "Insiders"},
+              {"kind": "group", "name": "editbugs", "description": "Edit bugs"},
+              {"kind": "group", "name": "canconfirm", "description": "Confirm bugs"}]
+    for name, description, products in BUG_GROUPS:
+        result.append({"kind": "group", "name": name, "description": description,
+                       "products": [ref(f"product:{p}") for p in products]})
+    for name, display, held in PEOPLE:
+        groups = ROLE_GROUPS.get(held, _STAFF_GROUPS)
+        result.append({"kind": "actor", "name": name,
+                       "email": f"{name}@harborline.test", "display_name": display,
+                       "groups": [ref(f"group:{g}") for g in groups]})
+    for name, description, stem in PRODUCTS:
+        result.append({"kind": "product", "name": name, "description": description})
+        for release in ("3-9", "4-0"):
+            result.append({"kind": "version", "name": f"{stem}-{release}",
+                           "product": ref(f"product:{name}")})
+        for milestone in ("m-4-0", "m-4-1"):
+            result.append({"kind": "milestone", "name": f"{stem}-{milestone}",
+                           "product": ref(f"product:{name}")})
+    for position, (product, name, description) in enumerate(COMPONENTS):
+        result.append({"kind": "component", "name": name, "product": ref(f"product:{product}"),
+                       "description": description,
+                       "default_assignee": ref(f"actor:{pick(TRIAGERS, position)}")})
+    for name, description in KEYWORDS:
+        result.append({"kind": "keyword", "name": name, "description": description})
+    for name, field_type, values in CUSTOM_FIELDS:
+        entry = {"kind": "custom-field", "name": name, "field_type": field_type}
+        if values:
+            entry["values"] = list(values)
+        result.append(entry)
+    for name, description in FLAG_TYPES:
+        result.append({"kind": "flag-type", "name": name, "description": description,
+                       "target": "bug"})
+    return result
+
+
+def write(output):
+    (output / "assets").mkdir(parents=True, exist_ok=True)
+    assets = []
+    for name, (filename, text) in ASSETS.items():
+        content = text.encode("utf-8")
+        (output / "assets" / filename).write_bytes(content)
+        assets.append({"name": name, "path": f"assets/{filename}",
+                       "sha256": hashlib.sha256(content).hexdigest()})
+    events = build_events()
+    description = ("Harborline's commerce platform around release 4.0: intake, active "
+                   "triage, release-blocker analysis and post-release cleanup")
+    documents = {
+        "scenario.json": json.dumps(
+            {"format_version": 1, "name": NAME, "description": description,
+             "assets": assets}, indent=1) + "\n",
+        "resources.json": '{"format_version": 1, "resources": [\n' + ",\n".join(
+            json.dumps(resource) for resource in resources()) + "\n]}\n",
+        "events.jsonl": "".join(json.dumps(event) + "\n" for event in events),
+    }
+    for name, text in documents.items():
+        (output / name).write_bytes(text.encode("utf-8"))
+
+
+def main(argv):
+    if len(argv) > 1:
+        raise SystemExit(__doc__)
+    write(Path(argv[0]) if argv else ROOT / "scenarios" / NAME)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

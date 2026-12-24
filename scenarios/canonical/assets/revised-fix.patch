@@ -1,0 +1,7 @@
+--- a/retry.py
++++ b/retry.py
+@@ -12 +12,3 @@
+-    send(request)
++    key = order.idempotency_key()
++    request.headers['Idempotency-Key'] = key
++    send(request)

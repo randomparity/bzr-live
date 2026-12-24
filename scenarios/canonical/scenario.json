@@ -1,0 +1,47 @@
+{
+ "format_version": 1,
+ "name": "canonical",
+ "description": "Harborline's commerce platform around release 4.0: intake, active triage, release-blocker analysis and post-release cleanup",
+ "assets": [
+  {
+   "name": "request-log",
+   "path": "assets/gateway-request.log",
+   "sha256": "a694f8b22dbb13d187746d9d75a78152737b6d1164bc8a6492b4059c551bb6c4"
+  },
+  {
+   "name": "stack-trace",
+   "path": "assets/startup-trace.txt",
+   "sha256": "6855a3ab356f7712e495e7ef7e0ad0cbf1c9c910a444a8b1b73e51ff6fa3e0ae"
+  },
+  {
+   "name": "repro",
+   "path": "assets/reproduction-steps.txt",
+   "sha256": "4af0931ef12877f3f8c20cee9901f729cdacb0214f9741e018b9feab69a4b1aa"
+  },
+  {
+   "name": "har",
+   "path": "assets/network-capture.json",
+   "sha256": "91f9ea3feb34990630676a0380a3c457f16397cf86c5d1bb0c690feec08199b4"
+  },
+  {
+   "name": "query-plan",
+   "path": "assets/query-plan.txt",
+   "sha256": "df59781ab484293807d1a3d97f8babba33ad7d2089a52bef46a1b6d7f41ead9b"
+  },
+  {
+   "name": "fix-patch",
+   "path": "assets/proposed-fix.patch",
+   "sha256": "806280bf1783006838ad710e6b11a6fa6caa41770fcd7e92af286630ff89135f"
+  },
+  {
+   "name": "revised-patch",
+   "path": "assets/revised-fix.patch",
+   "sha256": "7039c55d6ab210ba2f7c07bf6c7cb186824626db7920528ac7ddbb9507fb0fce"
+  },
+  {
+   "name": "test-report",
+   "path": "assets/verification-report.txt",
+   "sha256": "61ef45ac8870af1117fa9ad8babea5129b1cacc4706b0ae32a4f496e2c02a2e9"
+  }
+ ]
+}
