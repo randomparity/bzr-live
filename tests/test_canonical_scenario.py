@@ -8,6 +8,7 @@ operator-run and not part of this suite.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ from collections import Counter
 from pathlib import Path
 
 from bzr_live.replay.actions import HANDLERS
+from bzr_live.scenario import load_scenario
 from bzr_live.verify.expected import INSIDER_GROUP, _apply, _freeze, fold, link_edges
 from bzr_live.verify.runner import check_link_bound
 
@@ -24,6 +26,7 @@ from tests.scenario_guards import ScenarioGuards, blocks_graph
 ROOT = Path(__file__).resolve().parent.parent
 CANONICAL = ROOT / "scenarios" / "canonical"
 GENERATOR = ROOT / "scripts" / "generate-canonical-scenario"
+RUNBOOK = ROOT / "docs" / "demo-runbook.md"
 STOPS = (
     "intake-closed",
     "active-triage-closed",
@@ -303,6 +306,18 @@ class _Prefix:
     def __init__(self, scenario, length):
         self.resources = scenario.resources
         self.events = scenario.events[:length]
+
+
+class RunbookTest(unittest.TestCase):
+    def test_runbook_boundaries_are_the_scenario_stops_in_order(self):
+        text = RUNBOOK.read_text(encoding="utf-8")
+        table = text.split("\n## Boundaries\n", 1)[1].split("\n## ", 1)[0]
+        named = re.findall(r"^\| [^|`]+ \| `([a-z0-9-]+)` \|", table, re.MULTILINE)
+        self.assertEqual(named, list(STOPS))
+        self.assertEqual(set(re.findall(r"--through ([a-z0-9-]+)", text)), set(STOPS))
+        events = [event.name for event in load_scenario(CANONICAL).events]
+        positions = [events.index(name) for name in named]
+        self.assertEqual(positions, sorted(positions))
 
 
 class GeneratorTest(unittest.TestCase):
