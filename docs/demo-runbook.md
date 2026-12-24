@@ -227,6 +227,25 @@ rm -rf -- "$STATE" "$STORE"
 
 ## Observed durations
 
+One run of every block from [First run](#first-run) through [Boundaries](#boundaries), in order,
+in one zsh 5.9 session, on 2026-12-24, with `bzr` 0.11.0 (`5137b98f`) and scenario digest
+`a5ff96b8fadbdd04f75030c302c002a446bb822e0eed8c8a6296a44529373a39`. The host: x86_64 Linux
+(Fedora 44), Intel Xeon w7-2495X with 48 logical CPUs, 128 GiB of memory, Docker 29.9.0, uv
+0.12.19, the checkout and `state/` on btrfs. Expect other times on other hosts.
+
+`make up` took 47 s with most image layers already cached, and `provision` 5 m 41 s. The whole
+run took 2 h 4 min.
+
+| | Intake | Active triage | Release-blocker analysis | Post-release cleanup |
+| --- | --- | --- | --- | --- |
+| `replay` or `resume` | 11 m 4 s | 10 m 59 s | 13 m 9 s | 6 m 27 s |
+| `verify` | 9 m 58 s | 14 m 27 s | 18 m 2 s | 17 m 19 s |
+| checkpoint save | 44 s | 55 s | 38 s | 42 s |
+| checkpoint restore | 34 s | 41 s | 36 s | 36 s |
+| checks | 722 | 998 | 1,130 | 1,174 |
+| divergences | 0 | 0 | 0 | 0 |
+| unverifiable | 0 | 30 | 68 | 68 |
+
 ## Not run: arm64 macOS
 
 These recipes have not been run on arm64 macOS, which the project also targets. That proof
