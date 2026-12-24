@@ -136,8 +136,9 @@ uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE
 scripts/checkpoint save release-blocker-analysis-closed --store "$STORE" --runner-state "$STATE"
 ```
 
-Walk the storefront release tracker's dependencies. Expect a graph three hops deep that
-leaves `storefront` for payments, fulfillment and insights bugs.
+Walk the storefront release tracker's dependencies. Expect records from one to three hops
+away, reaching beyond the storefront into the ledger, shipping and export bugs; the furthest
+include the export bug `Two schedules write to the same filename`.
 
 ```sh
 ID=$(bug_id "Release 4.0 blockers for storefront")
@@ -158,8 +159,8 @@ scripts/checkpoint save post-release-cleanup-closed --store "$STORE" --runner-st
 ```
 
 Find the closed release trackers, read how one was signed off, and list the payments work
-that moved to 4.1. Expect six `RESOLVED` trackers, a `signoff+` flag followed by the
-`FIXED` resolution, and the bugs targeted at `pay-m-4-1`. Quicksearch skips closed bugs
+that moved to 4.1. Expect the six trackers, all `RESOLVED` (the search also matches the
+still-open release coordination bug), a `signoff+` flag followed by the `FIXED` resolution, and the bugs targeted at `pay-m-4-1`. Quicksearch skips closed bugs
 unless the query starts with `ALL`.
 
 ```sh
@@ -226,5 +227,5 @@ rm -rf -- "$STATE" "$STORE"
 ## Not run: arm64 macOS
 
 These recipes have not been run on arm64 macOS, which the project also targets. That proof
-needs an operator with an arm64 Mac; no GitHub-hosted runner can start the fixture (see
+needs an operator with an arm64 Mac; no GitHub-hosted macOS runner can start the fixture (see
 [Smoke scenario](../README.md#smoke-scenario)).
