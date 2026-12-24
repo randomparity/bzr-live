@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Operator-run live proof for issues #19 and #20: provisions and replays scenarios/smoke/
-# -- 20 bugs, 47 events, two products -- against the running fixture using the selected
+# -- 20 bugs, 48 events, two products -- against the running fixture using the selected
 # bzr binary, then verifies the replayed state against the scenario, reporting both
 # durations. It proves that provisioning, actor switching, symbolic references and every
 # supported action compose on a real Bugzilla, and that the state they leave behind is the
