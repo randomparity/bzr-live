@@ -19,7 +19,7 @@ A journal record, in any state, for an event declared after the named one is a `
 before any server read: the fixture may hold state past that point. Events up to the named one
 keep today's demands: completed, same digest, `advance`. The later-record refusal names that
 event and the ways out (verify at a later point, or reset and `replay --through`); the
-missing-record refusal also names `resume`.
+missing-record refusal also names `resume`, with or without the flag (text only; it still refuses).
 
 Stray-record handling and the journal and scenario formats are unchanged.
 
