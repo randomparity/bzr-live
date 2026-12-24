@@ -1,0 +1,255 @@
+Canonical demo runbook
+======================
+
+Stand the [canonical scenario](../README.md#canonical-scenario) up at one of four points in its
+history and demonstrate `bzr` there. Run the blocks in order, in one shell session, from the
+root of this checkout.
+
+## Prerequisites
+
+- What [README.md](../README.md#prerequisites) lists for the fixture.
+- [uv](https://docs.astral.sh/uv/) with Python 3.11, and a `python3` on `PATH`.
+- A `bzr` binary of v0.11.0 or later, named by `BZR_LIVE_BZR`. An older one cannot read the
+  links of a restricted bug ([finding D12](bzr-findings.md#d12)).
+- Port 8080 free on loopback. If you change `BZ_PORT` in `.env`, add `--base-url` to every
+  `provision`, `replay`, `resume` and `verify` command and change the URL in `bz` below.
+
+## Secrets
+
+Everything here is fabricated, but keep ordinary file hygiene. `.env` holds the fixture
+passwords (mode 0600). `state/` holds one API key per actor (directories 0700, files 0600). A
+checkpoint bundle holds a copy of both the database and `state/`, keys included, so keep the
+checkpoint directory owner-only and do not share or commit it. `bz` below passes a key through
+the environment and `--server-url`, so nothing is written to your own `bzr` configuration.
+
+## First run
+
+Set the session up. The checkpoint directory is a sibling of the checkout, which keeps the
+bundles and their keys out of the tree; its path and `state/`'s must be canonical.
+
+```sh
+ROOT=$(pwd -P)
+BZR=${BZR_LIVE_BZR:?set BZR_LIVE_BZR to a bzr v0.11.0 or later binary}
+STATE="$ROOT/state"
+mkdir -p -m 700 "$ROOT-checkpoints"
+STORE=$(cd "$ROOT-checkpoints" && pwd -P)
+bz() {
+  BZR_LIVE_API_KEY=$(cat "$STATE/actor-keys/rosa-marin.key") "$BZR" \
+    --server-url http://127.0.0.1:8080/ --server-api-key-env BZR_LIVE_API_KEY \
+    --server-email rosa-marin@harborline.test "$@"
+}
+bug_id() {
+  bz --json bug list --summary "$1" | python3 -c '
+import json, sys
+print(next(b["id"] for b in json.load(sys.stdin)["data"] if b["summary"] == sys.argv[1]))
+' "$1"
+}
+"$BZR" --version
+```
+
+`bz` acts as `rosa-marin`, the release manager, who belongs to every group the scenario
+declares. Bug ids differ between runs, so `bug_id` looks one up by its exact summary.
+
+Start a fresh fixture and provision the scenario's users, products and fields.
+`replay` needs a fixture that holds none of the scenario's bugs; if this one has been used,
+see [Starting over](#starting-over) first.
+
+```sh
+make up
+make doctor
+uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --bzr "$BZR"
+```
+
+## Boundaries
+
+| Boundary | Event | The fixture then holds |
+| --- | --- | --- |
+| Intake | `intake-closed` | the reported bugs, filed and not yet worked |
+| Active triage | `active-triage-closed` | 4.0 work owned and milestoned, duplicates merged |
+| Release-blocker analysis | `release-blocker-analysis-closed` | blockers linked and fixed |
+| Post-release cleanup | `post-release-cleanup-closed` | open 4.0 work moved to 4.1; the end |
+
+Each section below continues from the one above it: replay up to the event, verify, save a
+checkpoint, run the demo, and restore the checkpoint. `verify` must report `0 divergences`; the
+`&&` keeps a failed step from saving a checkpoint under the boundary's name. If a replay is
+interrupted, run its block again with `resume` in place of `replay`.
+The claims `verify` counts as unverifiable are recorded in [bzr-findings.md](bzr-findings.md)
+or against a tracking issue, and each printed line gives its reason.
+Saving and restoring stop and restart the stack by themselves.
+
+To return to a boundary later, run its `restore` command in a session set up as above.
+
+### Intake
+
+```sh
+uv run python -m bzr_live.replay replay scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
+scripts/checkpoint save intake-closed --store "$STORE" --runner-state "$STATE"
+```
+
+Search for a fresh report. Expect one `CONFIRMED` bug about the list price.
+
+```sh
+bz bug search "shows the list price"
+```
+
+Triage it. Expect the view to show the new assignee and milestone, and the history to record
+both changes.
+
+```sh
+ID=$(bug_id "Product page shows the list price after a sale has started")
+bz bug update --assignee priya-raman@harborline.test --target-milestone store-m-4-0 --comment "Demo: taking this on for 4.0." -- "$ID"
+bz bug view "$ID"
+bz bug history "$ID"
+```
+
+That change is not part of the scenario. Restore the checkpoint to discard it, and verify
+again to show the fixture matches the scenario.
+
+```sh
+scripts/checkpoint restore intake-closed --store "$STORE" --runner-state "$STATE"
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed
+```
+
+### Active triage
+
+```sh
+uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
+scripts/checkpoint save active-triage-closed --store "$STORE" --runner-state "$STATE"
+```
+
+Read how one bug was triaged. Expect the history to show it being assigned to Priya Raman,
+given the `store-m-4-0` milestone and the `data-loss` keyword, and moved to `IN_PROGRESS`.
+
+```sh
+ID=$(bug_id "Merged guest cart loses quantities at sign-in")
+bz bug history "$ID"
+```
+
+```sh
+scripts/checkpoint restore active-triage-closed --store "$STORE" --runner-state "$STATE"
+```
+
+### Release-blocker analysis
+
+```sh
+uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
+scripts/checkpoint save release-blocker-analysis-closed --store "$STORE" --runner-state "$STATE"
+```
+
+Walk the storefront release tracker's dependencies. Expect records from one to three hops
+away, reaching beyond the storefront into the ledger, shipping and export bugs; the furthest
+include the export bug `Two schedules write to the same filename`.
+
+```sh
+ID=$(bug_id "Release 4.0 blockers for storefront")
+bz bug view "$ID"
+bz bug links --recursive --depth 3 "$ID"
+```
+
+```sh
+scripts/checkpoint restore release-blocker-analysis-closed --store "$STORE" --runner-state "$STATE"
+```
+
+### Post-release cleanup
+
+```sh
+uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
+scripts/checkpoint save post-release-cleanup-closed --store "$STORE" --runner-state "$STATE"
+```
+
+Find the closed release trackers, read how one was signed off, and list the payments work
+that moved to 4.1. Expect the six trackers, all `RESOLVED` (the search also matches the
+still-open release coordination bug), a `signoff+` flag followed by the `FIXED` resolution, and the bugs targeted at `pay-m-4-1`. Quicksearch skips closed bugs
+unless the query starts with `ALL`.
+
+```sh
+bz bug search "ALL Release 4.0 blockers"
+ID=$(bug_id "Release 4.0 blockers for storefront")
+bz bug history "$ID"
+bz bug list --target-milestone pay-m-4-1
+```
+
+```sh
+scripts/checkpoint restore post-release-cleanup-closed --store "$STORE" --runner-state "$STATE"
+```
+
+## Checkpoint recovery
+
+A restore replaces the database, Bugzilla's data and `state/` together, so it also recovers
+from a demo that went wrong or a reset. It works only with the checkout commit, stack files,
+`.env`, containers and `state/` path the checkpoint was saved with; after changing any of them, start
+over and replay. A save never overwrites: remove `"$STORE/<name>"` before saving that name
+again. A failed restore leaves the bundle unchanged, so run it again. If a command reports a
+stale lock, or the stack stays down, follow [State and recovery](../README.md#state-and-recovery)
+and [ADR 0005](adr/0005-cold-fixture-checkpoints.md).
+
+## Starting over
+
+To replay from the beginning, reset the database, then remove the journal in `state/`, which no
+longer describes it, and the saved checkpoints, whose names a save would refuse to reuse:
+
+```sh
+CONFIRM_RESET=1 make reset
+make up
+rm -rf -- "${STATE:?set the session up first}" "${STORE:?set the session up first}"
+mkdir -m 700 "$STORE"
+uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --bzr "$BZR"
+```
+
+## Scenario authoring
+
+The canonical files are generated
+([ADR 0016](adr/0016-generated-canonical-scenario.md)): change
+`scripts/generate-canonical-scenario`, then regenerate and test.
+
+```sh
+scripts/generate-canonical-scenario
+uv run --python 3.11 python -m unittest tests.test_canonical_scenario
+git status --short scenarios
+```
+
+Any change to the output changes the scenario digest, so journals and checkpoints made before
+it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
+`tests/test_canonical_scenario.py` also holds the boundary table above to the event names.
+
+## Full cleanup
+
+This removes the containers, volumes, locally built image, `.env`, actor keys and saved
+checkpoints of this checkout, from its root in any shell. See
+[Lifecycle commands](../README.md#lifecycle-commands).
+
+```sh
+CONFIRM_CLEAN=1 make clean
+rm -rf -- state "$(pwd -P)-checkpoints"
+```
+
+## Observed durations
+
+One run of every block from [First run](#first-run) through [Boundaries](#boundaries), in order,
+in one zsh 5.9 session, on 2026-12-24, with `bzr` 0.11.0 (`5137b98f`) and scenario digest
+`a5ff96b8fadbdd04f75030c302c002a446bb822e0eed8c8a6296a44529373a39`. The host: x86_64 Linux
+(Fedora 44), Intel Xeon w7-2495X with 48 logical CPUs, 251 GiB of memory, Docker 29.9.0, uv
+0.12.19, the checkout and `state/` on btrfs. Expect other times on other hosts.
+
+`make up` took 47 s with most image layers already cached, and `provision` 5 m 41 s. The whole
+run took 2 h 4 min.
+
+| | Intake | Active triage | Release-blocker analysis | Post-release cleanup |
+| --- | --- | --- | --- | --- |
+| `replay` or `resume` | 11 m 4 s | 10 m 59 s | 13 m 9 s | 6 m 27 s |
+| `verify` | 9 m 58 s | 14 m 27 s | 18 m 2 s | 17 m 19 s |
+| checkpoint save | 44 s | 55 s | 38 s | 42 s |
+| checkpoint restore | 34 s | 41 s | 36 s | 36 s |
+| checks | 722 | 998 | 1,130 | 1,174 |
+| divergences | 0 | 0 | 0 | 0 |
+| unverifiable | 0 | 30 | 68 | 68 |
+
+## Not run: arm64 macOS
+
+These recipes have not been run on arm64 macOS, which the project also targets. That proof
+needs an operator with an arm64 Mac; no GitHub-hosted macOS runner can start the fixture (see
+[Smoke scenario](../README.md#smoke-scenario)).

@@ -89,13 +89,18 @@ def check_roles(expected: ExpectedScenario) -> list[Finding]:
 def resolve_ids(scenario: ValidatedScenario, store: JournalStore) -> dict[str, int]:
     """Every server identity, taken only from completed journal records."""
     resolved: dict[str, int] = {}
+    previous: str | None = None
     for event in scenario.events:
         record = store.read(event.name)
         if record is None or not isinstance(record, CompletedRecord):
+            # An interrupted event has a record, which `verify --through` an earlier
+            # event refuses, so the stop point is offered only when there is none.
+            checked = (f"check what has replayed with verify --through {previous}, or "
+                       if record is None and previous is not None else "")
             raise VerifyError(
                 f"event {event.name!r} has no completed journal record under this state "
-                "root; replay the scenario here before verifying it (resume a partial "
-                "replay, with --through to stop at an event)")
+                f"root; replay the scenario here before verifying it ({checked}resume a "
+                "partial replay, with --through to stop at an event)")
         if record.scenario_digest != scenario.digest:
             raise VerifyError(
                 f"event {event.name!r} was journalled under scenario digest "
@@ -107,6 +112,7 @@ def resolve_ids(scenario: ValidatedScenario, store: JournalStore) -> dict[str, i
                 f"{record.next_safe_action!r}, so the replay did not complete; resume "
                 "it before verifying")
         resolved.update(record.resolved_ids)
+        previous = event.name
     return resolved
 
 

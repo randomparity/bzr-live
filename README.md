@@ -215,9 +215,12 @@ four stopping points to pass to `replay --through` and `verify --through`:
 | Event | The fixture then holds |
 |---|---|
 | `intake-closed` | the reported bugs, filed and not yet worked |
-| `active-triage-closed` | owners, milestones and duplicates; work started |
+| `active-triage-closed` | 4.0 work owned and milestoned, duplicates merged, some work started |
 | `release-blocker-analysis-closed` | dependency clusters, blockers, restricted bugs, fixes |
-| `post-release-cleanup-closed` | verified fixes and remaining work moved to 4.1; the end |
+| `post-release-cleanup-closed` | blockers verified, open 4.0 work moved to 4.1; the end |
+
+[The demo runbook](docs/demo-runbook.md) takes each of these boundaries through verification, a
+checkpoint and a `bzr` demo, and records how long the run takes.
 
 Smoke scenario
 --------------

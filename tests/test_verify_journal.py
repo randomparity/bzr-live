@@ -160,6 +160,19 @@ class ResolveIdsTest(_JournalFixture):
         self.assertIn("'update-triage'", message)
         self.assertIn("no completed journal record under this state root", message)
         self.assertIn("replay the scenario here", message)
+        self.assertIn("verify --through create-checkout-race", message)
+        self.assertLess(message.index("verify --through"), message.index("resume"))
+
+    def test_an_interrupted_event_suggests_no_stop_point(self) -> None:
+        self._complete(self._event("create-checkout-race"),
+                       resolved_ids={"bug:checkout-race": 41})
+        event = self._event("update-triage")
+        self.store.write_in_flight(InFlightRecord(
+            self.scenario.digest, event.name, 1, event.actor, event.action_class,
+            event.expected_postcondition, event.reconciliation_marker))
+        with self.assertRaises(VerifyError) as caught:
+            resolve_ids(self.scenario, self.store)
+        self.assertNotIn("verify --through", str(caught.exception))
 
     def test_a_foreign_digest_names_both_digests(self) -> None:
         self._complete(self._event("create-checkout-race"), digest=_OTHER_DIGEST,
