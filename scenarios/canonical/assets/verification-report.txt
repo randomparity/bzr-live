@@ -1,0 +1,4 @@
+suite: release regression
+passed: 214
+failed: 0
+skipped: 3

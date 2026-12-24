@@ -1,0 +1,4 @@
+1. Sign in with a test account.
+2. Open the affected screen.
+3. Repeat the action described in the report.
+4. Compare the result with what the report expects.

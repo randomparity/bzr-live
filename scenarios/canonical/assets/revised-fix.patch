@@ -1,0 +1,7 @@
+--- a/handler.py
++++ b/handler.py
+@@ -12 +12,3 @@
+-    apply(value)
++    checked = validate(value)
++    apply(checked)
++    record(checked)

@@ -181,6 +181,44 @@ retires it. The smoke scenario restricts one bug, so it needs a `bzr` carrying t
 [bzr#719](https://github.com/randomparity/bzr/issues/719) fix — v0.11.0, the revision CI
 builds, has it; a build without it stops `verify` here.
 
+Canonical scenario
+------------------
+
+`scenarios/canonical/` is the large committed scenario: the 4.0 release of a fictional
+company, with 6 products, 24 components, 36 users, 301 bugs and 1,396 events. It covers
+cross-product dependency chains and diamonds, duplicates, reopenings, assignees and CC
+lists, group-restricted bugs, private comments, attachments and obsolescence, flags, time
+tracking, keywords, milestones, and text, single-select and multi-select custom fields.
+
+Its files are generated, not hand-written
+([ADR 0016](docs/adr/0016-generated-canonical-scenario.md)). Change
+`scripts/generate-canonical-scenario`, never the files, then regenerate:
+
+    scripts/generate-canonical-scenario
+
+`uv run --python 3.11 python -m unittest tests.test_canonical_scenario` checks, without a
+server, its contents and that the committed files are what the generator writes.
+
+To load it, start from a fresh fixture and use a `bzr` of v0.11.0 or later:
+
+    CONFIRM_RESET=1 make reset && make up
+    uv run python -m bzr_live.provision scenarios/canonical \
+      --state-root ./state --bzr /path/to/bzr
+    uv run python -m bzr_live.replay replay scenarios/canonical \
+      --state-root ./state --bzr /path/to/bzr
+    uv run python -m bzr_live.replay verify scenarios/canonical \
+      --state-root ./state --bzr /path/to/bzr
+
+A full replay and verify take much longer than the smoke scenario's. The event order has
+four stopping points to pass to `replay --through` and `verify --through`:
+
+| Event | The fixture then holds |
+|---|---|
+| `intake-closed` | the reported bugs, filed and not yet worked |
+| `active-triage-closed` | owners, milestones and duplicates; work started |
+| `release-blocker-analysis-closed` | dependency clusters, blockers, restricted bugs, fixes |
+| `post-release-cleanup-closed` | verified fixes and remaining work moved to 4.1; the end |
+
 Smoke scenario
 --------------
 

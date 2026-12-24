@@ -1,0 +1,6 @@
+--- a/handler.py
++++ b/handler.py
+@@ -12 +12,2 @@
+-    apply(value)
++    value = validate(value)
++    apply(value)

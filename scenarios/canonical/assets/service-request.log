@@ -1,0 +1,4 @@
+09:14:02 info  request received id=HL-48213 attempt=1
+09:14:32 warn  upstream timeout after 30000 ms
+09:14:32 info  request retried id=HL-48213 attempt=2
+09:14:33 info  request completed status=200
