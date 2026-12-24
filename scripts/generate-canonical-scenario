@@ -1329,7 +1329,6 @@ def plan_create(stream, bug):
         extra["keywords"] = [ref("keyword:customer-reported")]
     if bug.restricted and bug.number % 2:
         extra["groups"] = [ref(f"group:{bug.group}")]
-        bug.create_restricted = True
     create(stream, bug, actor, **extra)
 
 
