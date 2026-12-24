@@ -1199,6 +1199,7 @@ class Bug:
             self.group = "security-restricted" if summary[1] == "s" else "partner-restricted"
             summary = summary[3:]
         self.summary, self.symptom, self.cause = summary, symptom, cause
+        self.title = summary     # as the server holds it, which triage can change
         self.track, self.filed = track, filed
         self.alias = slug(f"{component} {summary}", 40)
         self.owner = pick(DEVELOPERS[self.product], number)
@@ -1380,7 +1381,8 @@ def triage(stream, bug):
             bug.cc = [*bug.cc, watcher]
             changes["cc"] = [ref(f"actor:{name}") for name in bug.cc]
     if bug.number % 19 == 4:
-        changes["summary"] = f"{bug.summary} (confirmed on {version_of(bug)[-3:].replace('-', '.')})"
+        bug.title = f"{bug.summary} (confirmed on {version_of(bug)[-3:].replace('-', '.')})"
+        changes["summary"] = bug.title
     stream.update("triage", bug, actor, **changes)
 
 
@@ -1616,7 +1618,7 @@ def dependencies(stream, bugs):
             link(stream, bugs, index, blocker, blocked)
             if index % 6 == 0:
                 stream.comment("explain-link", bugs[blocker], pick(TRIAGERS, index + 1),
-                               f"This blocks '{bugs[blocked].summary}'. Fix order matters.")
+                               f"This blocks '{bugs[blocked].title}'. Fix order matters.")
             index += 1
     for position, (product, keys) in enumerate(TRACKERS.items()):
         component = next(c for p, c, _ in COMPONENTS if p == product)
