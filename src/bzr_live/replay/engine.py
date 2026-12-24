@@ -40,14 +40,18 @@ class ReplayEngine:
 
     # --- entry points ------------------------------------------------------
 
-    def replay(self) -> list[tuple[str, str]]:
-        latest = self._check_local_preconditions()
+    def replay(self, *, through: str | None = None) -> list[tuple[str, str]]:
+        """Run a pristine scenario, stopping after the event named `through`."""
+        latest = self._check_local_preconditions(through)
         self._require_empty_journal()
         self._sweep_pristine()
-        return self._run(latest)
+        return self._run(latest, through)
 
-    def resume(self) -> list[tuple[str, str]]:
-        return self._run(self._check_local_preconditions())
+    def resume(self, *, through: str | None = None) -> list[tuple[str, str]]:
+        latest = self._check_local_preconditions(through)
+        if through is not None:
+            self._require_nothing_after(through, latest)
+        return self._run(latest, through)
 
     # --- preconditions -----------------------------------------------------
 
@@ -65,7 +69,28 @@ class ReplayEngine:
                     f"(found journal record {name!r}); use resume, or reset the fixture "
                     "and remove the journal directory")
 
-    def _check_local_preconditions(self) -> dict[str, _Record]:
+    def _require_declared(self, through: str) -> None:
+        names = [event.name for event in self._scenario.events]
+        if through not in names:
+            raise ReplayError(
+                f"--through {through!r} names no event in scenario "
+                f"{self._scenario.name!r}; declared events, in order: {', '.join(names)}")
+
+    def _require_nothing_after(
+            self, through: str, latest: Mapping[str, _Record]) -> None:
+        """Refuse a stop point the journal has already gone past."""
+        names = [event.name for event in self._scenario.events]
+        for name in names[names.index(through) + 1:]:
+            if latest[name] is not None:
+                raise ReplayError(
+                    f"cannot resume --through {through!r}: event {name!r}, declared "
+                    "after it, already has a journal record; run resume without "
+                    "--through to continue, or to stop earlier reset the fixture, remove "
+                    "the journal directory and replay --through")
+
+    def _check_local_preconditions(self, through: str | None) -> dict[str, _Record]:
+        if through is not None:
+            self._require_declared(through)
         for event in self._scenario.events:
             HANDLERS[event.action].check_supported(event)
         self._require_no_stray_records()
@@ -120,12 +145,15 @@ class ReplayEngine:
 
     # --- the loop ----------------------------------------------------------
 
-    def _run(self, latest: Mapping[str, _Record]) -> list[tuple[str, str]]:
+    def _run(self, latest: Mapping[str, _Record],
+             through: str | None) -> list[tuple[str, str]]:
         report: list[tuple[str, str]] = []
         for event in self._scenario.events:
             status = self._advance(event, latest[event.name])
             report.append((status, event.name))
             self._out(f"{status} {event.name}")
+            if event.name == through:
+                break
         # Each status counted under its own name: "executed" is a mutation this run
         # sent, while "resumed" and "reconciled" are results it adopted without
         # sending one. Rolling all three into "executed" reads as that many mutations.
