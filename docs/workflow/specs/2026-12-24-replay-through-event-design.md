@@ -18,8 +18,7 @@ Preconditions still cover all events: supported payloads, stray records, digests
 Two new local preconditions, raised as `ReplayError` before any mutation or server read:
 
 - `through` is not `None` and names no event (the empty string included). The message quotes
-  the name and lists the declared events; above 50 events (scenarios reach 1,200) it gives
-  the count, first and last, and points to `events.jsonl`.
+  the name first, then lists the declared events in order.
 - `resume` only: any event declared after `through` already has a journal record. The fixture
   is past the requested point. When `through` is complete and nothing later is journalled,
   the run only skips.
