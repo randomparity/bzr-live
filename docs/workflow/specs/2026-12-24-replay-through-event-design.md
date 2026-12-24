@@ -24,17 +24,15 @@ Two new local preconditions, raised as `ReplayError` before any mutation or serv
   is past the requested point. When `through` is complete and nothing later is journalled,
   the run only skips.
 
-No ownership change; no journal, scenario or checkpoint format change. Continuing a partial
-`replay` is `resume`, because `replay` refuses a non-empty journal. `verify` refuses a partial
-run. README says both.
+No ownership or format change. A partial `replay` is continued with `resume`, and `verify`
+refuses a partial run; README says both.
 
 ### Failure model
 
 1. **Actors and deployments:** a local operator or CI job against the loopback fixture.
 2. **Invariants:** no event after `through` is sent or journalled; a partial run plus `resume`
    matches an uninterrupted run; omitting the flag changes nothing.
-3. **Accepted:** a fixture reset under a kept journal is undetected (existing, README);
-   per-run argv paths differ between runs, so "same journal" excludes them.
+3. **Accepted:** a fixture reset under a kept journal is undetected (existing, README).
 4. **Covered elsewhere:** demo boundaries and partial verification, #8.
 
 ## Success
@@ -59,4 +57,3 @@ run. README says both.
   `tests/test_replay.py::MainTest`; red: argparse rejects `--through` for `replay`. Same
   command.
 - Mode: task-test-not-applicable. Surface: README usage prose; no executable consumer reads it.
-- Live: on the fixture, a partial `replay` then `resume` of `scenarios/smoke` passes `verify`.
