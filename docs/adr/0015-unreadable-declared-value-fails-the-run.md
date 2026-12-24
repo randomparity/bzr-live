@@ -99,6 +99,15 @@ in this repository at all.
 
 ## Consequences
 
+**Amended 2026-12-24 (issue #42): a committed scenario now declares a bug group.**
+`scenarios/smoke` restricts `pay-refund-rounding`, so the statements in this record that no
+committed scenario does, and that issue #42 stays open for want of one, describe the state at
+acceptance. CI's `bzr` pin is now v0.11.0, which carries the `bzr#719` fix: there the
+restricted bug's links read succeeds and `make smoke` passes, so the predicted red gate and
+lost checkpoint coverage do not occur. The rule itself is unchanged and still fires on a
+build without the fix. The restricted bug has no dependency or duplicate edge, so the
+neighbour case below stays unreached (issue #67).
+
 - **Nothing changes today.** No committed scenario declares a bug group, so the refusal is
   unreachable and `make smoke` stays green. The consequences below are what happens the first
   time one does — which is why the scenario data was held back, and why they are stated here
