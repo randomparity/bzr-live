@@ -5,6 +5,7 @@ import dataclasses
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -849,7 +850,7 @@ class _RecordingStore:
         return self._store.replace_completed(record, known_secrets=known_secrets)
 
 
-class EngineTest(unittest.TestCase):
+class _EngineFixture(unittest.TestCase):
     maxDiff = None
 
     def setUp(self) -> None:
@@ -940,8 +941,6 @@ class EngineTest(unittest.TestCase):
         self.store.replace_completed(record)
         return record
 
-    # --- the full run ------------------------------------------------------
-
     def _full_run_replies(self, create_reply=None):
         """The ten bzr replies one clean replay of the eight-event fixture consumes."""
         return [
@@ -956,6 +955,10 @@ class EngineTest(unittest.TestCase):
             (0, {}, None),                       # bug update --flag
             (0, {}, None),                       # attachment update
         ]
+
+
+class EngineTest(_EngineFixture):
+    # --- the full run ------------------------------------------------------
 
     def test_replay_executes_every_event_in_order(self) -> None:
         run = _FakeRun(self._full_run_replies())
@@ -1344,7 +1347,204 @@ class EngineTest(unittest.TestCase):
         self.assertNotIn("SECRET-KEY", opener.requests[0]["url"])
 
 
+class ThroughTest(_EngineFixture):
+    """`--through <event>`: stop after a named event, and continue with resume."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.scratch = Path(scratch.name)
+        self.names = [event.name for event in self.scenario.events]
+
+    def _new_journal(self) -> None:
+        self.journal_dir = Path(tempfile.mkdtemp(dir=self.scratch)) / "journal"
+        self.store = JournalStore(self.journal_dir)
+        self.addCleanup(self.store.close)
+
+    def _content(self, argument: str) -> str:
+        """A workspace path differs per run, so compare the file it names instead."""
+        return re.sub(
+            re.escape(str(self.scratch)) + ".*",
+            lambda match: Path(match.group()).read_text(encoding="utf-8"), argument)
+
+    def _sent(self, run, opener) -> tuple:
+        return (
+            [[self._content(argument) for argument in call["argv"]]
+             for call in run.calls],
+            opener.requests)
+
+    def _journal(self) -> list:
+        records = []
+        for name in self.names:
+            record = self.store.read(name)
+            if isinstance(record, CompletedRecord):
+                invocation = dataclasses.replace(
+                    record.invocation, arguments=tuple(
+                        map(self._content, record.invocation.arguments)))
+                record = dataclasses.replace(record, invocation=invocation)
+            records.append(record)
+        return records
+
+    def _world(self, *steps) -> tuple:
+        """Run (command, options) steps over one journal and one fixture."""
+        self._new_journal()
+        run = _FakeRun(self._full_run_replies())
+        opener = _FakeOpener()
+        statuses = [
+            self._process(run, command, opener=opener, **options)
+            for command, options in steps]
+        return statuses, self._sent(run, opener), self._journal()
+
+    def _process(self, run, command: str, scenario=None, *, opener=None, **options):
+        self.workspace = tempfile.mkdtemp(dir=self.scratch)
+        engine = self._engine(run, scenario, opener=opener)
+        return getattr(engine, command)(**options)
+
+    def test_stopping_after_any_event_then_resuming_equals_one_replay(self) -> None:
+        _, sent, journal = self._world(("replay", {}))
+        for index, name in enumerate(self.names):
+            with self.subTest(through=name):
+                (first, second), split_sent, split_journal = self._world(
+                    ("replay", {"through": name}), ("resume", {}))
+                done = self.names[:index + 1]
+                self.assertEqual([event for _, event in first], done)
+                self.assertEqual(
+                    [event for status, event in second if status == "skipped"], done)
+                self.assertEqual(split_sent, sent)
+                self.assertEqual(split_journal, journal)
+
+    def test_replay_through_journals_nothing_after_the_named_event(self) -> None:
+        _, _, journal = self._world(("replay", {}))
+        _, _, partial = self._world(("replay", {"through": "comment-triage"}))
+        self.assertEqual(partial, journal[:3] + [None] * 5)
+
+    def test_resume_through_continues_to_the_named_event_only(self) -> None:
+        (_, middle, _), _, journal = self._world(
+            ("replay", {"through": "update-triage"}),
+            ("resume", {"through": "attach-notes"}),
+            ("resume", {}))
+        self.assertEqual(
+            middle,
+            [("skipped", "create-checkout-race"), ("skipped", "update-triage"),
+             ("executed", "comment-triage"), ("executed", "attach-notes")])
+        self.assertEqual(journal, self._world(("replay", {}))[2])
+
+    def test_resume_through_a_completed_point_only_skips(self) -> None:
+        self._new_journal()
+        replies = self._full_run_replies()[:5]
+        self._process(_FakeRun(replies), "replay", through="update-triage")
+        run = _FakeRun()
+        opener = _FakeOpener()
+        self.assertEqual(
+            self._process(run, "resume", opener=opener, through="update-triage"),
+            [("skipped", "create-checkout-race"), ("skipped", "update-triage")])
+        self.assertEqual(run.calls, [])
+        self.assertEqual(opener.requests, [])
+
+    def test_resume_through_settles_an_in_flight_record(self) -> None:
+        self._new_journal()
+        create = self._event(self.scenario, "create-checkout-race")
+        self._in_flight(create)
+        run = _FakeRun([(0, {"id": 41}, None)])
+        self.assertEqual(
+            self._process(run, "resume", through=create.name),
+            [("resumed", create.name)])
+
+    def test_resume_through_refuses_a_journal_past_the_named_event(self) -> None:
+        self._new_journal()
+        self._in_flight(self._event(self.scenario, "comment-triage"))
+        run = _FakeRun()
+        with self.assertRaises(ReplayError) as caught:
+            self._process(run, "resume", through="update-triage")
+        self.assertIn("'update-triage'", str(caught.exception))
+        self.assertIn("'comment-triage'", str(caught.exception))
+        self.assertEqual(run.calls, [])
+        self.assertIsNone(self.store.read("create-checkout-race"))
+
+    def test_resume_through_refuses_completed_records_further_on(self) -> None:
+        self._new_journal()
+        replies = self._full_run_replies()[:7]
+        self._process(_FakeRun(replies), "replay", through="attach-notes")
+        run = _FakeRun()
+        with self.assertRaises(ReplayError) as caught:
+            self._process(run, "resume", through="create-checkout-race")
+        self.assertIn("already has a journal record", str(caught.exception))
+        self.assertEqual(run.calls, [])
+
+    def test_resume_through_refuses_a_non_adjacent_later_record(self) -> None:
+        self._new_journal()
+        self._in_flight(self._event(self.scenario, "flag-review"))
+        with self.assertRaises(ReplayError) as caught:
+            self._process(_FakeRun(), "resume", through="update-triage")
+        self.assertIn("'flag-review'", str(caught.exception))
+
+    def test_an_unknown_event_is_refused_before_anything_happens(self) -> None:
+        for command in ("replay", "resume"):
+            for name in ("no-such-event", ""):
+                with self.subTest(command=command, through=name):
+                    self._new_journal()
+                    run = _FakeRun()
+                    with self.assertRaises(ReplayError) as caught:
+                        self._process(run, command, through=name)
+                    message = str(caught.exception)
+                    self.assertIn(f"--through {name!r} names no event", message)
+                    self.assertIn(", ".join(self.names), message)
+                    self.assertEqual(run.calls, [])
+                    self.assertEqual(self._journal(), [None] * len(self.names))
+
+    def test_an_unsupported_payload_after_the_named_event_still_refuses(self) -> None:
+        update = self._event(self.scenario, "update-triage")
+        postcondition = dict(update.expected_postcondition)
+        postcondition["values"] = dict(postcondition["values"], version=None)
+        update = dataclasses.replace(
+            update, expected_postcondition=freeze_planned(postcondition))
+        events = list(self.scenario.events)
+        events[1] = update
+        scenario = dataclasses.replace(self.scenario, events=tuple(events))
+        for command in ("replay", "resume"):
+            with self.subTest(command=command):
+                self._new_journal()
+                run = _FakeRun()
+                with self.assertRaises(ReplayError) as caught:
+                    self._process(
+                        run, command, scenario, through="create-checkout-race")
+                self.assertIn("update-triage", str(caught.exception))
+                self.assertEqual(run.calls, [])
+                self.assertIsNone(self.store.read("create-checkout-race"))
+
+
 class MainTest(unittest.TestCase):
+    def _main(self, *arguments: str) -> tuple[int, str]:
+        from bzr_live.replay import __main__ as cli
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            try:
+                code = cli.main(
+                    [*arguments, "--state-root", str(root / "state")])
+            except SystemExit as exit_:
+                code = exit_.code
+        return code, errors.getvalue()
+
+    def test_through_reaches_the_engine_for_replay_and_resume(self) -> None:
+        for command in ("replay", "resume"):
+            for name in ("nope", ""):
+                with self.subTest(command=command, through=name):
+                    code, errors = self._main(
+                        command, str(FIXTURE), "--through", name)
+                    self.assertEqual(code, 1)
+                    self.assertIn(
+                        f"{command} failed: --through {name!r} names no event", errors)
+
+    def test_verify_rejects_through(self) -> None:
+        for name in ("create-checkout-race", ""):
+            with self.subTest(through=name):
+                code, errors = self._main("verify", str(FIXTURE), "--through", name)
+                self.assertEqual(code, 2)
+                self.assertIn("--through applies to replay and resume", errors)
+
     def test_missing_actor_key_exits_one_with_a_replay_failed_message(self) -> None:
         from bzr_live.replay import __main__ as cli
         root = Path(tempfile.mkdtemp())

@@ -24,7 +24,13 @@ def _parse(argv):
     parser.add_argument("--state-root", default="./state")
     parser.add_argument("--base-url", default="http://127.0.0.1:8080/")
     parser.add_argument("--bzr", default="bzr")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--through", metavar="EVENT",
+        help="replay or resume only: stop after this event")
+    options = parser.parse_args(argv)
+    if options.command == "verify" and options.through is not None:
+        parser.error("--through applies to replay and resume, not verify")
+    return options
 
 
 def main(argv=None) -> int:
@@ -44,7 +50,7 @@ def main(argv=None) -> int:
                     return Verifier(
                         scenario, context, store, options.scenario_dir, keys).run()
                 engine = ReplayEngine(scenario, context, store, journal)
-                getattr(engine, options.command)()
+                getattr(engine, options.command)(through=options.through)
     except (ReplayError, ProvisionError, ScenarioValidationError, VerifyError) as exc:
         print(f"{options.command} failed: {exc}", file=sys.stderr)
         return 1

@@ -112,6 +112,17 @@ interruption. Each exits 1 with a `<command> failed: ...` message on stderr — 
 failed:`, `resume failed:`, `verify failed:` — naming the precondition or `bzr` limitation
 that stopped it.
 
+To stand the fixture up part way through a scenario, stop after a named event:
+
+    uv run python -m bzr_live.replay replay scenarios/smoke \
+      --state-root ./state --bzr /path/to/bzr --through mark-duplicate
+
+`--through` runs events in declared order up to and including the named one. Continue with
+`resume` — `replay` refuses a journal that already holds records — either to the end or to a
+later `--through`. An event name the scenario does not declare is refused before anything runs,
+and so is a `resume --through` whose point the journal has already passed. `verify` takes no
+`--through` and refuses a partly replayed scenario.
+
 `resume` refuses on three things: a scenario whose digest no longer matches the journal, a
 journal record for an event the scenario no longer names, and a create whose alias already
 exists without a journal record proving this run made it. It does **not** detect a fixture
