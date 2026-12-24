@@ -30,7 +30,7 @@ restricted link-graph neighbours (#67).
 2. **Invariants:** the value is written and read through bzr with no waiver or transport
    change; an offline guard fails when a restricted bug is mis-authored.
 3. **Accepted:** an older bzr without the #719 fix stops `verify` with the existing D12
-   refusal.
+   refusal; README states that the scenario now needs that fix.
 4. **Covered elsewhere:** the three exclusions above.
 
 ## Success
@@ -39,7 +39,9 @@ restricted link-graph neighbours (#67).
 2. At bzr v0.11.0, provision, replay and verify report 0 divergences; `make smoke` and
    `make checkpoint-smoke` pass.
 3. Each of the three group guards fails under a matching controlled fault.
-4. Tracked prose outside dated records no longer says no scenario restricts a bug.
+4. README, the two `src/` comment blocks, the two test files' docstrings and comments, and
+   D12's present-tense disposition agree that a smoke bug is restricted and verifies at
+   v0.11.0. ADRs and past specs and plans are dated records.
 
 ## Validation
 
@@ -49,6 +51,7 @@ restricted link-graph neighbours (#67).
   `uv run --python 3.11 python -m unittest tests.test_smoke_scenario tests.test_verify_expected`.
 - Mode: focused-test. Contract: guards bite (Success 3). `tests/test_smoke_scenario.py`; red:
   temporary scenario faults, reverted.
-- Mode: task-test-not-applicable. Surface: prose and comments (Success 4); no executable
-  consumer.
+- Mode: task-test-not-applicable. Surface: prose and comments (Success 4); their one
+  executable reader, `tests/test_ci_workflow_gates.py`'s README revision check, runs
+  unchanged in `make test`.
 - Live (Success 2): `BZR_LIVE_BZR=<v0.11.0> make smoke`, then `make checkpoint-smoke`.
