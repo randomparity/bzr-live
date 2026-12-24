@@ -13,10 +13,10 @@ requires CI's pin to start with the revision `README.md` names, but restamping
   comment sentence saying the revision is the one `README.md` states.
 - `tests/test_ci_workflow_gates.py`: besides the existing prefix rule, accept
   exactly the pair (new SHA pinned, `63abb94e` in README). Any other divergence
-  still fails. #51's restamp makes the exception dead code to delete.
-- No ownership transition. No fixture, verifier or record edits: the three live
-  tiers already pass unchanged at v0.11.0. Changed behaviour (the now-stale
-  `estimated_hours` waiver, D12 retired) is reported in the PR for #59, #52, #53.
+  still fails. The PR body hands #51 the exception's deletion.
+- No ownership transition, fixture, verifier or record edits: the tiers pass
+  unchanged. Changed behaviour (stale `estimated_hours` waiver, D12 retired) is
+  reported in the PR for #59, #52, #53.
 
 ### Failure model
 
@@ -32,16 +32,16 @@ requires CI's pin to start with the revision `README.md` names, but restamping
 
 ### Threat model
 
-- Boundaries added: none. Widened: none; the existing build of a third-party
-  source tree in CI and on the operator host moves to another revision.
+- No boundary added or widened; the existing third-party build moves revision.
 - Actor: whoever can change `randomparity/bzr`. Trust rests on that repository.
-- Control: full commit SHA and `--locked`, both already present.
-- Out of scope: auditing `bzr`'s dependency tree.
+- Control: full SHA and `--locked`. Out of scope: auditing `bzr`'s dependencies.
 
 ## Success
 
-1. `make smoke`, `tests/replay_smoke.sh`, `make checkpoint-smoke` green with a
-   v0.11.0 binary.
+1. `make smoke`, `tests/replay_smoke.sh`, `make checkpoint-smoke` green;
+   `$BZR_LIVE_BZR --version` reads `bzr 0.11.0 (5137b98f)`; smoke and replay
+   smoke each start from a reset fixture; the PR body carries timings and host
+   facts. `checkpoint-smoke` never runs `bzr`.
 2. CI pins the full SHA and the Container lifecycle job passes.
 3. `make check` and `make test` green.
 4. `README.md`, `docs/adr/`, `docs/bzr-findings.md` and `src/` unchanged.
@@ -51,7 +51,8 @@ requires CI's pin to start with the revision `README.md` names, but restamping
 - Contract: CI pin and README agree, or form the one named pair.
   `Mode: focused-test`: `tests/test_ci_workflow_gates.py`
   `PinnedBzrRevision`. Red: after changing the workflow pin alone, the existing
-  assertion fails. Green:
+  assertion fails. A small predicate also rejects (other SHA, `63abb94e`) and
+  (new SHA, other README revision). Green:
   `uv run --python 3.11 python -m unittest tests.test_ci_workflow_gates`.
 - Contract: the live tiers work at v0.11.0. `Mode: focused-test`: the three
   tier commands above; red is a non-zero exit.
