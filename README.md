@@ -120,8 +120,11 @@ To stand the fixture up part way through a scenario, stop after a named event:
 `--through` runs events in declared order up to and including the named one. Continue with
 `resume` — `replay` refuses a journal that already holds records — either to the end or to a
 later `--through`. An event name the scenario does not declare is refused before anything runs,
-and so is a `resume --through` whose point the journal has already passed. `verify` takes no
-`--through` and refuses a partly replayed scenario.
+and so is a `resume --through` whose point the journal has already passed.
+
+`verify --through <event>` checks a fixture stopped that way against the state declared by the
+events up to and including the named one. It refuses if any later event has a journal record.
+Without `--through`, `verify` refuses a partly replayed scenario.
 
 `resume` refuses on three things: a scenario whose digest no longer matches the journal, a
 journal record for an event the scenario no longer names, and a create whose alias already

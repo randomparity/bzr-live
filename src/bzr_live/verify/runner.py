@@ -6,7 +6,14 @@ from dataclasses import replace
 
 from ..provision.keys import KeyStore
 from ..replay.context import ReplayContext
-from ..scenario import CompletedRecord, JournalStore, Reference, ValidatedScenario
+from ..replay.engine import require_declared
+from ..scenario import (
+    CompletedRecord,
+    JournalStore,
+    PlannedEvent,
+    Reference,
+    ValidatedScenario,
+)
 from . import Finding, ReadNotFound, VerifyError
 from .checks import (
     check_attachments,
@@ -87,7 +94,8 @@ def resolve_ids(scenario: ValidatedScenario, store: JournalStore) -> dict[str, i
         if record is None or not isinstance(record, CompletedRecord):
             raise VerifyError(
                 f"event {event.name!r} has no completed journal record under this state "
-                "root; replay the scenario here before verifying it")
+                "root; replay the scenario here before verifying it (resume a partial "
+                "replay)")
         if record.scenario_digest != scenario.digest:
             raise VerifyError(
                 f"event {event.name!r} was journalled under scenario digest "
@@ -100,6 +108,18 @@ def resolve_ids(scenario: ValidatedScenario, store: JournalStore) -> dict[str, i
                 "it before verifying")
         resolved.update(record.resolved_ids)
     return resolved
+
+
+def check_nothing_after(through: str, later: tuple[PlannedEvent, ...],
+                        store: JournalStore) -> None:
+    """A journalled event past the stop point means the fixture may hold its state."""
+    for event in later:
+        if store.read(event.name) is not None:
+            raise VerifyError(
+                f"event {event.name!r}, declared after --through {through!r}, already "
+                "has a journal record, so the fixture may be past that point; verify "
+                "through a later event, or reset the fixture, remove the journal "
+                "directory and replay --through")
 
 
 def check_link_bound(expected: ExpectedScenario) -> None:
@@ -157,7 +177,17 @@ class Verifier:
 
     def __init__(self, scenario: ValidatedScenario, context: ReplayContext,
                  store: JournalStore, scenario_dir: str, keys: KeyStore, *,
+                 through: str | None = None,
                  out: Callable[[str], None] = print) -> None:
+        # The events past `through` are cut from what resolve_ids and the fold see. The
+        # digest stays the whole scenario's, which is what the journal was written under.
+        self._later: tuple[PlannedEvent, ...] = ()
+        if through is not None:
+            require_declared(scenario, through)
+            end = [event.name for event in scenario.events].index(through) + 1
+            self._later = scenario.events[end:]
+            scenario = replace(scenario, events=scenario.events[:end])
+        self._through = through
         self._scenario = scenario
         self._context = context
         self._store = store
@@ -171,6 +201,7 @@ class Verifier:
         # the scenario path without threading it through each message.
         try:
             check_reader_keys(self._expected, self._keys)
+            check_nothing_after(self._through, self._later, self._store)
             resolved = resolve_ids(self._scenario, self._store)
             check_link_bound(self._expected)
             self._context.adopt(resolved)

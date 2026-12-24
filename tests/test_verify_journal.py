@@ -9,7 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from bzr_live.provision import KeyStore
-from bzr_live.replay import ReplayContext
+from bzr_live.replay import ReplayContext, ReplayError
 from bzr_live.replay.context import KEY_ENV
 from bzr_live.scenario import (
     CompletedRecord,
@@ -650,3 +650,66 @@ class VerifierRunTest(_JournalFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VerifyThroughTest(_JournalFixture):
+    """`verify --through <event>`: the journal and expectations stop at that event."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.keys.store_actor_key("triager", "SECRET-KEY-triager")
+
+    def _through(self, through: str, replies=None) -> tuple[Verifier, _FakeRun]:
+        run = _FakeRun(replies)
+        context = ReplayContext(
+            self.scenario, self.keys, bzr_path="bzr",
+            base_url="http://127.0.0.1:8080/", workspace=self.workspace, run=run)
+        verifier = Verifier(self.scenario, context, self.store, str(FIXTURE), self.keys,
+                            through=through, out=lambda _line: None)
+        return verifier, run
+
+    def _journal(self, *names: str) -> None:
+        for name in names:
+            ids = {"bug:checkout-race": BUG_ID} if name == "create-checkout-race" else {}
+            self._complete(self._event(name), resolved_ids=ids)
+
+    def test_later_events_are_neither_required_nor_expected(self) -> None:
+        self._journal("create-checkout-race", "update-triage")
+        verifier, run = self._through("update-triage", AGREEING[:4])
+        self.assertEqual(verifier.run(), 0)
+        # view, history, links, comments: the attachment is declared after the cut.
+        self.assertEqual(len(run.calls), 4)
+        bug = verifier._expected.bugs["checkout-race"]
+        self.assertEqual(bug.attachments, ())
+        self.assertEqual([comment.marker for comment in bug.comments], [None])
+
+    def test_a_record_after_the_named_event_refuses_before_any_read(self) -> None:
+        self._journal("create-checkout-race", "update-triage")
+        later = self._event("attach-notes")     # not adjacent to the cut
+        self.store.write_in_flight(InFlightRecord(
+            self.scenario.digest, later.name, 1, later.actor, later.action_class,
+            later.expected_postcondition, later.reconciliation_marker))
+        verifier, run = self._through("update-triage")
+        with self.assertRaises(VerifyError) as caught:
+            verifier.run()
+        message = str(caught.exception)
+        self.assertIn(str(FIXTURE), message)
+        self.assertIn("'attach-notes'", message)
+        self.assertIn("replay --through", message)
+        self.assertEqual(run.calls, [])
+
+    def test_a_journal_short_of_the_named_event_refuses(self) -> None:
+        self._journal("create-checkout-race")
+        verifier, run = self._through("update-triage")
+        with self.assertRaises(VerifyError) as caught:
+            verifier.run()
+        self.assertIn("'update-triage' has no completed", str(caught.exception))
+        self.assertIn("resume", str(caught.exception))
+        self.assertEqual(run.calls, [])
+
+    def test_an_undeclared_name_is_refused(self) -> None:
+        for name in ("nope", ""):
+            with self.subTest(through=name):
+                with self.assertRaises(ReplayError) as caught:
+                    self._through(name)
+                self.assertIn(f"--through {name!r} names no event", str(caught.exception))

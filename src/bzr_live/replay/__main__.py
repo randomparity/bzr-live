@@ -26,11 +26,8 @@ def _parse(argv):
     parser.add_argument("--bzr", default="bzr")
     parser.add_argument(
         "--through", metavar="EVENT",
-        help="replay or resume only: stop after this event")
-    options = parser.parse_args(argv)
-    if options.command == "verify" and options.through is not None:
-        parser.error("--through applies to replay and resume, not verify")
-    return options
+        help="stop after this event; verify checks only up to it")
+    return parser.parse_args(argv)
 
 
 def main(argv=None) -> int:
@@ -48,7 +45,8 @@ def main(argv=None) -> int:
             with JournalStore(journal) as store:
                 if options.command == "verify":
                     return Verifier(
-                        scenario, context, store, options.scenario_dir, keys).run()
+                        scenario, context, store, options.scenario_dir, keys,
+                        through=options.through).run()
                 engine = ReplayEngine(scenario, context, store, journal)
                 getattr(engine, options.command)(through=options.through)
     except (ReplayError, ProvisionError, ScenarioValidationError, VerifyError) as exc:
