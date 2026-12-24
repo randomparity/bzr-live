@@ -1434,7 +1434,7 @@ def extras(stream, bug):
         if number % 16 == 0:
             stream.obsolete(bug, actor, first)
             stream.attach(bug, actor, "patch-v2", "revised-patch",
-                          "Proposed fix, revised after review")
+                          "Proposed fix, revised")
     if number % 11 == 1:
         reviewer = bug.staff(DEVELOPERS[bug.product], 2)
         stream.flag("ask-review", bug, actor, "review", "?", reviewer)
@@ -1735,9 +1735,9 @@ def build_events():
     create(stream, coordination, "rosa-marin")
     closing = (
         "Intake for 4.0 is closed. New reports from here on go to triage as they arrive.",
-        "Active triage is done: owners and milestones are set. Starting blocker analysis.",
+        "Active triage is done: work taken on for 4.0 is owned and milestoned. Blockers next.",
         "Release blockers are identified and linked. We ship when the trackers are clear.",
-        "4.0 is out. Fixes are verified and the remaining work has moved to 4.1.",
+        "4.0 is out. Blockers are verified; open 4.0 work moved to 4.1; some fixes await QA.",
     )
     for number, phase in enumerate(PHASES):
         if phase == "blocker":
