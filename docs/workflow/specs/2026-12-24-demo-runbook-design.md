@@ -54,7 +54,7 @@ btrfs state root replay fails at its first event on a stale directory listing.
 - Contract: regenerated output. `Mode: focused-test`; regeneration and limit guards.
 - Contract: story truth. `Mode: task-test-not-applicable`; prose meaning has no executable
   consumer, so fold the state once and diff old and new events.
-- Contract: journal listing. `Mode: focused-test`; `tests.test_journal` in a checkout
-  directory, red on btrfs only; with `test_replay`, green on btrfs and default `TMPDIR`.
+- Contract: journal listing. `Mode: focused-test`; `tests.test_journal` models the stale
+  listing, red without the rewind; with `test_replay`, green on btrfs and default `TMPDIR`.
 - Contract: recipes. `Mode: task-test-not-applicable`; they need a live fixture, so the
   proof is one recorded live run.
