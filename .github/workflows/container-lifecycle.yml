@@ -78,8 +78,8 @@ jobs:
 
       - name: Install the pinned bzr build
         # libdbus-1-dev is not preinstalled on GitHub's Ubuntu images; bzr's own CI
-        # installs it in every job that compiles (randomparity/bzr
-        # .github/workflows/ci.yml:21-22). cargo and rustup are preinstalled, but the
+        # installs it in every job that compiles with default features (randomparity/bzr
+        # .github/workflows/ci.yml:23-24 at the pinned revision). cargo and rustup are preinstalled, but the
         # toolchain the image defaults to drifts, so 1.89.0 -- the channel the pinned
         # tree's own rust-toolchain.toml names -- is requested explicitly. The revision
         # is bzr v0.11.0, pinned by full SHA with --locked. The prefix is outside the
