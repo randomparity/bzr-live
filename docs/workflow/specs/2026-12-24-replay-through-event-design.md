@@ -18,8 +18,8 @@ Preconditions still cover all events: supported payloads, stray records, digests
 Two new local preconditions, raised as `ReplayError` before any mutation or server read:
 
 - `through` is not `None` and names no event (the empty string included). The message quotes
-  the name and lists the declared events; above 50 events it gives the count, first, last and
-  closest matches instead.
+  the name and lists the declared events; above 50 events (scenarios reach 1,200) it gives
+  the count, first and last, and points to `events.jsonl`.
 - `resume` only: any event declared after `through` already has a journal record. The fixture
   is past the requested point. When `through` is complete and nothing later is journalled,
   the run only skips.
@@ -39,12 +39,13 @@ refuses a partial run; README says both.
 
 1. `replay --through E` executes the events up to and including E and journals no others.
 2. `resume --through E` does the same, then a plain `resume` finishes the scenario.
-3. An unknown or empty name is refused with no server call and no journal write.
+3. An unknown or empty name, or an unsupported payload declared after E, is refused with no
+   server call and no journal write.
 4. `resume --through E` refuses when a later event is journalled; with E complete and nothing
    later it skips without a server call.
 5. For each event E of the replay fixture, `replay --through E` then `resume` sends the same
    boundary requests in the same order as a plain `replay`, and journals equal records,
-   ignoring workspace paths.
+   comparing each workspace path by its file's content.
 
 ## Validation
 
