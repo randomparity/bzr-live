@@ -13,15 +13,15 @@ btrfs state root replay fails at its first event on a stale directory listing.
     recovery, cleanup, links to `README.md`;
   - one setup block naming `bzr`, canonical state and store paths, and a `bz` helper that
     passes `rosa-marin`'s key by environment variable to `--server-url`;
-  - blocks that paste into bash 3.2 or zsh;
+  - blocks that paste into bash or zsh, the run naming which;
   - a four-event table; per boundary: replay or resume, verify, save, restore, and a demo
     with a stated observation (search; history; links; history and search after closure);
   - one mutation demo at intake, ending in restore and a clean re-verify;
   - measured durations, host facts, `bzr` revision, the unrun arm64 macOS proof.
 - `resolve_ids`: when the failing event has no journal record and has a predecessor,
   suggest `verify --through <predecessor>` before `resume`. Message only.
-- Generator: rewrite the triage and final closing comments and the revised-patch
-  description; regenerate. Correct the matching README stopping-point rows.
+- Generator: rewrite the triage and final closing comments, the revised-patch description
+  and the renamed blocker's quoted title; regenerate. Correct the matching README stopping-point rows.
 - `JournalStore._records` rewinds its retained descriptor before listing.
 - No ownership, feature or format change. A `bzr` gap goes to `docs/bzr-findings.md`.
 

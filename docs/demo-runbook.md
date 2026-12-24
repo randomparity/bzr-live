@@ -70,7 +70,9 @@ uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --
 | Post-release cleanup | `post-release-cleanup-closed` | open 4.0 work moved to 4.1; the end |
 
 Each section below continues from the one above it: replay up to the event, verify, save a
-checkpoint, run the demo, and restore the checkpoint. `verify` must report `0 divergences`.
+checkpoint, run the demo, and restore the checkpoint. `verify` must report `0 divergences`; the
+`&&` keeps a failed step from saving a checkpoint under the boundary's name. If a replay is
+interrupted, run its block again with `resume` in place of `replay`.
 The claims it counts as unverifiable are recorded in [bzr-findings.md](bzr-findings.md).
 Saving and restoring stop and restart the stack by themselves.
 
@@ -79,8 +81,8 @@ To return to a boundary later, run its `restore` command in a session set up as 
 ### Intake
 
 ```sh
-uv run python -m bzr_live.replay replay scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed
+uv run python -m bzr_live.replay replay scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
 scripts/checkpoint save intake-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -111,8 +113,8 @@ uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE
 ### Active triage
 
 ```sh
-uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed
+uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
 scripts/checkpoint save active-triage-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -131,8 +133,8 @@ scripts/checkpoint restore active-triage-closed --store "$STORE" --runner-state 
 ### Release-blocker analysis
 
 ```sh
-uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed
+uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
 scripts/checkpoint save release-blocker-analysis-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -153,8 +155,8 @@ scripts/checkpoint restore release-blocker-analysis-closed --store "$STORE" --ru
 ### Post-release cleanup
 
 ```sh
-uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed
+uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
+uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
 scripts/checkpoint save post-release-cleanup-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -186,13 +188,14 @@ and [ADR 0005](adr/0005-cold-fixture-checkpoints.md).
 
 ## Starting over
 
-A reset empties the database, so the journal in `state/` no longer describes it. Remove both,
-then provision again:
+A reset empties the database, so neither the journal in `state/` nor the saved checkpoints
+describe it any more. Remove them, then provision again:
 
 ```sh
 CONFIRM_RESET=1 make reset
 make up
-rm -rf -- "$STATE"
+rm -rf -- "$STATE" "$STORE"
+mkdir -m 700 "$STORE"
 uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --bzr "$BZR"
 ```
 
