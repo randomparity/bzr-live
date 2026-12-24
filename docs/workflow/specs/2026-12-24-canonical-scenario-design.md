@@ -29,7 +29,9 @@ stopping point (`replay --through` / `verify --through`): `intake-closed`,
 `active-triage-closed`, `release-blocker-analysis-closed`, `post-release-cleanup-closed` (the
 last event).
 
-Authoring rules the generator follows, because replay or verify fails otherwise:
+Authoring rules the generator follows, because replay or verify fails otherwise (no private
+comment on a restricted bug: the outsider read; no edge: #67; no time field: #59; no
+milestone clear: finding G3):
 
 - Creates declare a version and no estimate, remaining hours, duplicate or custom field.
 - Status follows Bugzilla's stock workflow: CONFIRMED to IN_PROGRESS or RESOLVED;
@@ -62,7 +64,9 @@ change does not claim they are asserted.
    older and stops `verify` at the restricted bug, finding D12).
 2. **Invariants:** committed files equal the generator's output; the live replay and verify
    complete with 0 divergences; a payload `bzr` cannot express is recorded, never rewritten.
-3. **Accepted:** the live canonical run is not in CI, so a later change to replay, verify or
+3. **Accepted:** the scenario declares no `attachment.update` description, no second write
+   of a multi-select field and no flag clear, because the fixture's replay and verify cannot
+   confirm them (follow-up candidates, not `bzr` findings); the live canonical run is not in CI, so a later change to replay, verify or
    the containers can break it unnoticed (approved exclusion); the offline tests model only
    the server behaviours listed above, so the live run is the proof; chain-ordering ties can
    report `unverifiable` without failing.

@@ -11,7 +11,8 @@ tests load it with the existing loader and reuse the smoke guards through a mixi
 
 ## Global constraints
 
-- No change to `src/`, `containers/`, the scenario contract or CI. No new dependency.
+- No change to `containers/`, the scenario contract or CI. No new dependency. `src/` changes
+  only for a small defect the live run at scale exposes.
 - Fabricated people only, addresses at `@harborline.test`.
 - Deterministic: no `random`, clock or environment input in the generator.
 - Every authoring rule in the spec's Scope holds.
