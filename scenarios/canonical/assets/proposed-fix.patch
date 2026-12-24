@@ -1,6 +1,6 @@
---- a/retry.py
-+++ b/retry.py
+--- a/handler.py
++++ b/handler.py
 @@ -12 +12,2 @@
--    send(request)
-+    request.headers['Idempotency-Key'] = order.key
-+    send(request)
+-    apply(value)
++    value = validate(value)
++    apply(value)

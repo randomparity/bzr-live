@@ -1,4 +1,0 @@
-09:14:02 info  POST /authorise order=HL-48213 attempt=1
-09:14:32 warn  upstream timeout after 30000 ms
-09:14:32 info  POST /authorise order=HL-48213 attempt=2
-09:14:33 info  authorised amount=8450 currency=EUR

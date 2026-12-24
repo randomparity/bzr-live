@@ -185,7 +185,7 @@ Canonical scenario
 ------------------
 
 `scenarios/canonical/` is the large committed scenario: the 4.0 release of a fictional
-company, with 6 products, 24 components, 36 users, 301 bugs and 1,399 events. It covers
+company, with 6 products, 24 components, 36 users, 301 bugs and 1,396 events. It covers
 cross-product dependency chains and diamonds, duplicates, reopenings, assignees and CC
 lists, group-restricted bugs, private comments, attachments and obsolescence, flags, time
 tracking, keywords, milestones, and text, single-select and multi-select custom fields.

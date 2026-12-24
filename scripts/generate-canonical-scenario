@@ -1128,32 +1128,32 @@ FLAG_TYPES = (
 )
 
 ASSETS = {
-    "request-log": ("gateway-request.log",
-                    "09:14:02 info  POST /authorise order=HL-48213 attempt=1\n"
+    "request-log": ("service-request.log",
+                    "09:14:02 info  request received id=HL-48213 attempt=1\n"
                     "09:14:32 warn  upstream timeout after 30000 ms\n"
-                    "09:14:32 info  POST /authorise order=HL-48213 attempt=2\n"
-                    "09:14:33 info  authorised amount=8450 currency=EUR\n"),
+                    "09:14:32 info  request retried id=HL-48213 attempt=2\n"
+                    "09:14:33 info  request completed status=200\n"),
     "stack-trace": ("startup-trace.txt",
                     "java.lang.ClassCastException: Integer cannot be cast to String\n"
                     "    at com.harborline.shell.Prefs.theme(Prefs.java:88)\n"
                     "    at com.harborline.shell.Launch.onCreate(Launch.java:41)\n"),
     "repro": ("reproduction-steps.txt",
-              "1. Sign in with a test account.\n2. Add two items and open checkout.\n"
-              "3. Change the delivery address, then return to review.\n"
-              "4. Observe the order summary.\n"),
+              "1. Sign in with a test account.\n2. Open the affected screen.\n"
+              "3. Repeat the action described in the report.\n"
+              "4. Compare the result with what the report expects.\n"),
     "har": ("network-capture.json",
-            '{"log": {"entries": [{"request": {"url": "/api/cart"}, '
+            '{"log": {"entries": [{"request": {"url": "/api/request"}, '
             '"response": {"status": 504}, "time": 30012}]}}\n'),
     "query-plan": ("query-plan.txt",
                    "Seq Scan on events  (rows=48210334)\n  Filter: (day >= '2025-01-01')\n"
                    "Planning time 2 ms, execution time 41877 ms\n"),
     "fix-patch": ("proposed-fix.patch",
-                  "--- a/retry.py\n+++ b/retry.py\n@@ -12 +12,2 @@\n-    send(request)\n"
-                  "+    request.headers['Idempotency-Key'] = order.key\n+    send(request)\n"),
+                  "--- a/handler.py\n+++ b/handler.py\n@@ -12 +12,2 @@\n-    apply(value)\n"
+                  "+    value = validate(value)\n+    apply(value)\n"),
     "revised-patch": ("revised-fix.patch",
-                      "--- a/retry.py\n+++ b/retry.py\n@@ -12 +12,3 @@\n-    send(request)\n"
-                      "+    key = order.idempotency_key()\n"
-                      "+    request.headers['Idempotency-Key'] = key\n+    send(request)\n"),
+                      "--- a/handler.py\n+++ b/handler.py\n@@ -12 +12,3 @@\n-    apply(value)\n"
+                      "+    checked = validate(value)\n"
+                      "+    apply(checked)\n+    record(checked)\n"),
     "test-report": ("verification-report.txt",
                     "suite: release regression\npassed: 214\nfailed: 0\nskipped: 3\n"),
 }
@@ -1206,6 +1206,7 @@ class Bug:
         self.blocks, self.depends = [], []
         self.steps = []          # (phase, callable) in the order they happen
         self.keywords = []
+        self.linked = False
 
     @property
     def restricted(self):
@@ -1276,16 +1277,20 @@ def build_bugs():
     number = 0
     linked = {key for cluster in CLUSTERS for edge in cluster for key in edge}
     linked |= {key for keys in TRACKERS.values() for key in keys}
+    originals = {(component, index) for component, index, *_ in DUPLICATES}
     for position, (_, component, _) in enumerate(COMPONENTS):
         lines = ISSUES[component].strip().split("\n")
         for index in range(len(lines) // 3):
             summary, symptom, cause = lines[3 * index:3 * index + 3]
             track = pick(TRACKS, index + position * 4)
-            if f"{component}:{index}" in linked:
-                track = "verified"  # nothing that blocks 4.0 is left open when it ships
+            if f"{component}:{index}" in linked or summary.startswith(("!s ", "!p ")):
+                track = "verified"  # blockers and sensitive reports are done before 4.0 ships
+            elif track == "closed" and (component, index) in originals:
+                track = "fixed"  # other reports were merged into this one
             filed = {9: "triage", 10: "blocker"}.get(index, "intake")
             bugs[f"{component}:{index}"] = Bug(
                 number, component, summary, symptom, cause, track, filed)
+            bugs[f"{component}:{index}"].linked = f"{component}:{index}" in linked
             number += 1
     return bugs
 
@@ -1315,6 +1320,11 @@ def create(stream, bug, actor, **extra):
     stream.add("file", bug.alias, actor, "bug.create", payload)
 
 
+def from_customer(bug):
+    """Whether `plan_create` files this bug as a customer."""
+    return not bug.restricted and bug.number % 4 < 2
+
+
 def plan_create(stream, bug):
     """File the bug: customers, testers or triagers, a few with details set up front."""
     reporters = (REPORTERS, REPORTERS, TESTERS, TRIAGERS)
@@ -1324,7 +1334,8 @@ def plan_create(stream, bug):
         watcher = bug.staff(TESTERS, 1)
         bug.cc = [watcher]
         extra["cc"] = [ref(f"actor:{watcher}")]
-    bug.keywords = ["customer-reported"] if bug.number % 9 == 3 else []
+    customer = from_customer(bug) and bug.number % 5 == 0
+    bug.keywords = ["customer-reported"] if customer else []
     if bug.keywords:
         extra["keywords"] = [ref("keyword:customer-reported")]
     if bug.restricted and bug.number % 2:
@@ -1336,20 +1347,20 @@ def keywords_for(bug):
     text = f"{bug.summary} {bug.symptom}".lower()
     chosen = []
     rules = (
-        ("performance", ("slow", "time out", "times out", "seconds", "latency", "drain")),
+        ("performance", ("time out", "times out", "seconds", "latency", "drain")),
         ("data-loss", ("lose", "lost", "overwrit", "disappear", "vanish")),
-        ("security", ("token", "password", "session", "credential", "permission")),
-        ("accessibility", ("screen reader", "keyboard", "colour", "accessib")),
+        ("security", ("token", "password", "credential", "permission")),
+        ("accessibility", ("screen reader", "keyboard", "colour blind", "accessib")),
         ("localization", ("currency", "german", "language", "locale", "zone")),
-        ("regression", ("after upgrading", "since", "after the", "stopped")),
+        ("regression", ("after upgrading", "since the", "stopped")),
     )
     for keyword, needles in rules:
         if any(re.search(rf"\b{needle}", text) for needle in needles):
             chosen.append(keyword)
     if bug.restricted and "security" not in chosen:
         chosen.append("security")
-    if bug.number % 9 == 3:
-        chosen.append("customer-reported")
+    if "customer-reported" in bug.keywords:
+        chosen.insert(0, "customer-reported")
     return chosen[:3]
 
 
@@ -1425,7 +1436,7 @@ def extras(stream, bug):
             stream.attach(bug, actor, "patch-v2", "revised-patch",
                           "Proposed fix, revised after review")
     if number % 11 == 1:
-        reviewer = bug.staff(DEVELOPERS[bug.product], 1)
+        reviewer = bug.staff(DEVELOPERS[bug.product], 2)
         stream.flag("ask-review", bug, actor, "review", "?", reviewer)
         stream.flag("grant-review", bug, reviewer, "review", "+")
     if (number % 4 == 1 or number % 10 == 2) and not bug.restricted:
@@ -1449,8 +1460,8 @@ def classify(stream, bug):
     values = {"risk": pick(("low", "medium", "high"), bug.number // 3),
               "root_cause": pick(("logic", "configuration", "data", "concurrency"),
                                  bug.number // 5)}
-    if bug.number % 10 == 0:
-        values["surfaces"] = list(pick(SURFACES[bug.product], bug.number // 10))
+    if bug.number % 12 == 0:
+        values["surfaces"] = list(pick(SURFACES[bug.product], bug.number // 12))
     if bug.number % 7 == 0:
         values["customer_ticket"] = f"HL-{40000 + bug.number * 13}"
     stream.custom(bug, bug.staff(TRIAGERS, 1), **values)
@@ -1470,7 +1481,7 @@ def plan_lifecycle(stream, bug):
     track = bug.track
     step(bug.filed, plan_create, stream, bug)
     if track == "watch":
-        if bug.number % 6 == 0:
+        if bug.number % 12 == 0:
             step(bug.filed, stream.comment, "add-detail", bug, bug.staff(REPORTERS, 3),
                  "Still happening today. Happy to provide more detail if it helps.")
         return
@@ -1479,7 +1490,7 @@ def plan_lifecycle(stream, bug):
         reason = {"WONTFIX": "Not worth changing before the replacement ships next year.",
                   "WORKSFORME": "Cannot reproduce on any supported version or device.",
                   "INVALID": "Behaviour matches the published policy; support informed."}
-        if bug.number % 2:
+        if bug.number % 2 or resolution == "INVALID":
             step(first, stream.comment, "assess", bug, bug.staff(TRIAGERS), reason[resolution])
         step(first, stream.update, "close", bug, bug.staff(TRIAGERS),
              status="RESOLVED", resolution=resolution)
@@ -1488,7 +1499,7 @@ def plan_lifecycle(stream, bug):
     if bug.number % 32 == 5:
         step(first, stream.comment, "reproduce", bug, bug.staff(TESTERS),
              pick(REPRO, bug.number).format(symptom=bug.symptom))
-    if bug.number % 5 == 0:
+    if bug.number % 6 == 0:
         step(first, classify, stream, bug)
     if bug.number % 10 == 2 and not bug.restricted:
         step(first, estimate, stream, bug)
@@ -1507,15 +1518,16 @@ def plan_lifecycle(stream, bug):
              "Reopening: the reported case still fails on the release candidate.")
         step("blocker", analyse, stream, bug)
         step("cleanup", fix, stream, bug)
-        step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 1), status="VERIFIED")
+        step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 2), status="VERIFIED")
         return
     if bug.number % 3 == 0:
         step("blocker", analyse, stream, bug)
     step("blocker", extras, stream, bug)
-    step("blocker", fix, stream, bug)
+    if not bug.linked:  # linked bugs are fixed later, blockers first
+        step("blocker", fix, stream, bug)
     if track == "verified":
-        step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 1), status="VERIFIED")
-        if bug.number % 12 == 0:
+        step("cleanup", stream.update, "verify", bug, bug.staff(TESTERS, 2), status="VERIFIED")
+        if bug.number % 24 == 0:
             step("cleanup", stream.comment, "checked", bug, bug.staff(TESTERS, 1),
                  pick(CHECKED, bug.number))
 
@@ -1527,8 +1539,9 @@ def private_notes(stream, bugs):
         "Internal: legal asked that we do not confirm the impact externally yet.",
         "Internal: support credit of one month approved for the reporting customer.",
     )
-    chosen = [b for b in bugs.values() if not b.restricted and b.track != "watch"]
-    for index, bug in enumerate(chosen[5::15]):
+    chosen = [b for b in bugs.values()
+              if not b.restricted and b.track not in ("watch", "closed") and from_customer(b)]
+    for index, bug in enumerate(chosen[2::13]):
         actor = pick(("nadia-farouk", "rosa-marin", "tobias-lindqvist"), index)
         phase = bug.filed if bug.filed != "intake" else "triage"
         bug.steps.append((phase, lambda b=bug, a=actor, i=index: stream.comment(
@@ -1556,7 +1569,7 @@ def evidence_for(bug):
 def evidence(stream, bugs):
     """Reporter and tester attachments unrelated to a patch, and needinfo round trips."""
     chosen = [b for b in bugs.values() if b.track != "watch"]
-    for bug in chosen[2::18]:
+    for bug in chosen[2::24]:
         label, asset, description = evidence_for(bug)
         bug.steps.insert(1, (bug.filed, lambda b=bug, x=label, y=asset, z=description: stream.attach(
             b, b.staff(TESTERS, 3), x, y, z)))
@@ -1657,6 +1670,25 @@ def followups(stream, bugs):
         bugs[f"followup:{position}"] = bug
 
 
+def in_fix_order():
+    """Every cluster member, each after all the members that block it."""
+    blockers = {}
+    for cluster in CLUSTERS:
+        for blocker, blocked in cluster:
+            blockers.setdefault(blocker, set())
+            blockers.setdefault(blocked, set()).add(blocker)
+    for keys in TRACKERS.values():
+        for key in keys:
+            blockers.setdefault(key, set())
+    ordered = []
+    while blockers:
+        ready = [key for key, waiting in blockers.items() if not waiting - set(ordered)]
+        ordered += ready
+        for key in ready:
+            del blockers[key]
+    return ordered
+
+
 def ship(stream, bugs):
     """Sign off and close the release trackers, then move what is still open to 4.1."""
     for key, tracker in bugs.items():
@@ -1719,6 +1751,9 @@ def build_events():
             for queue in queues:
                 if turn < len(queue):
                     queue[turn]()
+        if phase == "blocker":
+            for key in in_fix_order():
+                fix(stream, bugs[key])
         if phase == "cleanup":
             ship(stream, bugs)
         stream.events.append({

@@ -131,8 +131,9 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
         self.assertEqual(positions[-1], len(names) - 1)
         intake, triage, analysis, cleanup = (self._state(at) for at in positions)
 
-        self.assertFalse(any("resolution" in b.scalars or b.edges or b.names.get("groups")
-                             and b.history for b in intake.values()))
+        self.assertNotIn(
+            "bug.update", {e.action for e in self.scenario.events[:positions[0]]})
+        self.assertFalse(any("resolution" in b.scalars or b.edges for b in intake.values()))
         self.assertGreater(
             sum(b.scalars.get("status") == "IN_PROGRESS" for b in triage.values()), 10)
         self.assertGreater(sum(b.duplicate_of is not None for b in triage.values()), 10)
@@ -193,6 +194,23 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
                 self.assertNotIn(
                     before.scalars.get("status"), {"RESOLVED", "VERIFIED"}, event.name)
 
+    def test_fixes_follow_the_dependency_order_and_are_checked_by_others(self):
+        resolved, resolver = {}, {}
+        for index, (event, _, values) in enumerate(self._walk()):
+            if event.action == "bug.flag" and values["requestee"] is not None:
+                self.assertNotEqual(values["requestee"].name, event.actor.name, event.name)
+            if event.action != "bug.update" or "status" not in values:
+                continue
+            alias = event.expected_postcondition["target"].name
+            if values["status"] == "RESOLVED":
+                resolved.setdefault(alias, index)
+                resolver[alias] = event.actor.name
+            elif values["status"] == "VERIFIED":
+                self.assertNotEqual(resolver[alias], event.actor.name, event.name)
+        for blocker, blocked in blocks_graph(self.scenario):
+            if blocked in resolved:
+                self.assertLess(resolved[blocker], resolved[blocked], f"{blocker} -> {blocked}")
+
     def test_custom_field_values_survive_the_history_comparison(self):
         """Bugzilla records only the added members of a multi-select, in catalog order."""
         written = set()
@@ -245,7 +263,9 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
                 continue
             values = event.expected_postcondition["values"]
             self.assertNotEqual(event.action, "bug.worktime", event.name)
-            self.assertNotIn("estimated_hours", values if event.action == "bug.update" else ())
+            if event.action == "bug.update":
+                self.assertFalse(
+                    {"estimated_hours", "remaining_hours"} & set(values), event.name)
             if event.action == "bug.flag" and values["requestee"] is not None:
                 for group in self._restrictions()[self._touched_bug(event)]:
                     self.assertIn(group, self._groups(values["requestee"].name), event.name)
