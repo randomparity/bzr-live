@@ -17,7 +17,9 @@ with the same wording, raised before any server read.
 
 A journal record, in any state, for an event declared after the named one is a `VerifyError`
 before any server read: the fixture may hold state past that point. Events up to the named one
-keep today's demands: completed, same digest, `advance`.
+keep today's demands: completed, same digest, `advance`. The later-record refusal names that
+event and the ways out (verify at a later point, or reset and `replay --through`); the
+missing-record refusal also names `resume`.
 
 Stray-record handling and the journal and scenario formats are unchanged.
 
@@ -46,4 +48,5 @@ Stray-record handling and the journal and scenario formats are unchanged.
 - Mode: focused-test. Contract: CLI wiring. `tests/test_replay.py::MainTest`; red: argparse
   rejects `verify --through`. Green: `uv run --python 3.11 python -m unittest tests.test_replay`.
 - Mode: task-test-not-applicable. Surface: README prose; no executable consumer.
-- Live: `replay`/`resume --through` then `verify --through` on `scenarios/smoke` (Success 1).
+- Live (Success 1): on `scenarios/smoke`, verify after `replay --through resolve-decline-copy`
+  and after `resume --through reopen-decline-copy`.
