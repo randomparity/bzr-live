@@ -168,6 +168,30 @@ class JournalTests(unittest.TestCase):
             self.assertTrue((moved / path.name).is_file())
             self.assertFalse((self.state / path.name).exists())
 
+    def test_listing_rewinds_the_retained_directory_descriptor(self) -> None:
+        # btrfs keeps a descriptor's listing stale until it is rewound.
+        real_listdir, real_lseek = os.listdir, os.lseek
+        rewound: set[int] = set()
+
+        def lseek(fd: int, position: int, how: int) -> int:
+            if (position, how) == (0, os.SEEK_SET):
+                rewound.add(fd)
+            return real_lseek(fd, position, how)
+
+        def listdir(fd: int) -> list[str]:
+            if fd not in rewound:
+                return []
+            rewound.discard(fd)
+            return real_listdir(fd)
+
+        with JournalStore(self.state) as store:
+            with mock.patch.object(os, "lseek", lseek), mock.patch.object(os, "listdir", listdir):
+                self.assertIsNone(store.read("comment"))
+                store.write_in_flight(self.in_flight())
+                record = store.read("comment")
+
+        self.assertEqual(record, self.in_flight())
+
     def test_replaces_in_flight_and_preserves_retry_history(self) -> None:
         with JournalStore(self.state) as store:
             store.write_in_flight(self.in_flight())

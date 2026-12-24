@@ -813,6 +813,8 @@ class JournalStore:
         if _NAME.fullmatch(event) is None:
             raise _journal_error("$.event", "must be a slug")
         indexed: dict[int, str] = {}
+        # btrfs does not show a retained descriptor the files created since its last listing.
+        os.lseek(self._dir_fd, 0, os.SEEK_SET)
         for name in os.listdir(self._dir_fd):
             if name == ".lock":
                 continue
