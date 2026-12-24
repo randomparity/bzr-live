@@ -2,15 +2,15 @@
 
 ## Problem
 
-No runbook takes an operator to a named point in the canonical history and demonstrates
-`bzr` there. Some story text claims more than the scenario leaves, and plain `verify` of a
-partial replay suggests only `resume`, which moves the fixture forward.
+No runbook demonstrates `bzr` at named points in the canonical history. Some story text
+overstates the result, plain `verify` of a partial replay suggests only `resume`, and on a
+btrfs state root replay fails at its first event on a stale directory listing.
 
 ## Scope
 
 - New `docs/demo-runbook.md`, linked from `README.md`:
-  - prerequisites (the README list, uv, Python 3.11, `bzr` v0.11.0+), secrets, authoring,
-    checkpoint recovery and its preconditions, cleanup, links to `README.md`;
+  - prerequisites (README's, uv, Python 3.11, `bzr` v0.11.0+), secrets, authoring,
+    recovery, cleanup, links to `README.md`;
   - one setup block naming `bzr`, canonical state and store paths, and a `bz` helper that
     passes `rosa-marin`'s key by environment variable to `--server-url`;
   - blocks that paste into bash 3.2 or zsh;
@@ -22,6 +22,7 @@ partial replay suggests only `resume`, which moves the fixture forward.
   suggest `verify --through <predecessor>` before `resume`. Message only.
 - Generator: rewrite the triage and final closing comments and the revised-patch
   description; regenerate. Correct the matching README stopping-point rows.
+- `JournalStore._records` rewinds its retained descriptor before listing.
 - No ownership, feature or format change. A `bzr` gap goes to `docs/bzr-findings.md`.
 
 ### Failure model
@@ -30,10 +31,8 @@ partial replay suggests only `resume`, which moves the fixture forward.
 - **Invariants and assets at stake**
   - Published commands run as written and end matching the scenario.
   - Keys and checkpoint bundles stay owner-only and out of public text.
-- **Accepted failure classes**
-  - Durations vary by host.
-  - Bug ids are not stable; recipes look them up.
-  - A new scenario digest or checkout commit stales journals or checkpoints.
+- **Accepted failure classes:** durations vary by host; bug ids differ, so recipes look
+  them up; a new digest or commit stales journals and checkpoints.
 - **Covered elsewhere:** checkpoint failure handling, ADR 0005.
 
 ## Success
@@ -42,7 +41,7 @@ partial replay suggests only `resume`, which moves the fixture forward.
   boundaries; the table is in event order.
 - The runbook's shell blocks ran, in order, in one shell, on the committed scenario, with
   each stated observation met.
-- Each boundary's `verify --through` reports zero divergences.
+- Each boundary's `verify --through` reports zero divergences, state root on btrfs.
 - Old and new event streams differ only in the named text, and each new sentence matches
   the folded state at its boundary.
 
@@ -52,9 +51,10 @@ partial replay suggests only `resume`, which moves the fixture forward.
   the runbook absent; green `uv run --python 3.11 python -m unittest` on that module.
 - Contract: refusal message. `Mode: focused-test`; `tests.test_verify_journal`, red on the
   missing suggestion; green with the same runner.
-- Contract: regenerated output. `Mode: focused-test`; byte-identical regeneration and
-  attachment-limit guards, red on stale files.
+- Contract: regenerated output. `Mode: focused-test`; regeneration and limit guards.
 - Contract: story truth. `Mode: task-test-not-applicable`; prose meaning has no executable
   consumer, so fold the state once and diff old and new events.
+- Contract: journal listing. `Mode: focused-test`; `tests.test_journal` in a checkout
+  directory, red on btrfs only; with `test_replay`, green on btrfs and default `TMPDIR`.
 - Contract: recipes. `Mode: task-test-not-applicable`; they need a live fixture, so the
   proof is one recorded live run.
