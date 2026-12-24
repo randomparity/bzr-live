@@ -188,8 +188,8 @@ and [ADR 0005](adr/0005-cold-fixture-checkpoints.md).
 
 ## Starting over
 
-A reset empties the database, so neither the journal in `state/` nor the saved checkpoints
-describe it any more. Remove them, then provision again:
+To replay from the beginning, reset the database, then remove the journal in `state/`, which no
+longer describes it, and the saved checkpoints, whose names a save would refuse to reuse:
 
 ```sh
 CONFIRM_RESET=1 make reset
@@ -230,7 +230,7 @@ rm -rf -- "$STATE" "$STORE"
 One run of every block from [First run](#first-run) through [Boundaries](#boundaries), in order,
 in one zsh 5.9 session, on 2026-12-24, with `bzr` 0.11.0 (`5137b98f`) and scenario digest
 `a5ff96b8fadbdd04f75030c302c002a446bb822e0eed8c8a6296a44529373a39`. The host: x86_64 Linux
-(Fedora 44), Intel Xeon w7-2495X with 48 logical CPUs, 128 GiB of memory, Docker 29.9.0, uv
+(Fedora 44), Intel Xeon w7-2495X with 48 logical CPUs, 251 GiB of memory, Docker 29.9.0, uv
 0.12.19, the checkout and `state/` on btrfs. Expect other times on other hosts.
 
 `make up` took 47 s with most image layers already cached, and `provision` 5 m 41 s. The whole
