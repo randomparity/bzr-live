@@ -648,9 +648,6 @@ class VerifierRunTest(_JournalFixture):
             self.assertEqual(call["env"][KEY_ENV], self.KEY)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class VerifyThroughTest(_JournalFixture):
     """`verify --through <event>`: the journal and expectations stop at that event."""
@@ -713,3 +710,7 @@ class VerifyThroughTest(_JournalFixture):
                 with self.assertRaises(ReplayError) as caught:
                     self._through(name)
                 self.assertIn(f"--through {name!r} names no event", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

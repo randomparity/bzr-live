@@ -95,7 +95,7 @@ def resolve_ids(scenario: ValidatedScenario, store: JournalStore) -> dict[str, i
             raise VerifyError(
                 f"event {event.name!r} has no completed journal record under this state "
                 "root; replay the scenario here before verifying it (resume a partial "
-                "replay)")
+                "replay, with --through to stop at an event)")
         if record.scenario_digest != scenario.digest:
             raise VerifyError(
                 f"event {event.name!r} was journalled under scenario digest "
@@ -110,7 +110,7 @@ def resolve_ids(scenario: ValidatedScenario, store: JournalStore) -> dict[str, i
     return resolved
 
 
-def check_nothing_after(through: str, later: tuple[PlannedEvent, ...],
+def check_nothing_after(through: str | None, later: tuple[PlannedEvent, ...],
                         store: JournalStore) -> None:
     """A journalled event past the stop point means the fixture may hold its state."""
     for event in later:
