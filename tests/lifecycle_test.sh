@@ -256,6 +256,13 @@ if run_lifecycle "$root" init "$TEST_TMP/lock.out"; then
 fi
 assert_contains "$TEST_TMP/lock.out" "$lock_path"
 assert_contains "$TEST_TMP/lock.out" 'verify no lifecycle process is running'
+# A refused run destroys nothing, so it must not announce that it is about to.
+for locked in reset clean; do
+  if run_lifecycle "$root" "$locked" "$TEST_TMP/lock-$locked.out" CONFIRM_RESET=1 CONFIRM_CLEAN=1; then
+    fail "$locked ignored the held lock"
+  fi
+  assert_not_contains "$TEST_TMP/lock-$locked.out" 'destroying Compose project'
+done
 rmdir "$lock_path"
 
 root=$(new_root lock-identity)
