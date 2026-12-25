@@ -78,8 +78,9 @@ group membership.
 - `containers/bugzilla/bridge.pl` changes, so the Bugzilla image rebuilds and CI's
   `Container lifecycle / x86_64-linux` job runs — roughly 45 minutes.
 - `scenarios/smoke/resources.json` gains a `restricted` bug group mapped to both products,
-  and `admin-ops` joins it. Without a member, the first bug restricted to the group would be
-  invisible to the actor that restricted it, which is a capability that exists on paper only.
+  and `admin-ops` joins it. Without a member, no actor could add the group to an existing bug
+  outside a product change, or see a restricted bug through the group, which is a capability
+  that exists on paper only.
   That edit changes the scenario digest, so `tests/test_smoke_scenario.py`'s
   `EXPECTED_DIGEST` moves and any journal written against the old content is invalid —
   the two-file change ADR 0007 designed that constant to force.
@@ -106,7 +107,8 @@ group membership.
   *Corrected 2026-12-24 (#62):* this bullet said any user can restrict a bug to the group.
   `group_is_settable` alone suggests that, because it admits the group regardless of
   membership, but it is not the only check on an existing bug. ADR 0006 records both paths
-  as measured.
+  as measured. The `admin-ops` membership rationale above, which rested on the same claim,
+  is corrected with it.
 
 ## Considered & rejected
 
