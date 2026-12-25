@@ -190,8 +190,8 @@ class SupportedPayloadTest(unittest.TestCase):
         self.assertIn("finding G9", str(caught.exception))
 
     def test_create_accepts_a_supported_payload(self) -> None:
-        # The loader always sets `description`, defaulting to "" (loader.py:558), so a
-        # stand-in create carries one; `build` indexes it unconditionally too.
+        # The loader always sets `description`, defaulting to "" (`_create_payload` in
+        # loader.py), so a stand-in create carries one; `build` indexes it unconditionally too.
         HANDLERS["bug.create"].check_supported(
             self._event("bug.create", version="1.0", description="a race on checkout"))
 

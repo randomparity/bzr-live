@@ -46,7 +46,7 @@ trap cleanup EXIT
 # Canonicalize before anything uses it: scripts/checkpoint requires every path argument to
 # equal its own resolve() (src/bzr_live/checkpoint.py:155-167), and on macOS TMPDIR sits
 # under the /var -> /private/var symlink, so the mktemp spelling is refused with
-# "paths: store must be canonical". tests/checkpoint_smoke.sh:5-6 does the same.
+# "paths: store must be canonical". tests/checkpoint_smoke.sh does the same to TEMP_ROOT.
 STATE=$(cd "$STATE" && pwd -P)
 chmod 700 "$STATE"
 
@@ -197,13 +197,13 @@ scripts/checkpoint save smoke --store "$STORE" --runner-state "$STATE/state"
 
 # The mutation target is read from the scenario rather than pasted, for the same reason the
 # counts above are: the first bug.create's SERVER alias, the actor that files it, and that
-# actor's address. The server alias is not the declared one -- loader.py:711-716 drops
-# `alias` from the postcondition and substitutes `bzr-live-<hash>`, which is what the bug
-# actually carries; `verify` still reports its findings under the declared name. Bugzilla
-# validates an API key against its own address, so key and address must belong to one actor
-# (tests/replay_smoke.sh:70-73). Assign first and split second -- `read ... <<<"$(...)"`
-# would take its status from `read`, and a scenario that failed to load would leave three
-# empty values behind.
+# actor's address. The server alias is not the declared one -- `_validate_events` in
+# loader.py drops `alias` from the postcondition and substitutes `bzr-live-<hash>`, which is
+# what the bug actually carries; `verify` still reports its findings under the declared name.
+# Bugzilla validates an API key against its own address, so key and address must belong to one actor
+# (tests/replay_smoke.sh, above TRIAGER_EMAIL). Assign first and split second --
+# `read ... <<<"$(...)"` would take its status from `read`, and a scenario that failed to
+# load would leave three empty values behind.
 PROBE=$(uv run --python 3.11 python -c '
 import sys
 from bzr_live.scenario import load_scenario
@@ -221,7 +221,7 @@ PROBE_KEY=$(cat "$STATE/state/actor-keys/$PROBE_ACTOR.key")
 # `Vec<String>` and documents "Bug ID(s) or alias(es)" (src/cli/bug/view.rs). That asymmetry is
 # finding G10 in docs/bzr-findings.md; the id is resolved here rather than worked around.
 # `bzr --json` wraps its result in a schema envelope; unwrap "data" exactly as
-# BzrClient._payload does (src/bzr_live/provision/adapters.py:76-77), including its
+# `_payload` does (src/bzr_live/provision/adapters.py), including its
 # tolerance of a reply that carries no envelope.
 probe_view() {
   BZR_LIVE_API_KEY=$PROBE_KEY "$BZR" --json \
@@ -270,8 +270,8 @@ echo "smoke scenario: re-verified the restored fixture in ${RESTORE_ELAPSED}s"
 
 # Every event's journal record is complete, so resume adopts each one's resolved ids and
 # reports it already complete without sending a mutation
-# (src/bzr_live/replay/engine.py:145-148). It asserts that the restored journal and the
-# restored fixture still describe one run.
+# (`ReplayEngine._advance`, src/bzr_live/replay/engine.py). It asserts that the restored
+# journal and the restored fixture still describe one run.
 echo "smoke scenario: resuming the restored journal"
 uv run --python 3.11 python -m bzr_live.replay resume "$SCENARIO" \
   --state-root "$STATE/state" --bzr "$BZR" --base-url "$BASE_URL"

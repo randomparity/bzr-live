@@ -1,5 +1,8 @@
 # Generated canonical scenario (issue #69)
 
+Written 2026-12-24. It describes replay and verify as they were then; #59, #67, #78 and #79 have
+since changed some of the limits it works around.
+
 ## Problem
 
 `scenarios/` holds only `smoke` (48 events, 20 bugs), so `bzr` cannot be exercised against a
@@ -41,8 +44,9 @@ milestone clear: finding G3):
   duplicate target.
 - Multi-select values are declared in sorted order, which the history comparison expects.
 - A private comment or attachment is written by an insider. A flag requestee on a restricted
-  bug is a member of its groups. An `attachment.update` declares no description: replay sends
-  it as the whole summary while the verifier expects the marked form.
+  bug is a member of its groups. An `attachment.update` declares no description: when
+  this was written, replay sent it as the whole summary while the verifier expected the marked
+  form. Since #78 replay sends the marked form too.
 - Every declared update value differs from the current one. A new bug is already `CONFIRMED`
   (observed on the fixture), so that status is declared only as a reopening.
 - A multi-select custom field is written once per bug: Bugzilla's history records only the

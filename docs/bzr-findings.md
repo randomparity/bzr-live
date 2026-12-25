@@ -9,7 +9,7 @@ behaviour was **observed** against a running fixture or **read** from source. An
 has only been read is marked so. The evidence comes from two places. `make replay-smoke`
 probes D1 and prints the exit code and message for a maintainer to transcribe here. It also
 prints a list of entries it does not probe; that says only that the script did not exercise
-them. The other entries were probed by hand, most recently in the v0.11.0 run described below.
+them. The other entries were probed by hand or read from source, and their notes say which.
 The script does not edit this file — the class of an entry is a judgement call, as D2 becoming
 G7 and the withdrawal of G8 both show.
 
@@ -171,7 +171,7 @@ of the conformance epic [bzr#616], is closed by `a7f6ab70` (*fix(bug): expose gr
 fields in bug views*, PR #646), first released in v0.9.0. It adds `Groups`, `EstimatedTime`
 and `RemainingTime` to `BugField` (`src/types/bug/fields.rs`) and to the `Bug` serializer, so
 all three are readable through `bug view --fields` from that commit on. `a7f6ab70` is an
-ancestor of `63abb94e`, the revision `README.md` proves `make smoke` at, so the defect does
+ancestor of v0.11.0 (`5137b98f`), the oldest revision `README.md` supports, so the defect does
 not reproduce at any revision this repository supports.
 
 **What still depends on the defect — nothing, for `groups`.** `src/bzr_live/verify/`
@@ -475,10 +475,11 @@ at `b9d779ef` and absent at `ae39fbd8`. Nothing to file.
 four components, because the field is honest and the defect is the finding. On a `bzr` without
 the fix the provisioner refuses the readback with `component:cart differs in declared field
 'default_assignee': declared '…', observed None`, which is correct behaviour: it cannot
-confirm what it wrote. `5fb99362` is where this defect stops; it is not a proven floor for
-`make smoke`, because that revision still declares output schema `0.6.1` while
-`src/bzr_live/replay/actions.py` is written against `b80303b7`, which declares `2.0.0`.
-`README.md` states the distinction. This entry is why `tests/smoke_scenario.sh` prints the
+confirm what it wrote. `5fb99362` is where this defect stops; it was never a proven floor for
+`make smoke`. When this entry was written the reason was the output schema: that revision
+declares `0.6.1`, and `src/bzr_live/replay/actions.py` was then written against `b80303b7`, which
+declares `2.0.0`. `README.md` now asks for v0.11.0 or later and lists this fix as one of the four
+the smoke scenario needs. This entry is why `tests/smoke_scenario.sh` prints the
 `bzr` revision as its first line: the same scenario passes or fails on that revision alone,
 and an entry recorded against the wrong one would be a false report.
 
@@ -525,15 +526,19 @@ REST arm requests `exclude_fields=data` (`attachment.rs:163`). The same command 
 622 bytes matching the attachment's reported `size` and hashing to the declared
 `asset_sha256`.
 
-`bug view`, `bug history` and `bug links` are byte-identical across the two modes on this
-fixture. `comment list` is byte-identical **only on a thread carrying no private comment**
-— bug 1's five-entry thread is, byte for byte. On a thread that does carry one the two
-modes differ, and that is [D8](#d8) compounding this entry rather than a second observation
+At `63abb94e`, `bug view`, `bug history` and `bug links` were byte-identical across the two
+modes on this fixture. `comment list` was byte-identical **only on a thread carrying no private
+comment** — bug 1's five-entry thread was, byte for byte. On a thread that did carry one the two
+modes differed, and that was [D8](#d8) compounding this entry rather than a second observation
 of it: reading bug 7 as the insider `admin-ops@example.test` with that actor's own valid
-key, the default `rest` mode omits the declared private comment, while `--api hybrid`
-returns it with `is_private: true`. So the divergence is not confined to `attachment list`;
-it is confined to the two reads whose doc comments name XML-RPC as their only correct path,
+key, the default `rest` mode omitted the declared private comment, while `--api hybrid`
+returned it with `is_private: true`. So the divergence was not confined to `attachment list`;
+it was confined to the two reads whose doc comments named XML-RPC as their only correct path,
 which is exactly the pair this entry is about.
+
+At v0.11.0, on 2026-12-24, two of those comparisons came out differently. The row order of
+`bug history` varied between two identical reads, so its bytes can differ without a change of
+mode. `comment list` on bug 5 differed between the modes by two leading newlines.
 
 **Classed as a defect when found.** The version mapping is deliberate and reasonable on its own;
 what makes this a defect is that the two call sites document XML-RPC as the *only* correct
@@ -555,8 +560,10 @@ value the scenario did not declare and swaps no command for another. At `63abb94
 chartered comment-visibility and attachment-checksum criteria are both unreachable without it.
 At v0.11.0 only the attachment checksum still needs it.
 
-The three reads that keep the default do so because they are byte-identical across the two
-modes, as measured above — the records should not be read as saying every read changed.
+The three reads that keep the default do so because they were byte-identical across the two
+modes at `63abb94e`, as measured above — the records should not be read as saying every read
+changed. The varying order of `bug history` at v0.11.0 is no reason to move it: two reads in the
+same mode show it too.
 
 **The package and the flag are both necessary and neither is sufficient.**
 `containers/bugzilla/Dockerfile` installs `libxmlrpc-lite-perl` for this same pair of
@@ -589,8 +596,8 @@ field change by one actor in the same second, so a run without that coincidence 
 
 **`bug history` attributes a `comment_id` to a change that carried no comment.**
 *Observed against the running fixture, 2026-09-02, with `bzr 0.8.3-dev (63abb94e)` — the
-revision `README.md` proves `make smoke` at. Originally observed at `0.8.2 (ae39fbd8)`,
-which is below that floor, and re-verified here because a citation taken at an untested
+revision `README.md` then proved `make smoke` at. Originally observed at `0.8.2 (ae39fbd8)`,
+which was below that floor, and re-verified here because a citation taken at an untested
 revision does not support the claim.*
 
 `flatten_history` (`src/commands/bug/history.rs:68-71`) documents that its comment
@@ -633,7 +640,8 @@ what the reader may see.
 **`bzr`'s auth probe concludes header auth works when it does not, so its REST reads run
 effectively unauthenticated.**
 *Observed against the running fixture, 2026-09-02, with `bzr 0.8.3-dev (63abb94e)`.
-Originally observed at `0.8.2 (ae39fbd8)`, below `README.md`'s floor, and re-verified here.*
+Originally observed at `0.8.2 (ae39fbd8)`, below `README.md`'s floor at the time, and re-verified
+here.*
 
 `bzr` probes authentication, finds `rest/whoami` unavailable, falls back to
 `rest/valid_login`, is rejected, then probes `rest/bug` and concludes the rejection was
@@ -756,7 +764,7 @@ and `hybrid`, so D9's transport gate does not enter into it.
 no option for it. `src/cli/product.rs` is unchanged since `63abb94e`.
 
 **No `bzr` command makes a bug group settable on a product.** *Observed against a running
-fixture; source read at the documented floor `63abb94e` and re-read at `v0.9.0`.*
+fixture; source read at `63abb94e`, the documented floor at the time, and re-read at `v0.9.0`.*
 
 Restricting a bug to a group requires a `group_control_map` row making that group mandatory
 or available for the bug's product — `Product::group_is_settable` reads `isactive`,
@@ -822,7 +830,7 @@ to a bug, and creating a bug in it, both exit 4 with `api_code` 120 and Bugzilla
 but not permitted is discarded and reported as a login failure.** *Observed against a running
 fixture with `bzr 0.8.3-dev (63abb94e)` while proving issue #27, both halves on one fixture at
 the floor; recorded on [bzr-live#39](https://github.com/randomparity/bzr-live/issues/39),
-2026-09-06. Source read at `63abb94e`, the floor `README.md` documents, and byte-identical at
+2026-09-06. Source read at `63abb94e`, the floor `README.md` documented then, and byte-identical at
 `bzr` `f28f4570`.*
 
 Restricting a bug to a group the product does not allow is refused by Bugzilla with a specific,
@@ -925,7 +933,7 @@ may not see the bug gets exit 4 with `api_code` 102.
 serves it to.** *Observed against a running fixture on 2026-09-06, provisioned and replayed
 from `scenarios/smoke` by `make smoke`, as `admin-ops` — a member of the restricting group,
 holding a valid API key. Reproduced identically at `bzr 0.8.3-dev (63abb94e)`, the revision
-`README.md` pins `make smoke` at, and at `bzr 0.9.0 (173772b3)`. Source read at `63abb94e`.
+`README.md` then pinned `make smoke` at, and at `bzr 0.9.0 (173772b3)`. Source read at `63abb94e`.
 Reproduced independently on CI's `x86_64-linux` runner — GitHub-hosted Ubuntu, a fixture built
 from scratch, `bzr` compiled at the pinned revision — which rules out this host, this fixture
 instance, and this architecture as the cause.*

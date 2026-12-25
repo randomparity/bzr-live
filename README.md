@@ -193,10 +193,10 @@ that carries the [bzr#719](https://github.com/randomparity/bzr/issues/719) fix a
 authenticates its reads. v0.11.0, the revision CI builds, does both; a build that does not
 stops `verify` here.
 
-`verify` can notice an anonymous read only through data the scenario declares: an
-`estimated_hours`, or a private comment when the fixture is also not answering XML-RPC, which
-that read tries first. A scenario that declares neither, and restricts no bug, passes silently
-on a `bzr` that reads anonymously.
+`verify` can notice an anonymous read only through data the scenario declares: a restricted bug,
+an `estimated_hours`, or a private comment or private attachment. The comment and attachment
+reads show it only when the fixture is also not answering XML-RPC, which they try first. A
+scenario that declares none of these passes silently on a `bzr` that reads anonymously.
 
 Canonical scenario
 ------------------
