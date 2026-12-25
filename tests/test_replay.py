@@ -1315,6 +1315,30 @@ class EngineTest(_EngineFixture):
         self.assertEqual(
             self.out[-1],
             "summary: 1 executed, 1 reconciled, 0 resumed, 0 already complete")
+        # The reason comes first, and leaves the status line as it was.
+        reason, status = self.out[:2]
+        self.assertIn("create-checkout-race", reason)
+        self.assertIn("returned no bug id", reason)
+        self.assertEqual(status, "reconciled create-checkout-race")
+
+    def test_a_reconciled_event_reports_the_failed_write_without_the_key(self) -> None:
+        scenario = self._trimmed("create-checkout-race")
+        run = _FakeRun([
+            (4, None, 100),            # pristine sweep: the alias is absent
+            (4, None, 100),            # the create's own pre-execution check
+            (7, None, b"reply lost, key SECRET-KEY-reporter"),   # the create fails
+            (0, {"id": 41}, None),     # the reconciliation read finds the bug
+        ])
+        self.assertEqual(
+            self._engine(run, scenario).replay(),
+            [("reconciled", "create-checkout-race")])
+        reason, *rest = self.out
+        self.assertIn("(exit 7)", reason)
+        self.assertIn("reply lost, key ", reason)
+        self.assertNotIn("SECRET-KEY", reason)
+        self.assertEqual(rest, [
+            "reconciled create-checkout-race",
+            "summary: 0 executed, 1 reconciled, 0 resumed, 0 already complete"])
 
     def test_a_failing_mutation_aborts_the_run_and_journals_the_retry(self) -> None:
         """One execution per event per run: attempt 2 belongs to the operator's resume.
@@ -1327,7 +1351,7 @@ class EngineTest(_EngineFixture):
         run = _FakeRun([
             (4, None, 100),            # pristine sweep: the alias is absent
             (4, None, 100),            # the create's own pre-execution check
-            (1, None, None),           # the create fails
+            (1, None, b"SECRET-KEY-reporter"),   # the create fails
             (4, None, 100),            # the reconciliation read: still absent
         ])
         with self.assertRaises(ReplayError) as caught:
@@ -1336,6 +1360,7 @@ class EngineTest(_EngineFixture):
         self.assertIn("create-checkout-race", message)
         self.assertIn("bzr boundary failure (exit 1)", message)   # the boundary's own
         self.assertIn("did not commit", message)                  # result.detail
+        self.assertNotIn("SECRET-KEY", message)
         record = self.store.read("create-checkout-race")
         self.assertIsInstance(record, CompletedRecord)
         self.assertEqual(record.next_safe_action, "retry")
@@ -1350,12 +1375,17 @@ class EngineTest(_EngineFixture):
         run = _FakeRun([
             (4, None, 100),            # pristine sweep: the alias is absent
             (4, None, 100),            # the create's own pre-execution check
-            (1, None, None),           # the create fails
-            (1, None, None),           # and so does the reconciliation read
+            (7, None, b"write broke, key SECRET-KEY-reporter"),   # the create fails
+            (8, None, b"read broke, key SECRET-KEY-reporter"),    # and so does the read
         ])
         engine = self._engine(run, scenario)
-        with self.assertRaises(ProvisionError):
+        with self.assertRaises(ProvisionError) as caught:
             engine.replay()
+        message = str(caught.exception)
+        for part in ("create-checkout-race", "(exit 7)", "write broke",
+                     "(exit 8)", "read broke"):
+            self.assertIn(part, message)
+        self.assertNotIn("SECRET-KEY", message)
         record = self.store.read("create-checkout-race")
         self.assertIsInstance(record, InFlightRecord)
         self.assertNotIsInstance(record, CompletedRecord)
