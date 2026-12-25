@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from bzr_live.provision import KeyStore
+from bzr_live.provision.adapters import ProvisionError
 from bzr_live.replay import ReplayContext, ReplayError
 from bzr_live.replay.context import KEY_ENV
 from bzr_live.scenario import (
@@ -40,6 +41,8 @@ from bzr_live.verify.runner import (
 # declares no actor in the insider group, which is what the missing-role cases need.
 FIXTURE = Path(__file__).parent / "fixtures" / "replay-scenario"
 _OTHER_DIGEST = "0" * 64
+# bzr v0.11.0's stderr for a not-found, trimmed to the fields BzrClient.read uses.
+NOT_FOUND = b'{"error": {"type": "not_found", "exit_code": 2}}'
 
 
 class _FakeRun:
@@ -47,7 +50,8 @@ class _FakeRun:
 
     def __init__(self, replies=None):
         self.calls: list[dict] = []
-        # (exit_code, stdout_payload_or_None, api_code_or_None), as tests/test_replay.py.
+        # (exit_code, stdout_payload_or_None, api_code_or_raw_stderr_or_None), as
+        # tests/test_replay.py.
         self.replies = list(replies or [])
 
     def __call__(self, argv, capture_output=False, env=None, shell=False, input=None):
@@ -55,8 +59,11 @@ class _FakeRun:
         code, payload, api_code = (
             self.replies.pop(0) if self.replies else (0, {}, None))
         stdout = json.dumps(payload).encode("utf-8") if payload is not None else b""
-        stderr = b"" if api_code is None else json.dumps(
-            {"error": {"api_code": api_code}}).encode("utf-8")
+        if isinstance(api_code, bytes):
+            stderr = api_code
+        else:
+            stderr = b"" if api_code is None else json.dumps(
+                {"error": {"api_code": api_code}}).encode("utf-8")
         return subprocess.CompletedProcess(argv, code, stdout, stderr)
 
 
@@ -234,16 +241,14 @@ class LinkBoundTest(unittest.TestCase):
         self.assertIsNone(check_link_bound(_chain(LINKS_MAX_DEPTH)))
 
     def test_a_chain_past_the_depth_ceiling_is_refused_before_any_read(self) -> None:
-        # bzr's --depth is clap-bounded 1..=10 and rejects anything above it with exit 2 --
-        # the status BzrClient.read reads as absent. Unbounded, `_one_bug` would build that
-        # argument from the declared graph and the refusal would arrive at `_links` as a
-        # missing bug, which on a restricted one is reported as finding D12.
+        # bzr's --depth is clap-bounded 1..=10. Unbounded, `_one_bug` would build a rejected
+        # argument from the declared graph and the run would stop partway through its reads.
         with self.assertRaises(VerifyError) as caught:
             check_link_bound(_chain(LINKS_MAX_DEPTH + 1))
         message = str(caught.exception)
         self.assertIn("'link-0'", message)
         self.assertIn(f"--depth ceiling of {LINKS_MAX_DEPTH}", message)
-        self.assertIn("indistinguishable from an absent bug", message)
+        self.assertIn("usage error", message)
 
 
 class CommentTransportTest(unittest.TestCase):
@@ -586,7 +591,8 @@ class VerifierRunTest(_JournalFixture):
 
     # `bug view` and `bug history` answer, then the `bug links` read exits 2 -- which is
     # what bzr returns for the search reply that came back empty (finding D12).
-    LINKS_REFUSED = [(0, BUG_VIEW_41, None), (0, HISTORY_41, None), (2, None, None)]
+    LINKS_REFUSED = [(0, BUG_VIEW_41, None), (0, HISTORY_41, None),
+                     (2, None, NOT_FOUND)]
 
     def test_a_restricted_bug_whose_links_read_is_refused_names_d12(self) -> None:
         # D12: bzr reads links through Bugzilla's search endpoint, which filters a bug
@@ -627,6 +633,19 @@ class VerifierRunTest(_JournalFixture):
         message = str(caught.exception)
         self.assertIn("unrecognised shape", message)
         self.assertNotIn("D12", message)
+
+    def test_a_usage_error_on_a_restricted_bugs_links_read_is_not_d12(self) -> None:
+        # Issue #68: clap exits 2 too. Read as absent, an argument this repository built
+        # wrong would be reported as an upstream defect.
+        verifier = self._verifier(
+            [*self.LINKS_REFUSED[:2],
+             (2, None, b"error: unexpected argument '--nope' found\n")])
+        bug = self.expected.bugs["checkout-race"]
+        verifier._expected = replace(self.expected, bugs={"checkout-race": replace(
+            bug, names={**bug.names, "groups": frozenset({"restricted"})})})
+        with self.assertRaises(ProvisionError) as caught:
+            verifier.run()
+        self.assertIn("unexpected argument '--nope'", str(caught.exception))
 
     def test_an_unrestricted_bug_whose_links_read_is_refused_is_not_d12(self) -> None:
         # The narrowing that keeps the message honest. With no group declared, a
