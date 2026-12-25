@@ -30,12 +30,13 @@ Read from Bugzilla at `644c66f4`, the fixture's pinned revision.
 - A clear leaves an `ExpectedFlag` with status `X`, which `checks._matches` already compares. A
   later set replaces it. A clear of a flag that is not set expects no row and still expects absence.
 - `ExpectedChange` gains two fields:
-  - `removed`: what a change with an empty added value took away. It is the only evidence of such a
-    change once Bugzilla joins it, because the empty value can vanish.
-  - `implied`: a row Bugzilla writes beside a declared one. It explains part of a joined record and
-    is never itself asserted. The fold records four: the requestee's CC row, the resolution cleared
-    by a status change, the status and resolution a duplicate marking drives, and a removal-only
-    `cc`, `keywords` or `groups` write.
+  - `removed`: the text a flag or multi-select write, or a cleared resolution, took away. An empty
+    added value can vanish when Bugzilla joins it, so the old value is the only evidence of it.
+  - `implied`: a row Bugzilla may write beside a declared one. It can explain part of a joined
+    record, is never asserted and may be absent. The fold records five: the requestee's CC row; the
+    resolution cleared by a status change; the status and resolution a duplicate marking drives; the
+    CC row for the duplicate's reporter on the bug it duplicates, when the reporters differ; and a
+    removal-only `cc`, `keywords` or `groups` write.
 - For `depends_on` and `blocks`, whose ids are generated, `value` is the number of ids added.
 - A bug whose history holds only implied changes folds to an empty history, so it causes no read.
 
@@ -43,19 +44,19 @@ Read from Bugzilla at `644c66f4`, the fixture's pinned revision.
 declaration order. The records are grouped by second. A run of consecutive changes accounts for one
 second in either of two ways:
 
-1. Each change has its own record there, compared exactly as today.
-2. The run has two or more changes and the second's records, taken together, hold the same words as
-   the run: added words equal, and every `removed` word present in the old values. Words are split
-   on spaces and commas, so neither row order nor the separator matters. An id count, or a value the
-   fold leaves open, matches that many (or one) further words.
+1. Each declared change has its own record there, compared as today.
+2. The run has two or more changes and the second's records, taken together, hold every declared
+   change's words and `removed` words. Added words beyond those must belong to the run's implied
+   changes. Words are split on spaces and commas, so neither row order nor the separator matters. An
+   id count, or a value the fold leaves open, stands for that many (or one) unknown words.
 
 The assignment that leaves the fewest declared changes unexplained is chosen, and each one left is a
-divergence with today's message.
+divergence with today's message, counting the unexplained ones as not observed.
 
 **Order.** A joined record breaks the `old_value` to `new_value` chain of `status`, `resolution`,
 `assigned_to`, `target_milestone` and `summary`. When the chain does not link and the declared writes
-explain one of its records as a join (rule 2 but not rule 1), the order is reported `unverifiable`
-with the reason `joined`. Without such a record it stays a divergence. The values and the actor of
+explain one of its records as a join (rule 2, with every `removed` word of the run in its old
+value), the order is reported `unverifiable` with the reason `joined`. Without such a record it stays a divergence. The values and the actor of
 the joined writes are still asserted.
 
 **Comments.** The two citations of `actions.py:618-621` name `BugFlagHandler.reconcile` instead, and
@@ -67,10 +68,13 @@ the note on `BUG_VIEW_1` says its `estimated_time` comes from the 2026-12-24 rea
    fixture after a replay by the same tool, one event at a time in declaration order.
 2. **Invariants:** a history row that is missing, credited to another actor, or holds a value the
    declared writes do not explain fails the run. A run with no joined record gives the same answer as
-   before, except for the repeated flag and the failed clear.
+   before, except for the repeated flag and the failed clear. When a row is missing from a second
+   that holds other writes of the same actor and field, those may be named beside it.
 3. **Accepted:**
    - Inside one joined second, a record with the right words in the wrong order passes. Bugzilla
      does not fix that order.
+   - A clear's missing row passes if the same text was also removed by an undeclared write in that
+     second.
    - For edges, a joined second is checked by id count. The edges are asserted by `bug links`.
    - A value over 254 characters that Bugzilla splits into rows. Existing limit, unchanged.
    - Two bugs' rows never mix, because history is read per bug.
