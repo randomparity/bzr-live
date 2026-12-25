@@ -684,6 +684,14 @@ class JoinedHistoryTest(unittest.TestCase):
                  (5, dev, "status", "RESOLVED CONFIRMED", "CONFIRMED RESOLVED"),
                  (5, dev, "resolution", "FIXED", "DUPLICATE ")],
                 {"status": "RESOLVED", "resolution": "DUPLICATE"}, {"status", "resolution"}),
+            "a reopened duplicate": (
+                [self._update(dev, duplicate_of=Reference("bug", "cart-slow-render")),
+                 *reversed(reopened)],
+                [(1, dev, "status", "CONFIRMED", "RESOLVED"),
+                 (1, dev, "resolution", "", "DUPLICATE"),
+                 (5, dev, "status", "RESOLVED CONFIRMED", "CONFIRMED RESOLVED"),
+                 (5, dev, "resolution", "DUPLICATE ", "FIXED")],
+                resolved, {"status", "resolution"}),
             "a join that links by chance": (
                 [self._update("triager", status="RESOLVED"), self._update(dev, status="CONFIRMED"),
                  self._update("triager", status="RESOLVED"), self._update(dev, status="CONFIRMED")],
@@ -694,6 +702,22 @@ class JoinedHistoryTest(unittest.TestCase):
         for name, (events, rows, observed, fields) in cases.items():
             with self.subTest(name):
                 self.assertEqual(set(self._unverifiable(events, rows, observed)), fields)
+
+    def test_a_reopened_duplicate_does_not_break_the_chain(self) -> None:
+        dev = "developer"
+        events = [self._update("triager", duplicate_of=Reference("bug", "cart-slow-render")),
+                  self._update(dev, status="CONFIRMED"),
+                  self._update(dev, status="RESOLVED", resolution="FIXED")]
+        rows = [(1, "triager", "status", "CONFIRMED", "RESOLVED"),
+                (1, "triager", "resolution", "", "DUPLICATE"),
+                (5, dev, "status", "RESOLVED", "CONFIRMED"),
+                (5, dev, "resolution", "DUPLICATE", ""),
+                (9, dev, "status", "CONFIRMED", "RESOLVED"),
+                (9, dev, "resolution", "", "FIXED")]
+        observed = {"status": "RESOLVED", "resolution": "FIXED"}
+        self.assertEqual(self._check(events, rows, observed), [])
+        self.assertEqual(self._check(events[:2], rows[:4], {
+            "status": "CONFIRMED", "resolution": ""}), [])
 
     def test_a_broken_chain_without_a_joined_record_still_diverges(self) -> None:
         events = [self._update("triager", status="RESOLVED", resolution="FIXED"),

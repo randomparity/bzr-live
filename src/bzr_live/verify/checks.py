@@ -431,8 +431,10 @@ def _ordering(bug: ExpectedBug, records: list, observed_fields: Mapping[str, obj
         wanted = [emails[change.actor] for change in declared]
         actual = [record["who"] for record in ordered or ()]
         in_order = reason is None and _subsequence(wanted, actual)
-        # The current value covers the resolution a duplicate marking drives.
         values = {observed_fields.get(field), *(change.value for change in declared)}
+        if field == "resolution":
+            # A duplicate marking writes this one undeclared, and a reopen can replace it.
+            values.add("DUPLICATE")
         if (reason == "unlinked" or reason is None and not in_order) and any(
                 _beside(value or "", str(record[side])) for value in values
                 for record in seen for side in ("old_value", "new_value")):

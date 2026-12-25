@@ -121,6 +121,13 @@ does. `verify` does not work out which writes a joined record holds. A chain tha
 one, beside other text. A cleared flag is now folded as a declared absence, and setting a flag to
 what it already holds expects no record.
 
+**Amended 2026-12-25 (issue #111): a duplicate marking waives `status` and `resolution` only until
+the scenario declares them again.** Each is asserted from its next declaration on. An open status, or
+a declared resolution other than `DUPLICATE`, also ends the expected duplicate link. A change
+between closed statuses keeps the expected resolution, because Bugzilla keeps it. A `resolution`
+chain that does not link is also `unverifiable` when one of its records holds `DUPLICATE` beside
+other text, on any bug: a marking writes that value undeclared, and a reopen can replace it.
+
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
 and both drop a chartered assertion. So a waiver carries the revision it was observed at,

@@ -360,6 +360,69 @@ class NetChangeHistoryTest(unittest.TestCase):
         self.assertEqual(history, ["signoff+"])
 
 
+class ClosedStatusFoldTest(unittest.TestCase):
+    """What a later status or resolution does to a resolution or a duplicate (issue #111).
+
+    The rules are set_bug_status, set_resolution and set_dup_id in Bugzilla/Bug.pm at 644c66f4.
+    """
+
+    BUG = Reference("bug", "cart-empty-crash")
+    DUPLICATE = {"duplicate_of": Reference("bug", "cart-double-charge")}
+    FIXED = {"status": "RESOLVED", "resolution": "FIXED"}
+    REOPENED = {"status": "CONFIRMED"}
+    VERIFIED = {"status": "VERIFIED"}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.scenario = load_scenario(str(SMOKE))
+
+    def _state(self, *writes: dict):
+        """The duplicate target, and the status and resolution verify asserts."""
+        event = next(e for e in self.scenario.events if e.name == "mark-duplicate")
+        events = tuple(replace(event, expected_postcondition={
+            **event.expected_postcondition, "target": self.BUG, "values": values})
+            for values in writes)
+        bug = fold(replace(
+            self.scenario, events=self.scenario.events + events)).bugs[self.BUG.name]
+        return (bug.duplicate_of, *(
+            None if key in bug.unasserted else bug.scalars.get(key)
+            for key in ("status", "resolution")))
+
+    def test_leaving_the_duplicate_state_clears_the_target(self) -> None:
+        target = self.DUPLICATE["duplicate_of"].name
+        cases = {
+            "reopened": ([self.DUPLICATE, self.REOPENED], (None, "CONFIRMED", None)),
+            "resolved again": ([self.DUPLICATE, self.REOPENED, self.FIXED],
+                               (None, "RESOLVED", "FIXED")),
+            "marked again": ([self.DUPLICATE, self.REOPENED, self.DUPLICATE],
+                             (target, None, None)),
+            "given another resolution": ([self.DUPLICATE, self.FIXED],
+                                         (None, "RESOLVED", "FIXED")),
+            "given only another resolution": ([self.DUPLICATE, {"resolution": "INVALID"}],
+                                              (None, None, "INVALID")),
+        }
+        for name, (writes, state) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self._state(*writes), state)
+
+    def test_a_verified_duplicate_keeps_its_target(self) -> None:
+        target = self.DUPLICATE["duplicate_of"].name
+        for earlier in ([], [self.FIXED]):
+            with self.subTest(earlier=earlier):
+                self.assertEqual(
+                    self._state(*earlier, self.DUPLICATE, self.VERIFIED),
+                    (target, "VERIFIED", None))
+        self.assertEqual(
+            self._state(self.DUPLICATE, {**self.VERIFIED, "resolution": "DUPLICATE"}),
+            (target, "VERIFIED", "DUPLICATE"))
+
+    def test_only_an_open_status_drops_the_resolution(self) -> None:
+        self.assertEqual(
+            self._state(self.FIXED, self.VERIFIED), (None, "VERIFIED", "FIXED"))
+        self.assertEqual(
+            self._state(self.FIXED, self.VERIFIED, self.REOPENED), (None, "CONFIRMED", None))
+
+
 class TopologyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

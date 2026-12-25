@@ -56,6 +56,8 @@ _SCALARS: Mapping[str, tuple[str, str]] = {
     "assignee": ("assigned_to", "assigned_to"),
     "milestone": ("target_milestone", "target_milestone"),
 }
+# The closed statuses among Bugzilla's stock five; the fixture adds none.
+_CLOSED = frozenset({"RESOLVED", "VERIFIED"})
 # The bzr bug view key a declared `estimated_hours` lands in.
 ESTIMATE_KEY = "estimated_time"
 # Set-valued declared fields that compare by name or email.
@@ -292,9 +294,15 @@ def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             _update_edges(bug, actor, key, raw, bugs)
         else:
             _update_other(bug, key, raw, values)
-    if "status" in values and "resolution" not in values:
-        # Bugzilla clears the resolution on a transition to an open status.
+    # A status or resolution declared after a duplicate marking is the scenario's again.
+    bug.unasserted.difference_update(values)
+    reopened = "status" in values and values["status"] not in _CLOSED
+    if reopened and "resolution" not in values:
+        # Bugzilla clears the resolution on a transition to an open status only.
         bug.scalars.pop("resolution", None)
+    if reopened or values.get("resolution", "DUPLICATE") != "DUPLICATE":
+        # Leaving the DUPLICATE resolution clears the duplicate link with it.
+        bug.duplicate_of = None
 
 
 def _comment(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
