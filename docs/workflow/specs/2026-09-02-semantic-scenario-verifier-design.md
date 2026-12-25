@@ -102,7 +102,8 @@ Two roles, both chosen from the scenario's own declared actors:
   Issuing a read as the insider is not the same as the server answering it as the insider,
   and on this fixture the two come apart. `bzr` prefers header auth once its probe sees
   `rest/bug` answer 200 (`header auth works on API endpoints despite valid_login rejecting
-  it; preferring header`), but this Bugzilla does not accept `X-BUGZILLA-API-KEY` for REST:
+  it; preferring header`), but stock Bugzilla 5.2 has no API-key header code path, so it does
+  not accept `X-BUGZILLA-API-KEY` for REST:
   `rest/valid_login` returns `{"result":false}` for the header and `{"result":true}` for
   `Bugzilla_api_key` as a query parameter. A 200 is what an anonymous caller gets too, so
   the probe cannot tell the difference, and `bzr`'s REST reads run unauthenticated. Writes

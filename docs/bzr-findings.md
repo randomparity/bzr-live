@@ -523,6 +523,22 @@ The probe cannot tell, because the 200 it reads from `rest/bug` is exactly what 
 caller gets — an unauthenticated read of a public bug succeeds. The success signal does not
 discriminate between "authenticated" and "readable anyway".
 
+**The rejection is a property of stock Bugzilla 5.2, not of this install.** *Read
+2026-12-24 in `bugzilla/bugzilla` at `644c66f4`, a commit of its `5.2` branch and the one
+`containers/bugzilla/Dockerfile` pins.* That version has no API-key-header code path:
+
+- `git grep -i` over the whole tree for `x.bugzilla.api.key`, `X_BUGZILLA_API_KEY`,
+  `HTTP_X_BUGZILLA` and `API_AUTH_HEADERS` returns nothing;
+- `Bugzilla::Auth::Login::APIKey::get_login_info` reads only `Bugzilla_api_key` from
+  `Bugzilla->input_params`, the request's parameters;
+- `Bugzilla::WebService::Util::fix_credentials` renames the `login`/`password`, `api_key`
+  and `token` parameters and then calls the `webservice_fix_credentials` extension hook. The
+  one extension in that tree that implements the hook, `extensions/Example`, ships disabled.
+
+So this is not an install-configuration gap for `containers/` to close, and the old probe was
+wrong to conclude that the header worked. The measurements issue #58 reports from 2026-09-06,
+with the header answering exactly as no auth does, were not repeated for this paragraph.
+
 **Observed consequence, demonstrated rather than inferred.** Reading bug 7's thread as the
 insider `admin-ops@example.test`, with that actor's own valid key:
 
