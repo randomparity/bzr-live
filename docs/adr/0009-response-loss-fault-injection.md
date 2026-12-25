@@ -58,7 +58,7 @@ they do not. The spec's case table is the record of both.
 **Amended 2026-12-24 (issue #60): `make smoke` now loses one reply live.** The rejection of a
 live proof below named two grounds, and `tests/smoke_scenario.sh` answers them in part. It
 interrupts no process: a wrapper passed as `--bzr` lets the one `bug.update` that restricts a
-bug finish, then discards its reply. CI runs it, but only on pull requests touching the paths
+bug finish, then discards its reply. CI runs it, but only for changes touching the paths
 `.github/workflows/container-lifecycle.yml` lists. Those omit `src/bzr_live/replay/` and
 `src/bzr_live/scenario/`, so a change confined to the engine or the journal still relies on the
 offline tests. The engine settles that event in-run, not through `resume`, so the tests here
