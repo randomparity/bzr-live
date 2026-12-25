@@ -494,8 +494,8 @@ class JoinedHistoryTest(unittest.TestCase):
     """Same-second writes, which Bugzilla returns joined and in no fixed order (issue #103).
 
     The declared writes are folded onto a smoke bug that has no history. The joined values follow
-    get_activity and join_activity_entries at Bugzilla 644c66f4; rows of each kind but the
-    duplicate's were read live at bzr v0.11.0 on 2026-12-25.
+    get_activity and join_activity_entries at Bugzilla 644c66f4. Joined flag, multi-select,
+    obsolescence, edge and summary rows were also read live at bzr v0.11.0 on 2026-12-25.
     """
 
     BUG = Reference("bug", "cart-empty-crash")
