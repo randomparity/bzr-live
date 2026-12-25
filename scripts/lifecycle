@@ -155,12 +155,21 @@ with_placeholder_secrets() {
     "${COMPOSE[@]}" "$@"
 }
 
-compose_down() {
+compose_any() {
   if [[ -f $ENV_FILE ]]; then
-    "${COMPOSE[@]}" down "$@"
+    "${COMPOSE[@]}" "$@"
   else
-    with_placeholder_secrets down "$@"
+    with_placeholder_secrets "$@"
   fi
+}
+
+# Printed before a destructive command so the operator can see which stack it hits.
+name_stack() {
+  local endpoint port=unknown
+  if endpoint=$(compose_any port bugzilla 80 2>/dev/null) && [[ $endpoint =~ :([1-9][0-9]*)$ ]]; then
+    port=${BASH_REMATCH[1]}
+  fi
+  printf '%s: destroying Compose project %s (port %s)\n' "$COMMAND" "$PROJECT" "$port"
 }
 
 case "$COMMAND" in
@@ -177,7 +186,7 @@ case "$COMMAND" in
     ;;
   down)
     acquire_lock
-    compose_down --remove-orphans || die down 'run make doctor and retry' 'Compose teardown failed'
+    compose_any down --remove-orphans || die down 'run make doctor and retry' 'Compose teardown failed'
     ;;
   doctor)
     "${COMPOSE[@]}" config --quiet ||
@@ -198,14 +207,16 @@ case "$COMMAND" in
     [[ ${CONFIRM_RESET:-} == 1 ]] ||
       die reset 'rerun as CONFIRM_RESET=1 make reset after backing up retained data' 'destructive confirmation is missing'
     acquire_lock
-    compose_down --volumes --remove-orphans ||
+    name_stack
+    compose_any down --volumes --remove-orphans ||
       die reset 'run make doctor, then retry the confirmed reset' 'project reset failed'
     ;;
   clean)
     [[ ${CONFIRM_CLEAN:-} == 1 ]] ||
       die clean 'rerun as CONFIRM_CLEAN=1 make clean after backing up retained data' 'destructive confirmation is missing'
     acquire_lock
-    compose_down --volumes --remove-orphans --rmi local ||
+    name_stack
+    compose_any down --volumes --remove-orphans --rmi local ||
       die clean 'restore .env if available, inspect Docker, and retry confirmed cleanup' 'project cleanup failed'
     rm -f "$ENV_FILE" || die clean 'remove .env manually after verifying Compose cleanup' 'cannot remove .env'
     ;;
