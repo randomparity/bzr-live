@@ -55,6 +55,13 @@ an assertion that can fail; what it models and refuses is the spec's to fix.
 `bug.update` is covered twice — once where the declared fields read back and once where
 they do not. The spec's case table is the record of both.
 
+**Amended 2026-12-24 (issue #60): `make smoke` now loses one reply live.** The rejection of a
+live proof below named two grounds. Neither applies to `tests/smoke_scenario.sh`: CI runs it on
+pull requests touching the paths `.github/workflows/container-lifecycle.yml` lists, and it
+interrupts no process. A wrapper passed as `--bzr` lets the one `bug.update` that restricts a
+bug finish, then discards its reply. The engine settles that event in-run, not through
+`resume`, so the tests here remain the only proof of recovery after a killed runner.
+
 ## Consequences
 
 - The double is a second model of the boundary and can drift from the real one, and that
