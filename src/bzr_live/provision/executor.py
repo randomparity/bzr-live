@@ -144,7 +144,7 @@ class Provisioner:
                 "and BZ_ADMIN_EMAIL match this fixture and that make doctor passes. If "
                 f"so, the key is probably stale: remove {path} and rerun to mint a new "
                 "one. If the fixture was reset or recreated, the actor keys are stale "
-                f"too: remove the whole state root {path.parent} instead") from None
+                f"too: remove the whole state root ({path.parent}) instead") from None
 
     def _ensure_actor_key(self, resource) -> None:
         if self._keys.actor_key(resource.name) is not None:

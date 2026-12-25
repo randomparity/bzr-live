@@ -606,7 +606,7 @@ class ExecutorTests(unittest.TestCase):
         message = self._admin_check_failure(_FakeRun([(9, b"", _auth_error(_REJECTED))]))
         path = self.store.admin_key_path()
         self.assertIn(f"remove {path} and rerun", message)
-        self.assertIn(f"remove the whole state root {path.parent} instead", message)
+        self.assertIn(f"remove the whole state root ({path.parent}) instead", message)
         self.assertIn("did not confirm your credentials", message)
         self.assertIn("--base-url", message)
         self.assertIn("BZ_ADMIN_EMAIL", message)
