@@ -61,10 +61,12 @@ key and a search bound only.
 and the finding citation — and does not fail the run.** The report counts divergences and
 unverifiable claims separately; the exit status follows divergences alone.
 
-**Which `bzr` a claim is measured against is part of the claim.** Every live observation
-here is taken at `bzr 0.8.3-dev (63abb94e)`, the revision `README.md` proves `make smoke`
-at and below which it tells operators to treat the fixture as untested. An earlier draft
-measured against the `0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and
+**Which `bzr` a claim is measured against is part of the claim.** No single revision covers
+this record. An observation that names no revision was taken on 2026-09-02 at `bzr 0.8.3-dev
+(63abb94e)`, then the revision `README.md` proved `make smoke` at, and has not been repeated
+unless a note dated 2026-12-24, at `bzr 0.11.0 (5137b98f)`, says so beside it. Two quoted
+replies are older: the `--fields` warning under *Context* is from the `0.8.2 (ae39fbd8)` build,
+and the `xmlrpc.cgi` refusal below predates the image fix it led to. An earlier draft measured against the `0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and
 `estimated_hours` under finding D3 — but `a7f6ab70` (`bzr` PR #646, closing `bzr#641`,
 the issue D3 was filed as) adds `Groups`, `EstimatedTime` and `RemainingTime` to
 `BugField` and to the `Bug` serializer, and it is an ancestor of `63abb94e`. `groups` is
@@ -75,8 +77,8 @@ Bugzilla decrements it — which is a statement about Bugzilla and survives the 
 too, and not on D3's grounds.** `a7f6ab70` is necessary and not sufficient. Bugzilla gates
 the time-tracking fields on `timetrackinggroup`, which this image sets to `editbugs`, and
 finding **D8** leaves every `bzr` REST read unauthenticated — so `bug view` withholds the
-field from a caller who is in fact a member. Measured at `63abb94e` on a freshly replayed
-fixture with the insider's own valid key: the default transport and `--api hybrid` both
+field from a caller who is in fact a member. Measured on 2026-09-02 at `63abb94e` on a freshly
+replayed fixture with the insider's own valid key: the default transport and `--api hybrid` both
 return a `bug view` carrying no `estimated_time`, `--api xmlrpc` returns `8.0`, and
 `GET /rest/bug/1?Bugzilla_api_key=...` returns `8`. The value on the server is the declared
 one, so this is not a divergence; it is a claim this verifier's transport cannot read back.
@@ -90,9 +92,21 @@ describes a `bzr` without the `bzr#713` fix. At `bzr 0.11.0 (5137b98f)` the defa
 returns `estimated_time`, so the waiver recorded a limitation `bzr` had removed. A wrong value
 is now a divergence. A declared value missing from the read stops the run under
 [ADR 0015](0015-unreadable-declared-value-fails-the-run.md). No history row is asserted for
-it, because Bugzilla's rendering of one has not been measured. `scenarios/smoke/` is left with
+it, because Bugzilla's rendering of one had not been measured. `scenarios/smoke/` is left with
 three unverifiable findings: `remaining_hours` once, and the work-time hours on two bugs. That
 replaces the list under *Consequences*, which still names `estimated_hours`.
+
+**Measured on 2026-12-24 at `bzr 0.11.0 (5137b98f)` (issue #52), changing no assertion.** As
+the insider on a replayed `scenarios/smoke/`:
+
+- The four reads of bug 1's estimate were repeated. The default transport, `--api hybrid` and
+  `--api xmlrpc` all return `8.0`, and the raw `GET` returns `8`.
+- The estimate does have a history row: `estimated_time`, `0.00` to `8`.
+- Logged hours are readable. `bug history` returns `work_time` rows of `2.50` and `1.75` for the
+  two bugs that log any; a read with no key omits bug 1's. The work-time claims stay
+  `unverifiable` because no check compares those rows, and the printed reason now says that.
+- `remaining_time` reads back as `3.5` on bug 1, which declares 6 and logs 2.5, so the ground for
+  waiving `remaining_hours` holds.
 
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
@@ -155,6 +169,13 @@ Observed: `attachment list 1` returns no `data` key at the default mode and the 
 plus `data` under `--api hybrid`; `comment list`, `bug view`, `bug history` and `bug links`
 are byte-identical across the two. Recorded as finding **D9**.
 
+Repeated on 2026-12-24 at `bzr 0.11.0 (5137b98f)` over all 20 smoke bugs. `attachment list`
+still omits `data` at the default mode. `bug view` and `bug links` are byte-identical across the
+two. `bug history` returns the same rows, but same-second rows come back in no fixed order, so
+two identical default reads can differ too. `comment list` is identical on 19 bugs, one of them
+with a private comment; on bug 5 the default reply starts Bugzilla's duplicate notice with two
+newlines that the hybrid reply lacks.
+
 Two consequences follow. The attachment-checksum criterion and the private-comment
 visibility criterion are both unreachable at the auto-detected transport — the checksum
 would report `unverifiable` for a missing key, and the design would look correct while
@@ -196,14 +217,15 @@ supported `bzr` revision turned `groups` into an assertion, and the first live r
   `refix-decline-copy` (`RESOLVED`) on the same bug, so the first two postconditions are
   false against the final state `bzr bug view 9` returns.
 - **Assert history ordering by the reply's record order.** verified: `bzr bug history 9`
-  (re-verified at bzr 0.8.3-dev `63abb94e`; first read at `0.8.2 ae39fbd8`, below the
+  (2026-09-02, at bzr 0.8.3-dev `63abb94e`; first read at `0.8.2 ae39fbd8`, below the
   supported floor) returns two status records sharing
   `2026-09-02T14:19:48Z` — `triager RESOLVED->CONFIRMED` then
   `developer CONFIRMED->RESOLVED` — in the opposite order to the one they happened in,
   because Bugzilla's `ORDER BY bug_when` leaves ties unordered. How many records share a
   `bug_when` is a property of how fast the replay ran, so the stable premise is that
   records sharing a `bug_when` come back in an order Bugzilla does not define, not that
-  any particular number of them collide.
+  any particular number of them collide. Repeated on 2026-12-24 at bzr `0.11.0 (5137b98f)`:
+  twelve identical `bug history 9` reads returned the same rows in two different orders.
 - **Assert the discovering relation for every node in a recursive link walk.** verified:
   `bzr`'s frontier is sorted by bug id (`src/commands/bug/links.rs:42` at `63abb94e`), so for a node
   reachable by two paths the credited relation depends on generated identifiers, which
