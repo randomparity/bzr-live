@@ -6,11 +6,10 @@ than being routed around in the runner.
 
 Every entry names the `bzr` source that establishes it, at a commit, and says whether the
 behaviour was **observed** against a running fixture or **read** from source. An entry that
-has only been read is marked so. `make replay-smoke` is what produces the evidence to promote
-it: the script prints each probe's observed exit code and message, and a maintainer transcribes
-the result here. Today it probes D1 only and prints the remaining source-read entries by name
-as unprobed, because a probe whose syntax nobody has validated produces misleading evidence —
-so the absence of a probe line for an entry means it was not exercised, not that it passed.
+has only been read is marked so. The evidence comes from two places. `make replay-smoke`
+probes D1 and prints the exit code and message for a maintainer to transcribe here. It also
+prints a list of entries it does not probe; that says only that the script did not exercise
+them. The other entries were probed by hand, most recently in the v0.11.0 run described below.
 The script does not edit this file — the class of an entry is a judgement call, as D2 becoming
 G7 and the withdrawal of G8 both show.
 
