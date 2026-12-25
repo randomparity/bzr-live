@@ -20,6 +20,7 @@ on:
       - tests/test_checkpoint.py
       - scenarios/**
       - tests/smoke_scenario.sh
+      - tests/search_policy_smoke.sh
   push:
     branches: [main]
     paths:
@@ -40,6 +41,7 @@ on:
       - tests/test_checkpoint.py
       - scenarios/**
       - tests/smoke_scenario.sh
+      - tests/search_policy_smoke.sh
 
 permissions:
   contents: read
@@ -104,6 +106,13 @@ jobs:
         env:
           BZR_LIVE_BZR: ${{ runner.temp }}/bzr/bin/bzr
         run: make smoke
+
+      - name: Exercise the restrictive search policy
+        # Needs the scenario `make smoke` leaves loaded, and restores the permissive
+        # policy for the step that follows (ADR 0017).
+        env:
+          BZR_LIVE_BZR: ${{ runner.temp }}/bzr/bin/bzr
+        run: make search-policy-smoke
 
       - name: Exercise checkpoint round trip
         run: make checkpoint-smoke

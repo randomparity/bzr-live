@@ -352,3 +352,33 @@ GitHub-hosted macOS runner can start this fixture. Container operations are Linu
 runner reference records that nested virtualization is unsupported on arm64 macOS runners
 because of Apple's Virtualization Framework. The figures above are the current arm64 record;
 reproduce them with the two commands at the top of this section.
+
+Search policy
+-------------
+
+Some production Bugzilla installations refuse a bug search that names no criteria. The fixture
+accepts one by default. With any scenario loaded, this target checks both policies, raw and
+through `bzr`, and leaves the fixture permissive:
+
+```sh
+BZR_LIVE_BZR=/path/to/bzr make search-policy-smoke
+```
+
+Under the restrictive policy Bugzilla answers an unfiltered `GET /rest/bug` with HTTP 400 and
+code 1000, and `bzr bug list` v0.11.0 exits 4 with `api_code` 1000. `limit`, `order` and
+`include_fields` do not count as criteria. Reading a bug by id and searching by product still
+work.
+
+To set the policy by hand, run this from the checkout root. The last argument is `restrictive`
+or `permissive`:
+
+```sh
+uv run --python 3.11 python -c 'import sys
+from bzr_live.provision import BridgeClient
+from bzr_live.provision.__main__ import _compose_prefix
+BridgeClient(*_compose_prefix(".")).set_search_policy(sys.argv[1])' restrictive
+```
+
+The setting is server-wide, takes effect at once and survives `make down`; a checkpoint keeps
+it too. If a killed test left the fixture restrictive, set `permissive` again
+([ADR 0017](docs/adr/0017-search-policy-through-bugzilla-parameter.md)).
