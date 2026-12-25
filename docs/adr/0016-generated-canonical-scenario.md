@@ -30,8 +30,8 @@ This does not revise ADR 0007 for the smoke scenario, which stays hand-authored.
 
 - Reviewing what the scenario declares means reading the script, or querying the output.
 - A hand edit to `scenarios/canonical/` fails `make test`.
-- The CI path filters name `scenarios/**` and `tests/**` but not `scripts/`, so a pull request
-  that edits only the generator does not run that test in CI; `make test` still does.
+- The CI path filters of `scenario-contract.yml` name the generator alongside `scenarios/**`
+  and `tests/**`, so a pull request that edits only the generator runs that test in CI.
 - Any change to the script that moves the output changes the scenario digest, so journals and
   checkpoints written against the old content are stale (ADR 0006), and the recorded live
   proof no longer describes the committed scenario.
