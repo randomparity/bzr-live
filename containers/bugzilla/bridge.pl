@@ -14,6 +14,7 @@ BEGIN { chdir '/var/www/html' or die "cannot chdir to bugzilla root: $!\n"; }
 use Bugzilla;
 use Bugzilla::Constants;
 use Bugzilla::Component;
+use Bugzilla::Config qw(:admin);
 use Bugzilla::Field;
 use Bugzilla::Field::Choice;
 use Bugzilla::FlagType;
@@ -31,6 +32,9 @@ my %FIELD_TYPES = (
   'multi-select'  => FIELD_TYPE_MULTI_SELECT,
 );
 my %FIELD_TYPE_NAMES = reverse %FIELD_TYPES;
+
+# Strings, as checksetup writes them, so restoring gives back the same file.
+my %SEARCH_POLICIES = (permissive => '1', restrictive => '0');
 
 # stdout carries exactly one JSON reply. Bugzilla's schema helpers print
 # progress lines ("Adding new column ...") to stdout, so reserve the real
@@ -51,7 +55,7 @@ sub reply_error {
 my %OPERATIONS = map { $_ => 1 } qw(
   create-version create-milestone create-custom-field create-keyword
   create-flag-type create-api-key get-custom-field get-keyword get-flag-type
-  set-group-control get-group-control
+  set-group-control get-group-control set-search-policy
 );
 
 my $operation = $ARGV[0] // '';
@@ -252,6 +256,16 @@ sub dispatch {
       settable      => $product->group_is_settable($group)
                        ? JSON::XS::true : JSON::XS::false,
     };
+  }
+  if ($operation eq 'set-search-policy') {
+    my $policy = $request->{policy} // '';
+    my $allow  = $SEARCH_POLICIES{$policy} // die "unsupported search policy\n";
+    SetParam('search_allow_no_criteria', $allow);
+    # write_params drops the cached parameters, so the next line reads the file.
+    write_params();
+    die "the $policy search policy did not take effect\n"
+      unless Bugzilla->params->{search_allow_no_criteria} eq $allow;
+    return {policy => $policy};
   }
   die "unreachable operation\n";
 }

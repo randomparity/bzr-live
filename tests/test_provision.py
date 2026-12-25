@@ -250,6 +250,26 @@ class BridgeClientTests(unittest.TestCase):
         self.assertNotIn("t0psecretmaterial", str(ctx.exception))
         self.assertNotIn("api_key", str(ctx.exception))
 
+    def test_search_policy_sends_the_named_policy(self) -> None:
+        reply = json.dumps({"ok": True, "result": {"policy": "restrictive"}}).encode()
+        client, fake = self._client([(0, reply, b"")])
+        client.set_search_policy("restrictive")
+        argv, kwargs = fake.calls[0]
+        self.assertEqual(argv[-1], "set-search-policy")
+        self.assertEqual(json.loads(kwargs["input"]), {"policy": "restrictive"})
+
+    def test_unknown_search_policy_is_refused_before_the_bridge_runs(self) -> None:
+        client, fake = self._client([])
+        with self.assertRaisesRegex(ProvisionError, "permissive, restrictive"):
+            client.set_search_policy("lax")
+        self.assertEqual(fake.calls, [])
+
+    def test_search_policy_reply_must_name_the_requested_policy(self) -> None:
+        reply = json.dumps({"ok": True, "result": {"policy": "permissive"}}).encode()
+        client, _ = self._client([(0, reply, b"")])
+        with self.assertRaisesRegex(ProvisionError, "restrictive"):
+            client.set_search_policy("restrictive")
+
     def test_missing_docker_is_actionable_not_a_traceback(self) -> None:
         def missing_run(argv, **kwargs):
             raise FileNotFoundError(2, "No such file or directory", argv[0])

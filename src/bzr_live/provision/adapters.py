@@ -164,8 +164,9 @@ class BridgeClient:
         "create-version", "create-milestone", "create-custom-field",
         "create-keyword", "create-flag-type", "create-api-key",
         "get-custom-field", "get-keyword", "get-flag-type",
-        "set-group-control", "get-group-control",
+        "set-group-control", "get-group-control", "set-search-policy",
     })
+    SEARCH_POLICIES = ("permissive", "restrictive")
 
     def __init__(self, argv_prefix: list[str], project: str,
                  run=subprocess.run) -> None:
@@ -213,6 +214,17 @@ class BridgeClient:
             raise ProvisionError(
                 f"bridge {operation} failed: {reply.get('error', 'unknown')}")
         return reply.get("result")
+
+    def set_search_policy(self, policy: str) -> None:
+        """Choose whether Bugzilla accepts a search without criteria (ADR 0017)."""
+        if policy not in self.SEARCH_POLICIES:
+            raise ProvisionError(
+                f"unknown search policy {policy!r}; use one of: "
+                f"{', '.join(self.SEARCH_POLICIES)}")
+        reply = self.call("set-search-policy", {"policy": policy})
+        if reply != {"policy": policy}:
+            raise ProvisionError(
+                f"bridge did not confirm the {policy} search policy: {reply!r}")
 
 
 def assign_bug_custom_fields(base_url: str, api_key: str, bug_id: int,
