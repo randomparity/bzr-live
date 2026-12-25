@@ -327,8 +327,8 @@ the one the scenario declares.
 
 **It is now a merge gate.** `Container lifecycle`'s `x86_64-linux` job compiles `bzr` at the
 pinned revision above and runs this same `make smoke` on every pull request touching
-`scenarios/`, the containers, the compose file, the lifecycle or checkpoint scripts,
-`tests/smoke_scenario.sh`, or this file. The offline tier gained the same reach: both
+`scenarios/`, `src/bzr_live/`, the containers, the compose file, the lifecycle or checkpoint
+scripts, `tests/smoke_scenario.sh`, or this file. The offline tier gained the same reach: both
 workflows now name `scenarios/**`, so a pull request editing only a fixture file runs the
 jobs that prove it. Recovery through `resume` after a killed runner is proven only by a separate
 offline suite (`tests/test_fault_injection.py`).
