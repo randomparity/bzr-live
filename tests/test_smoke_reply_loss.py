@@ -6,6 +6,9 @@ against the real replay engine. Only the outside is stood in for: a `uv` earlier
 skips provisioning and journals every event but the last as already executed, and a stand-in
 bzr holds the one bug the last event restricts. The stub ends the script at its verify stage
 with `CHECK_PASSED`, so that status means the reconciled-event check let the run through.
+
+The checkpoint probe's own read needs bzr's success envelope (issue #116). Those cases let the
+verify stage pass, and a `python3` that does nothing stands in for `scripts/checkpoint`.
 """
 
 from __future__ import annotations
@@ -39,24 +42,26 @@ case "$1 $2 $3" in
   "-m bzr_live.replay replay") shift 3
     exec "{sys.executable}" -c \\
       'from tests.test_smoke_reply_loss import replay_last_event; replay_last_event()' "$@" ;;
-  "-m bzr_live.replay verify") exit {CHECK_PASSED} ;;
+  "-m bzr_live.replay verify") exit "$STANDIN_VERIFY" ;;
 esac
 exec "{sys.executable}" "$@"
 """
 
 # STANDIN_COMMITTED is a path whose existence is the restriction having reached the server.
+# Only the replay's wrapper sets SMOKE_REAL_BZR, so a view without it is the checkpoint probe.
 BZR = """#!/bin/sh
 case " $* " in
   *" --version "*) echo "bzr stand-in" ;;
   *" --groups-add=restricted "*)
     if [ "$STANDIN_COMMITS" = yes ]; then : >"$STANDIN_COMMITTED"; fi
-    echo '{}'
+    echo '{"schema_version": "3.0.10", "data": {}}'
     exit "$STANDIN_EXIT" ;;
   *" bug view "*)
+    if [ -z "$SMOKE_REAL_BZR" ]; then echo "$STANDIN_PROBE_REPLY"; exit; fi
     groups=
     if [ -e "$STANDIN_COMMITTED" ]; then groups='"restricted"'; fi
-    printf '{"id": 1, "groups": [%s], "estimated_time": 1.5, "remaining_time": 0.5}\\n' \\
-      "$groups" ;;
+    printf '{"schema_version": "3.0.10", "data": {"id": 1, "groups": [%s],
+      "estimated_time": 1.5, "remaining_time": 0.5}}\\n' "$groups" ;;
   *) echo "bzr stand-in does not model: $*" >&2; exit 64 ;;
 esac
 """
@@ -72,7 +77,8 @@ def replay_last_event() -> None:
     *earlier, last = scenario.events
     assert last.name == RESTRICT_EVENT, last.name
     settled = os.environ["STANDIN_SETTLED"]
-    KeyStore(state_root).store_actor_key(last.actor.name, "stand-in-key")
+    for actor in {event.actor.name for event in scenario.events}:
+        KeyStore(state_root).store_actor_key(actor, "stand-in-key")
     journal = Path(state_root) / "journal" / scenario.name
     journal.parent.mkdir(mode=0o700)
     target = last.expected_postcondition["target"].name
@@ -97,10 +103,11 @@ def replay_last_event() -> None:
 
 
 class SmokeReplyLossTest(unittest.TestCase):
-    def _smoke(self, *, commits: bool, exit_status: int, settled: str = ""):
+    def _smoke(self, *, commits: bool, exit_status: int, settled: str = "",
+               probe_reply: str = ""):
         with tempfile.TemporaryDirectory() as directory:
             sandbox = Path(directory)
-            for name, body in (("uv", UV), ("bzr", BZR)):
+            for name, body in (("uv", UV), ("bzr", BZR), ("python3", "#!/bin/sh\n")):
                 (sandbox / name).write_text(body, encoding="utf-8")
                 (sandbox / name).chmod(0o755)
             env = dict(
@@ -108,7 +115,10 @@ class SmokeReplyLossTest(unittest.TestCase):
                 TMPDIR=directory, BZ_PORT="8080", BZR_LIVE_BZR=str(sandbox / "bzr"),
                 STANDIN_COMMITTED=str(sandbox / "committed"),
                 STANDIN_COMMITS="yes" if commits else "no",
-                STANDIN_EXIT=str(exit_status), STANDIN_SETTLED=settled)
+                STANDIN_EXIT=str(exit_status), STANDIN_SETTLED=settled,
+                STANDIN_PROBE_REPLY=probe_reply,
+                STANDIN_VERIFY="0" if probe_reply else str(CHECK_PASSED))
+            env.pop("SMOKE_REAL_BZR", None)
             done = subprocess.run(
                 ["bash", str(ROOT / "tests" / "smoke_scenario.sh")], cwd=ROOT, env=env,
                 capture_output=True, text=True, timeout=120, check=False)
@@ -136,6 +146,25 @@ class SmokeReplyLossTest(unittest.TestCase):
         done, context = self._smoke(commits=True, exit_status=0, settled=other)
         self.assertEqual(done.returncode, 1, context)
         self.assertIn(f"found ['{other}']", done.stderr, context)
+
+    def test_the_checkpoint_probe_reads_an_enveloped_bug(self) -> None:
+        done, context = self._smoke(
+            commits=True, exit_status=0,
+            probe_reply='{"schema_version": "3.0.10", "data": {"id": 7}, "meta": {}}')
+        self.assertIn("(bug 7)", done.stdout, context)
+
+    def test_the_checkpoint_probe_refuses_a_reply_without_the_envelope(self) -> None:
+        cases = {
+            '{"data": {"id": 7}}': "missing schema_version",
+            '{"schema_version": "3.0.10", "id": 7}': "missing data",
+            '{"id": 7}': "missing schema_version and data",
+        }
+        for reply, problem in cases.items():
+            with self.subTest(reply):
+                done, context = self._smoke(commits=True, exit_status=0, probe_reply=reply)
+                self.assertEqual(done.returncode, 1, context)
+                self.assertRegex(done.stderr, f"(?m)bzr bug view: .*{problem}$", context)
+                self.assertNotIn("mutating", done.stdout, context)
 
 
 if __name__ == "__main__":

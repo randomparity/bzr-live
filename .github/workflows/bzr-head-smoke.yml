@@ -1,0 +1,79 @@
+name: Smoke against current bzr
+
+# The pull-request gate in container-lifecycle.yml builds a pinned bzr revision. This run builds
+# the tip of bzr's default branch, so a regression there shows up as a failed run here without
+# blocking a pull request (issue #114, ADR 0010 decision 4).
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      bzr_revision:
+        description: bzr commit SHA or tag; empty means the tip of the default branch
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.12.7"
+          python-version: "3.11"
+          enable-cache: false
+          checksum: "788f18abea7c5f55d6216e4f5613fd89d4d59b631efeec117b2b07fe72f1da21"
+
+      - name: Resolve the bzr revision
+        # Cloned outside the workspace, which is the Docker build context.
+        env:
+          BZR_REVISION: ${{ inputs.bzr_revision }}
+        run: |
+          echo "bzr-live revision:"
+          git rev-parse HEAD
+          git clone --quiet https://github.com/randomparity/bzr "$RUNNER_TEMP/bzr-src"
+          cd "$RUNNER_TEMP/bzr-src"
+          sha=$(git rev-parse --verify --end-of-options "${BZR_REVISION:-origin/HEAD}^{commit}")
+          git checkout --quiet --detach "$sha"
+          echo "bzr revision:"
+          git rev-parse HEAD
+
+      - name: Build bzr
+        # With no argument, rustup installs the toolchain that the revision's own
+        # rust-toolchain.toml names.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+          cd "$RUNNER_TEMP/bzr-src"
+          rustup toolchain install
+          cargo install --path . --locked --root "$RUNNER_TEMP/bzr"
+          "$RUNNER_TEMP/bzr/bin/bzr" --version
+
+      - name: Start the fixture
+        run: make up
+
+      - name: Exercise the live scenario smoke path
+        env:
+          BZR_LIVE_BZR: ${{ runner.temp }}/bzr/bin/bzr
+        run: make smoke
+
+      - name: Exercise the restrictive search policy
+        # Needs the scenario `make smoke` leaves loaded.
+        env:
+          BZR_LIVE_BZR: ${{ runner.temp }}/bzr/bin/bzr
+        run: make search-policy-smoke
+
+      - name: Clean project resources
+        if: always()
+        run: CONFIRM_CLEAN=1 make clean

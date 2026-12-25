@@ -284,7 +284,9 @@ but after the update that restricts `pay-refund-rounding` has committed it disca
 and exits non-zero, so the replay must settle that event from an authenticated read of the
 restricted bug. The replay therefore reports 47 executed and 1 reconciled. The check that
 follows reopens the journal and fails unless exactly one event was reconciled and its
-`estimated_time` and `remaining_time` came back as floats.
+`estimated_time` and `remaining_time` came back as floats. It also fails unless the wrapper
+recorded that it discarded the reply and the reconciled event is `restrict-refund-rounding`, so a
+real `bzr` failure that the replay recovered from does not pass.
 
 Start from a fresh fixture: Bugzilla reads `containers/bugzilla/checksetup_answers.txt` only
 at install, and an existing fixture may already hold conflicting definitions of the products
@@ -332,6 +334,25 @@ scripts, `tests/smoke_scenario.sh`, or this file. The offline tier gained the sa
 workflows now name `scenarios/**`, so a pull request editing only a fixture file runs the
 jobs that prove it. Recovery through `resume` after a killed runner is proven only by a separate
 offline suite (`tests/test_fault_injection.py`).
+
+**A weekly run also tests the tip of `bzr`'s default branch.** `Smoke against current bzr`
+(`.github/workflows/bzr-head-smoke.yml`) runs `make smoke` and then `make search-policy-smoke` on
+Mondays. It never runs for a pull request, so a failure there usually means `bzr` changed, and it
+blocks nothing. The log names both revisions. To reproduce a failure, dispatch it with the `bzr`
+revision from that log:
+
+```bash
+gh workflow run bzr-head-smoke.yml -f bzr_revision=<commit SHA or tag>
+```
+
+Leave out `-f` to test the current tip. The dispatch uses this repository's current `main`; if that
+has moved, push a branch at the logged revision and name it with `--ref`.
+
+A green run can still hide a loss: if `bzr` stops returning attachment data, `verify` reports the
+checksum as unverifiable, not as a failure, so compare that count with the three above.
+
+GitHub disables the schedule after 60 days without repository activity.
+`gh workflow enable bzr-head-smoke.yml` turns it back on.
 
 The arm64 half stays operator-run, and the runner is named rather than wished for: no
 GitHub-hosted macOS runner can start this fixture. Container operations are Linux-only

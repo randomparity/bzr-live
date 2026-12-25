@@ -71,13 +71,21 @@ def _structured_error(stderr: str) -> dict:
 
 
 def _payload(raw: bytes, context: str) -> object:
+    """The `data` of bzr's `--json` success envelope; a reply without the envelope raises.
+
+    bzr's schemas/envelope.json requires both fields on every success reply. Accepting a
+    bare payload would hide a client that stopped sending them (issue #116).
+    """
     try:
         value = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ProvisionError(f"{context}: reply was not JSON") from None
-    if isinstance(value, dict) and "data" in value:
-        return value["data"]
-    return value
+    present = value if isinstance(value, dict) else {}
+    missing = [field for field in ("schema_version", "data") if field not in present]
+    if missing:
+        raise ProvisionError(
+            f"{context}: success reply is missing {' and '.join(missing)}")
+    return value["data"]
 
 
 class BzrClient:
@@ -142,9 +150,7 @@ class BzrClient:
             raise ProvisionError(
                 f"bzr boundary failure (exit {done.returncode}) running "
                 f"{' '.join(args)}: {done.stderr.decode('utf-8', 'replace').strip()}")
-        if done.stdout.strip():
-            return _payload(done.stdout, f"bzr {' '.join(args)}")
-        return {}
+        return _payload(done.stdout, f"bzr {' '.join(args)}")
 
     def whoami(self) -> str:
         payload = self.read(["whoami"])

@@ -1,4 +1,5 @@
-"""`make replay-smoke` passes its alias probe only on the duplicate-alias refusal (#117).
+"""`make replay-smoke` passes its alias probe only on the duplicate-alias refusal (#117), and
+its alias read only on bzr's success envelope (#116).
 
 Runs the real script with `uv` and `bzr` stubbed, so no fixture is involved.
 """
@@ -40,8 +41,10 @@ import os, sys
 if "create" in sys.argv:
     sys.stderr.write(os.environ["DUP_STDERR"])
     sys.exit(int(os.environ["DUP_STATUS"]))
-print('{{"data": {{"id": 7}}}}')
+print(os.environ["VIEW_REPLY"])
 """
+
+VIEW_REPLY = '{"schema_version": "3.0.10", "data": {"id": 7}}'
 
 WARNING = "WARN bzr::client::auth: server URL is not HTTPS\n"
 
@@ -51,7 +54,7 @@ def error(api_code, kind="api"):
 
 
 class ReplaySmokeDuplicateAliasTest(unittest.TestCase):
-    def run_smoke(self, status, stderr):
+    def run_smoke(self, status, stderr, view_reply=VIEW_REPLY):
         with tempfile.TemporaryDirectory() as sandbox_name:
             sandbox = Path(sandbox_name)
             for name, body in (("uv", UV_STUB), ("bzr", BZR_STUB)):
@@ -61,7 +64,8 @@ class ReplaySmokeDuplicateAliasTest(unittest.TestCase):
             env = dict(os.environ, BZ_PORT="8080", TMPDIR=sandbox_name,
                        BZR_LIVE_BZR=str(sandbox / "bzr"),
                        PATH=os.pathsep.join([sandbox_name, os.environ["PATH"]]),
-                       DUP_STATUS=str(status), DUP_STDERR=stderr)
+                       DUP_STATUS=str(status), DUP_STDERR=stderr,
+                       VIEW_REPLY=view_reply)
             return subprocess.run(
                 ["bash", str(ROOT / "tests" / "replay_smoke.sh")], cwd=ROOT, env=env,
                 capture_output=True, text=True, timeout=60, check=False)
@@ -92,6 +96,18 @@ class ReplaySmokeDuplicateAliasTest(unittest.TestCase):
                 self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
                 self.assertIn(f"exited {status}, expected exit 4 with api_code 103",
                               done.stderr)
+
+    def test_a_view_reply_without_the_envelope_fails(self):
+        cases = {
+            '{"data": {"id": 7}}': "missing schema_version",
+            '{"schema_version": "3.0.10", "id": 7}': "missing data",
+            '{"id": 7}': "missing schema_version and data",
+        }
+        for reply, problem in cases.items():
+            with self.subTest(reply):
+                done = self.run_smoke(4, error(103), reply)
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertRegex(done.stderr, f"(?m)bzr bug view: .*{problem}$")
 
 
 if __name__ == "__main__":
