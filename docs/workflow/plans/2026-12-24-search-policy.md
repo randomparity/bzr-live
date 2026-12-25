@@ -20,7 +20,7 @@ Expected implementation size: 190–260 changed lines (M) — a smoke script of 
 | `src/bzr_live/provision/adapters.py` | allowlist entry and `set_search_policy` |
 | `tests/test_provision.py` | offline tests of that method |
 | `tests/search_policy_smoke.sh` | new live test |
-| `tests/test_smoke_trap_status.py` | one row, if the orchestrator grants the file |
+| `tests/test_smoke_trap_status.py` | one row and its sentinel message |
 | `Makefile`, `.github/workflows/container-lifecycle.yml` | target, lint entries, step, path filters |
 | `README.md` | the target, and the command that sets a policy by hand |
 
@@ -109,7 +109,7 @@ Verification:
 - Live behaviour. Mode: focused-test. `tests/search_policy_smoke.sh`. Red: with the switch to
   restrictive removed, the run exits 1 at the first refusal check. Green:
   `BZR_LIVE_BZR=<bzr> make search-policy-smoke` prints `search policy smoke: OK` and exits 0.
-- Exit trap. Mode: focused-test. Offline, a row in `tests/test_smoke_trap_status.py` if granted:
+- Exit trap. Mode: focused-test. Offline, a row in `tests/test_smoke_trap_status.py`:
   `("search_policy_smoke.sh", "uv", {"BZR_LIVE_BZR": TRUE_BINARY, "BZ_PORT": "8080"})` with
   sentinel `search policy smoke: exited before finishing`; red with the sentinel removed. Live:
   after the red run above, an unfiltered request answers 200.

@@ -119,6 +119,7 @@ SMOKE_SCRIPTS = (
     ("provision_smoke.sh", "docker", {"BZR_LIVE_BZR": TRUE_BINARY, "BZ_PORT": "8080"}),
     ("checkpoint_smoke.sh", "make", {}),
     ("smoke_scenario.sh", "uv", {"BZR_LIVE_BZR": TRUE_BINARY, "BZ_PORT": "8080"}),
+    ("search_policy_smoke.sh", "uv", {"BZR_LIVE_BZR": TRUE_BINARY, "BZ_PORT": "8080"}),
     ("lifecycle_test.sh", "mkdir", {}),
     ("scripts/lifecycle", "docker", {}),
 )
@@ -142,6 +143,7 @@ SENTINEL_MESSAGE = {
     "checkpoint_smoke.sh": "checkpoint smoke failed: exited before finishing",
     "lifecycle_test.sh": "lifecycle test exited before finishing",
     "smoke_scenario.sh": "smoke scenario: exited before finishing",
+    "search_policy_smoke.sh": "search policy smoke: exited before finishing",
 }
 
 # The status the command-failure mode expects, where the script deliberately replaces
