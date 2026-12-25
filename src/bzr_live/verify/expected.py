@@ -102,8 +102,8 @@ class ExpectedChange:
     field: str                      # bzr history field name
     # A frozenset for a _NAME_SETS field (the added members, compared as a set against the
     # observed value split on ", "), a string for a scalar, the number of ids added for an
-    # _EDGE_SETS field, whose ids are generated, None for an assignee reset to its default. The
-    # representation follows the field, never the rule that produced the change.
+    # _EDGE_SETS field, whose ids are generated, and None for an assignee reset to its default.
+    # Apart from that reset, the representation follows the field, never the rule behind it.
     value: str | frozenset[str] | int | None
     chain: bool
     # What a flag or custom field write took away: the only trace a write that added nothing

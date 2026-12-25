@@ -35,7 +35,7 @@ matching record are that actor's records for that field searched for one that jo
 | Declared value | Found when |
 |---|---|
 | text or a set of names | the new value holds it beside other text |
-| nothing (a clear, or a write that only removes) | the old value holds the removed text beside other text, or is that text while the new value ends with a space |
+| nothing (a clear, or a write that only removes) | the old value holds the removed text beside other text, or is that text while the new value ends with a space. Such writes look alike, so each needs this or a record of its own that removes its text |
 | ids | all the records together hold at least as many ids as the changes added |
 | the default assignee | the new value holds more than one value |
 
@@ -44,7 +44,7 @@ of one write. A change found this way is `unverifiable`, with a detail that star
 that is not found is a divergence, as before.
 
 **Order.** When a chain field's records do not link, or link without showing the declared actors,
-and one of them holds a declared value beside other text in its old or new value, the order is
+and one of them holds a declared value, or the field's current one, beside other text, the order is
 `unverifiable` with the reason `joined`. Any other such chain is a divergence, as before.
 
 **Comments.** The two citations of `actions.py:618-621` name `BugFlagHandler.reconcile` instead, and
@@ -64,7 +64,7 @@ the note on `BUG_VIEW_1` says its `estimated_time` comes from the 2026-12-24 rea
      value is still compared with `bug view`;
    - joined ids look like the ids of one write. The edges are asserted by `bug links`;
    - a set of names is not found in a join when one of its names contains a space, and text is not
-     found after a value that ends with a comma. Both stay divergences.
+     found beside a comma that ends or begins another value. Both stay divergences.
 4. **Covered elsewhere:** fields `verify` does not compare, #104. The CC entry of a duplicate's
    reporter, a reopened duplicate and a write that repeats an unchanged value have their own issues.
 

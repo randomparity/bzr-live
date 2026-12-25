@@ -367,14 +367,21 @@ def _in_a_join(change: ExpectedChange, records: Sequence[Mapping[str, object]]) 
     return False
 
 
-def _joined(changes: Sequence[ExpectedChange], seen: int,
+def _joined(changes: Sequence[ExpectedChange],
             records: Sequence[Mapping[str, object]]) -> bool:
-    """Whether joined records can hold the changes, alike in all but `removed`, not seen."""
+    """Whether joined records can hold those of the like-valued changes that have no record."""
     if isinstance(changes[0].value, int):
         # Joined ids look like the ids of one write, but none of them may be missing.
         ids = re.findall(r"\d+", " ".join(str(record["new_value"]) for record in records))
         return len(ids) >= sum(change.value for change in changes)
-    return seen + sum(_in_a_join(change, records) for change in changes) >= len(changes)
+    if changes[0].value != "":
+        return _in_a_join(changes[0], records)
+    # Writes that added nothing look alike, so each one's own trace has to be found.
+    return all(
+        _in_a_join(change, records) or count <= sum(
+            record["new_value"] == "" and _beside(change.removed, f"{record['old_value']} ")
+            for record in records)
+        for change, count in Counter(changes).items())
 
 
 def _attribution(bug: ExpectedBug, records: list,
@@ -390,7 +397,7 @@ def _attribution(bug: ExpectedBug, records: list,
         who, field = key[:2]
         seen = observed[key]
         if seen < len(changes):
-            joined = _joined(changes, seen, [
+            joined = _joined(changes, [
                 record for record in records if (record["who"], record["field"]) == (who, field)])
             findings.append(Finding(
                 "unverifiable" if joined else "divergence", bug.alias, field,
@@ -424,8 +431,10 @@ def _ordering(bug: ExpectedBug, records: list, observed_fields: Mapping[str, obj
         wanted = [emails[change.actor] for change in declared]
         actual = [record["who"] for record in ordered or ()]
         in_order = reason is None and _subsequence(wanted, actual)
+        # The current value covers the resolution a duplicate marking drives.
+        values = {observed_fields.get(field), *(change.value for change in declared)}
         if (reason == "unlinked" or reason is None and not in_order) and any(
-                _beside(change.value or "", str(record[side])) for change in declared
+                _beside(value or "", str(record[side])) for value in values
                 for record in seen for side in ("old_value", "new_value")):
             reason = "joined"
         if reason is not None:

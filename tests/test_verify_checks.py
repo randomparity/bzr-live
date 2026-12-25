@@ -626,6 +626,23 @@ class JoinedHistoryTest(unittest.TestCase):
                 kinds = [finding.kind for finding in self._check(events, rows)]
                 self.assertEqual(kinds.count("divergence"), count)
 
+    def test_joined_clears_do_not_excuse_one_that_left_no_trace(self) -> None:
+        dev, flag = "developer", "flagtypes.name"
+        review = self.events["flag-review-request"].expected_postcondition["values"]["flag_type"]
+        granted = self._flag(dev, "+").expected_postcondition["values"]
+        events = [self._event("flag-signoff-grant", dev, {**granted, "flag_type": review}),
+                  self._flag(dev, "+"),
+                  self._event("flag-signoff-grant", dev, {
+                      **granted, "flag_type": review, "status": "X"}),
+                  self._flag(dev, "X"), self._flag(dev, "-"), self._flag(dev, "X")]
+        rows = [(1, dev, flag, "", "review+"), (2, dev, flag, "", "signoff+"),
+                (3, dev, flag, "review+ signoff+", ""), (5, dev, flag, "", "signoff-")]
+        self.assertEqual(
+            self._unverifiable(events, [*rows, (7, dev, flag, "signoff-", "")]), [flag])
+        self.assertEqual(len(self._divergences(events, rows)), 1)
+        self.assertEqual(len(self._divergences(
+            events, [*rows, (7, dev, flag, "signoff-", "signoff?")])), 1)
+
     def test_joined_edges_are_unverifiable_only_while_no_id_is_missing(self) -> None:
         slow, stale, dupe = (Reference("bug", name) for name in (
             "cart-slow-render", "cart-stale-total", "cart-dupe-report"))
@@ -660,6 +677,13 @@ class JoinedHistoryTest(unittest.TestCase):
                  (5, dev, "status", "RESOLVED CONFIRMED", "CONFIRMED RESOLVED"),
                  (5, dev, "resolution", "FIXED ", "INVALID")],
                 {"status": "RESOLVED", "resolution": "INVALID"}, {"status", "resolution"}),
+            "a value the server wrote": (
+                [*reopened, self._update(dev, duplicate_of=Reference("bug", "cart-slow-render"))],
+                [(1, dev, "status", "CONFIRMED", "RESOLVED"),
+                 (1, dev, "resolution", "", "FIXED"),
+                 (5, dev, "status", "RESOLVED CONFIRMED", "CONFIRMED RESOLVED"),
+                 (5, dev, "resolution", "FIXED", "DUPLICATE ")],
+                {"status": "RESOLVED", "resolution": "DUPLICATE"}, {"status", "resolution"}),
             "a join that links by chance": (
                 [self._update("triager", status="RESOLVED"), self._update(dev, status="CONFIRMED"),
                  self._update("triager", status="RESOLVED"), self._update(dev, status="CONFIRMED")],
