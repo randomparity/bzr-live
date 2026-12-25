@@ -15,7 +15,7 @@ from ..provision.adapters import (
     assign_bug_custom_fields,
 )
 from ..provision.keys import KeyStore
-from ..scenario import PlannedResource, Reference, ValidatedScenario
+from ..scenario import PlannedEvent, PlannedResource, Reference, ValidatedScenario
 
 KEY_ENV = _KEY_ENV
 REST_BOUNDARY = BUG_CUSTOM_FIELD_BOUNDARY
@@ -51,6 +51,12 @@ class ReplayContext:
             return self._resources[f"{kind}:{name}"]
         except KeyError:
             raise ReplayError(f"{kind}:{name} is not declared in this scenario") from None
+
+    def creating_event(self, ref: Reference) -> PlannedEvent:
+        for event in self._scenario.events:
+            if event.creates == ref:
+                return event
+        raise ReplayError(f"no event in this scenario creates {ref.kind}:{ref.name}")
 
     def actor_email(self, actor: Reference) -> str:
         return self.resource("actor", actor.name).data["email"]

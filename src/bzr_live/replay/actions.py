@@ -257,10 +257,28 @@ def _entries(payload: JsonValue) -> list | None:
 
     One shape, for the same reason as `_bug_object`: a wrapper branch here would be
     dead code that silently absorbs a reply-shape change instead of surfacing it.
-    A non-list reply is not an empty bug -- `BzrClient.read` answers None on exit 2 --
-    so it must not collapse into the empty list that drives the append retry.
+    A non-list reply is not an empty bug -- `BzrClient.read` answers None on a not-found
+    -- so it must not collapse into the empty list that drives the append retry.
     """
     return payload if isinstance(payload, list) else None
+
+
+def _check_summary_size(event: PlannedEvent, summary: str) -> None:
+    """Refuse a rendered summary the attachments.description column would truncate.
+
+    Nothing between the scenario and the row enforces the ceiling: Bugzilla applies no
+    length validator to attachments.description (Bugzilla/Attachment.pm:578-584, unlike
+    bugs.short_desc at Bugzilla/Bug.pm:2046-2049) and removes STRICT_TRANS_TABLES from the
+    session sql_mode (Bugzilla/DB/MariaDB.pm:87-100), so MariaDB truncates instead of
+    refusing and bzr reports success.
+    """
+    size = len(summary.encode("utf-8"))
+    if size > ATTACHMENT_SUMMARY_BYTE_LIMIT:
+        raise _unsupported(
+            event, "description",
+            f"the rendered attachment summary is {size} bytes and Bugzilla's "
+            f"attachments.description holds {ATTACHMENT_SUMMARY_BYTE_LIMIT}; "
+            "shorten the description")
 
 
 def _unsupported(event: PlannedEvent, field: str, limitation: str) -> ReplayError:
@@ -279,6 +297,10 @@ class ActionHandler:
 
     @staticmethod
     def check_supported(event: PlannedEvent) -> None:
+        return
+
+    def check_rendered(self, context: ReplayContext, event: PlannedEvent) -> None:
+        """A `check_supported` for text whose rendering needs another event."""
         return
 
     def build(self, context: ReplayContext, event: PlannedEvent) -> Invocation:
@@ -496,15 +518,8 @@ class BugAttachHandler(ActionHandler):
     def check_supported(event: PlannedEvent) -> None:
         values = event.expected_postcondition["values"]
         _reject_embedded_marker(event, "description", values["description"])
-        rendered = render_attachment_summary(
-            values["description"], event.reconciliation_marker, values["asset_sha256"])
-        size = len(rendered.encode("utf-8"))
-        if size > ATTACHMENT_SUMMARY_BYTE_LIMIT:
-            raise _unsupported(
-                event, "description",
-                f"the rendered attachment summary is {size} bytes and Bugzilla's "
-                f"attachments.description holds {ATTACHMENT_SUMMARY_BYTE_LIMIT}; "
-                "shorten the description")
+        _check_summary_size(event, render_attachment_summary(
+            values["description"], event.reconciliation_marker, values["asset_sha256"]))
 
     def build(self, context: ReplayContext, event: PlannedEvent) -> Invocation:
         values = event.expected_postcondition["values"]
@@ -663,24 +678,27 @@ class AttachmentUpdateHandler(ActionHandler):
 
     @staticmethod
     def check_supported(event: PlannedEvent) -> None:
-        # The same TINYTEXT column bug.attach guards, reached by a second writer. The
-        # ceiling belongs to the column, not to the event that first wrote it: nothing
-        # between the scenario and the row enforces it, because Bugzilla applies no
-        # length validator to attachments.description (Bugzilla/Attachment.pm:578-584,
-        # unlike bugs.short_desc at Bugzilla/Bug.pm:2046-2049) and removes
-        # STRICT_TRANS_TABLES from the session sql_mode (Bugzilla/DB/MariaDB.pm:87-100),
-        # so MariaDB truncates instead of refusing and bzr reports success.
         values = event.expected_postcondition["values"]
-        if "description" not in values:
-            return
-        _reject_embedded_marker(event, "description", values["description"])
-        size = len(values["description"].encode("utf-8"))
-        if size > ATTACHMENT_SUMMARY_BYTE_LIMIT:
-            raise _unsupported(
-                event, "description",
-                f"the declared attachment description is {size} bytes and Bugzilla's "
-                f"attachments.description holds {ATTACHMENT_SUMMARY_BYTE_LIMIT}; "
-                "shorten the description")
+        if "description" in values:
+            _reject_embedded_marker(event, "description", values["description"])
+
+    def check_rendered(self, context: ReplayContext, event: PlannedEvent) -> None:
+        # The same column bug.attach guards, reached by a second writer.
+        if "description" in event.expected_postcondition["values"]:
+            _check_summary_size(event, self._summary(context, event))
+
+    @staticmethod
+    def _summary(context: ReplayContext, event: PlannedEvent) -> str:
+        """The declared description, still carrying the attachment's own marker.
+
+        That marker and digest belong to the bug.attach event: they are how the verifier
+        finds the attachment, so an update that sent the bare description would erase them.
+        """
+        values = event.expected_postcondition["values"]
+        attach = context.creating_event(values["attachment"])
+        return render_attachment_summary(
+            values["description"], attach.reconciliation_marker,
+            attach.expected_postcondition["values"]["asset_sha256"])
 
     def build(self, context: ReplayContext, event: PlannedEvent) -> Invocation:
         values = event.expected_postcondition["values"]
@@ -688,7 +706,7 @@ class AttachmentUpdateHandler(ActionHandler):
         args = ["attachment", "update",
                 "--obsolete" if values["obsolete"] else "--no-obsolete"]
         if "description" in values:
-            args.append(f"--summary={values['description']}")
+            args.append(f"--summary={self._summary(context, event)}")
         return _bzr("attachment update", args, [attachment_id])
 
     def reconcile(self, context: ReplayContext, event: PlannedEvent) -> Reconciliation:
@@ -705,7 +723,8 @@ class AttachmentUpdateHandler(ActionHandler):
             return Reconciliation(
                 "retry", payload, {},
                 f"event {event.name!r}: declared 'obsolete' differs from the fixture")
-        if "description" in values and attachment.get("summary") != values["description"]:
+        if ("description" in values
+                and attachment.get("summary") != self._summary(context, event)):
             return Reconciliation(
                 "retry", payload, {},
                 f"event {event.name!r}: declared 'description' differs from the fixture")

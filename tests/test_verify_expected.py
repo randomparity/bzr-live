@@ -132,6 +132,37 @@ class FoldSmokeScenarioTest(unittest.TestCase):
             "96a330b23f0ebeb73d94721fce926b0b49daacfc448696af2f373afb30b49681")
         self.assertIn("[bzr-live:smoke:attach-triage-notes]", attachment.summary)
 
+    def _refold(self, **values):
+        """The smoke fold with one more update of the already-obsolete attachment."""
+        scenario = load_scenario(str(SMOKE))
+        update = next(e for e in scenario.events if e.action == "attachment.update")
+        postcondition = update.expected_postcondition
+        again = replace(update, expected_postcondition={
+            **postcondition, "values": {**postcondition["values"], **values}})
+        return fold(replace(scenario, events=(*scenario.events, again))).bugs[
+            "cart-double-charge"]
+
+    def _obsolete_changes(self, bug) -> list[str]:
+        return [c.value for c in bug.history if c.field == "attachments.isobsolete"]
+
+    def test_an_unchanged_obsolete_claims_no_history(self) -> None:
+        self.assertEqual(self._obsolete_changes(self._refold(obsolete=True)), ["1"])
+
+    def test_a_changed_obsolete_claims_one_change(self) -> None:
+        self.assertEqual(self._obsolete_changes(self._refold(obsolete=False)), ["1", "0"])
+
+    def test_a_new_description_keeps_the_marker_and_waives_its_history(self) -> None:
+        before = self.expected.bugs["cart-double-charge"]
+        bug = self._refold(description="Second thoughts")
+        self.assertEqual(
+            bug.attachments[0].summary,
+            "Second thoughts [bzr-live:smoke:attach-triage-notes] "
+            f"sha256={bug.attachments[0].sha256}")
+        self.assertEqual(bug.history, before.history)
+        self.assertEqual(
+            {name for name, _ in bug.unverifiable} - {n for n, _ in before.unverifiable},
+            {"attachments.description"})
+
     def test_flag_requestee_is_modelled_in_cc_but_never_asserted(self) -> None:
         # The running set exists to make a later cc delta correct, not to assert the
         # postcondition PR #23 excluded. So it holds the requestee, and no ExpectedChange
