@@ -13,16 +13,16 @@ A live session on 2026-12-24 at v0.11.0 repeated most of the reads. Each site ta
 - **Measured again:** the text gives v0.11.0 and 2026-12-24. ADRs keep the old reading as history
   and gain a dated note; comments state the current reading.
 - **Not repeated:** the text gives the old revision and date and says so.
-- **Retired:** README's timing figures and the paragraphs that explain them. They come from one
-  arm64 host and a scenario that has since changed, and nothing checks them.
+- **Retired:** README's timing figures. They describe one arm64 host and an older scenario, and
+  nothing checks them.
 
 Sites, whether or not they name a revision:
 
-- README's smoke section;
-- ADR 0006: `groups` readback, float read (with #60's reading), masked refusal, create/update
-  table, reporter's read, `replay_smoke.sh` run;
+- README's smoke section; ADR 0006: `groups` readback, float read (with #60's reading), masked refusal, create/update
+  table, reporter's read, `replay_smoke.sh` run, raw `PUT`;
 - ADR 0008: scope statement, estimate waiver, transport comparison, bug 9 history. The default for
-  an unlabelled observation is `63abb94e`, 2026-09-02; the D3 warning is `ae39fbd8`;
+  an unlabelled observation is `63abb94e`, 2026-09-02; the D3 warning is `ae39fbd8` and the
+  `xmlrpc.cgi` refusal is older;
 - comments in `actions.py`, `expected.py`, `observed.py`, `test_replay.py` and
   `test_verify_checks.py`, including `HISTORY_9` and `--depth=11`.
 
@@ -35,7 +35,8 @@ Statements v0.11.0 contradicts, corrected here:
 - a refused `groups` write reports 410: it reports 120;
 - an estimate's history row is unmeasured.
 
-Excluded: `docs/bzr-findings.md` (#53) and any change to what the code asserts or retries.
+Excluded: `docs/bzr-findings.md` (#53), any change to what the code asserts or retries, and the
+comment at `tests/test_verify_expected.py:75`, which the PR lists as a leftover.
 
 ### Failure model
 
@@ -47,7 +48,7 @@ Excluded: `docs/bzr-findings.md` (#53) and any change to what the code asserts o
 ## Success
 
 1. Each site above gives a revision and date, and either a v0.11.0 reading or "not repeated".
-2. README has no timing figure and no reference to one.
+2. README has no timing figure and no reference to one; the PR says why, and lists each site.
 3. The changed Python files keep their syntax trees, apart from the work-time waiver text.
 
 ## Validation
