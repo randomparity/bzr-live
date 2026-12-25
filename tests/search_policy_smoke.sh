@@ -46,6 +46,7 @@ except ProvisionError as exc:
 
 cleanup() {
   local status=$?
+  trap '' INT TERM HUP  # a second Ctrl-C must not stop the restore
   rm -rf -- "$STATE"
   # A subshell, so that no failure inside it can end the trap early.
   if ! (bridge permissive); then
@@ -107,6 +108,7 @@ sys.exit(not eval(sys.argv[2]))
 }
 
 echo "search policy smoke: bzr under test: $("$BZR" --version)"
+install -m 600 /dev/null "$STATE/key"
 bridge mint-key >"$STATE/key"
 bridge reject-unknown
 ADMIN_EMAIL=$(uv run --python 3.11 python -c '
