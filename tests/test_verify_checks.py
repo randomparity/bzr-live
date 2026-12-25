@@ -669,6 +669,59 @@ class JoinedHistoryTest(unittest.TestCase):
         self.assertEqual(len(details), 1)
         self.assertIn("unlinked", details[0])
 
+    def test_a_clear_is_not_explained_by_another_flags_clear(self) -> None:
+        dev, field = "developer", "flagtypes.name"
+        self.assertEqual(len(self._divergences(
+            [self._flag(dev, "+"), self._flag(dev, "X")],
+            [(1, dev, field, "", "signoff+"), (5, dev, field, "review+", "")])), 1)
+
+    def test_an_ordinary_record_is_not_taken_for_a_join(self) -> None:
+        # The clear and the last write together hold the words of the last record alone.
+        events = [self._update("triager", status="RESOLVED", resolution="FIXED"),
+                  self._update("triager", status="CONFIRMED"),
+                  self._update("developer", status="RESOLVED", resolution="FIXED"),
+                  self._update("triager", resolution="INVALID")]
+        rows = [(1, "triager", "status", "CONFIRMED", "RESOLVED"),
+                (5, "triager", "status", "RESOLVED", "CONFIRMED"),
+                (9, "developer", "status", "CONFIRMED", "RESOLVED"),
+                (1, "triager", "resolution", "", "FIXED"),
+                (5, "triager", "resolution", "FIXED", ""),
+                (13, "triager", "resolution", "FIXED", "INVALID")]
+        observed = {"status": "RESOLVED", "resolution": "INVALID"}
+        third = (9, "developer", "resolution", "", "FIXED")
+        self.assertEqual(self._check(events, [*rows, third], observed), [])
+        detail, = self._divergences(
+            events, [*rows, (9, "developer", "resolution", "BOGUS", "FIXED")], observed)
+        self.assertIn("unlinked", detail)
+
+    def test_a_join_does_not_excuse_a_chain_broken_in_another_second(self) -> None:
+        dev = "developer"
+        events = [self._update(dev, summary=title) for title in ("a1", "b2", "c3", "d4")]
+        joined = (5, dev, "summary", "a1 b2", "b2 c3")
+        for name, first, last, kind in (
+                ("linked", "old", "c3", "unverifiable"),
+                ("broken after", "old", "BOGUS", "divergence"),
+                ("broken before", "BOGUS", "c3", "divergence")):
+            with self.subTest(name):
+                finding, = self._check(events, [
+                    (1, "admin-ops", "summary", "older", "old"),
+                    (2, dev, "summary", first, "a1"), joined,
+                    (9, dev, "summary", last, "d4")], {"summary": "d4"})
+                self.assertEqual(finding.kind, kind)
+
+    def test_marking_a_duplicate_again_expects_no_status_row(self) -> None:
+        dev = "developer"
+        events = [self._update(dev, status="VERIFIED", resolution="FIXED"),
+                  self._update(dev, duplicate_of=Reference("bug", "cart-slow-render")),
+                  self._update(dev, duplicate_of=Reference("bug", "cart-stale-total")),
+                  self._update(dev, status="VERIFIED")]
+        findings = self._check(
+            events, [(1, dev, "status", "CONFIRMED VERIFIED RESOLVED",
+                      "VERIFIED RESOLVED VERIFIED"),
+                     (1, dev, "resolution", "FIXED", "FIXED DUPLICATE")],
+            {"status": "VERIFIED", "resolution": "DUPLICATE"})
+        self.assertEqual({f.kind for f in findings}, {"unverifiable"})
+
     def test_a_joined_chain_field_reports_only_its_order_as_unverifiable(self) -> None:
         dev = "developer"
         summary = [self._update(dev, summary="first title"),

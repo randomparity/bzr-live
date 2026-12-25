@@ -264,10 +264,11 @@ def _mark_duplicate(bug: _Bug, actor: str, target: _Bug, emails: Mapping[str, st
     # activity row, so neither is the scenario's to claim. bzr refuses a declared status or
     # resolution beside dupe_of, so replay never sends one.
     bug.unasserted.update({"status", "resolution"})
-    bug.scalars["resolution"] = "DUPLICATE"
-    bug.history += [
-        ExpectedChange(actor, "status", "RESOLVED", False, implied=True),
-        ExpectedChange(actor, "resolution", "DUPLICATE", False, implied=True)]
+    if bug.scalars.get("resolution") != "DUPLICATE":
+        for field, value in (("status", "RESOLVED"), ("resolution", "DUPLICATE")):
+            if bug.scalars.get(field) != value:
+                bug.scalars[field] = value
+                bug.history.append(ExpectedChange(actor, field, value, False, implied=True))
     # It also puts the duplicate's reporter on the other bug's CC list, if they can see it.
     if bug.creator != target.creator:
         target.history.append(ExpectedChange(

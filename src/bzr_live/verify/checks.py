@@ -7,7 +7,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from functools import cache
-from itertools import combinations, permutations
+from itertools import combinations, pairwise, permutations
 
 from . import Finding
 from .expected import (
@@ -320,7 +320,9 @@ def _states(change: ExpectedChange, record: Mapping[str, object]) -> bool:
         return True
     if isinstance(change.value, frozenset):
         return change.value == frozenset(str(record["new_value"]).split(", "))
-    return change.value == record["new_value"]
+    # Every clear has the same empty value, so what it took away tells them apart.
+    return change.value == record["new_value"] and (
+        change.value != "" or _words(change.removed) <= _words(record["old_value"]))
 
 
 def _recorded(run: Sequence[ExpectedChange], records: Sequence[Mapping[str, object]]) -> bool:
@@ -402,9 +404,21 @@ def _attribution(bug: ExpectedBug, records: list,
     return findings
 
 
-def _holds_a_join(bug: ExpectedBug, records: Sequence[Mapping[str, object]],
-                  emails: Mapping[str, str]) -> bool:
-    """Whether one actor's records of a chain field hold more writes than there are records.
+def _looks_joined(run: Sequence[ExpectedChange], rows: Sequence[Mapping[str, object]]) -> bool:
+    """Whether a record's text shows a join: a value that is not one of the run's own.
+
+    A joined clear can leave the new value of the other write, or that value and a space. The
+    old value then holds a space, and no value of the one chain field that can be cleared,
+    `resolution`, has one.
+    """
+    values = {change.value for change in run}
+    return any(row["new_value"] not in values or "" in values and " " in str(row["old_value"])
+               for row in rows)
+
+
+def _joined_seconds(bug: ExpectedBug, records: Sequence[Mapping[str, object]],
+                    emails: Mapping[str, str]) -> set[object]:
+    """The seconds in which one actor's records of a chain field hold more writes than records.
 
     Stricter than `_joined`: every word of the run must be there, the implied ones included, so
     that a chain broken for another reason is still a divergence.
@@ -412,7 +426,8 @@ def _holds_a_join(bug: ExpectedBug, records: Sequence[Mapping[str, object]],
     seconds: dict[tuple, list] = {}
     for record in records:
         seconds.setdefault((record["who"], record["when"]), []).append(record)
-    for (who, _when), rows in seconds.items():
+    found = set()
+    for (who, when), rows in seconds.items():
         added = _words(*(row["new_value"] for row in rows))
         old = _words(*(row["old_value"] for row in rows))
         changes = [c for c in bug.history
@@ -420,11 +435,33 @@ def _holds_a_join(bug: ExpectedBug, records: Sequence[Mapping[str, object]],
         for sequence in (changes, _declared(changes)):
             for i, j in combinations(range(len(sequence) + 1), 2):
                 run = sequence[i:j]
-                if (len(rows) < len(run) and _joined(run, rows)
+                if (len(rows) < len(run) and _looks_joined(run, rows) and _joined(run, rows)
                         and _words(*(c.value for c in run if not _open(c))) <= added
                         and _words(*(c.removed for c in run)) <= old):
-                    return True
-    return False
+                    found.add(when)
+    return found
+
+
+def _links_around(joined: set[object], records: list[dict], final: str | None) -> bool:
+    """Whether the records of the other seconds still link, to each other and to the joins."""
+    stretches: list[list[dict]] = [[]]
+    seconds = sorted(_by_when(records).items())
+    for when, rows in seconds:
+        if when in joined:
+            stretches.append([])
+        else:
+            stretches[-1] += rows
+    for (when, rows), (after, following) in pairwise(seconds):
+        # The order inside a join is lost, so its words are all a neighbour can be held to.
+        new = [_words(row["new_value"]) for row in rows]
+        old = [_words(row["old_value"]) for row in following]
+        if (when in joined and after not in joined
+                and not any(value <= sum(new, Counter()) for value in old)
+                or after in joined and when not in joined
+                and not any(value <= sum(old, Counter()) for value in new)):
+            return False
+    return all(chain_order(rows, final if rows is stretches[-1] else None)[1] != "unlinked"
+               for rows in stretches)
 
 
 def _subsequence(wanted: Sequence[str], actual: Sequence[str]) -> bool:
@@ -452,9 +489,10 @@ def _ordering(bug: ExpectedBug, records: list, observed_fields: Mapping[str, obj
         actual = [record["who"] for record in ordered or ()]
         in_order = _subsequence(wanted, actual)
         # A joined record can also link by chance and hide one of the declared writes.
-        if (reason == "unlinked" or reason is None and not in_order) and _holds_a_join(
-                bug, seen, emails):
-            reason = "joined"
+        if reason == "unlinked" or reason is None and not in_order:
+            joined = _joined_seconds(bug, seen, emails)
+            if joined and _links_around(joined, seen, observed_fields.get(field)):
+                reason = "joined"
         if reason is not None:
             kind = "divergence" if reason == "unlinked" else "unverifiable"
             findings.append(Finding(kind, bug.alias, field, _CHAIN_DETAIL[reason].format(

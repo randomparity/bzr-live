@@ -44,7 +44,8 @@ Read from Bugzilla at `644c66f4`, the fixture's pinned revision.
 declaration order. The records are grouped by second. A run of consecutive changes accounts for one
 second in either of two ways:
 
-1. Each declared change has its own record there, compared as today.
+1. Each declared change has its own record there, compared as today. A clear's record must also
+   show the cleared text as its old value.
 2. The run has two or more changes and the second's records, taken together, hold every declared
    change's words and `removed` words. Added words beyond those must belong to the run's implied
    changes. Words are split on spaces and commas, so neither row order nor the separator matters. An
@@ -57,7 +58,9 @@ divergence with today's message, counting the unexplained ones as not observed.
 `assigned_to`, `target_milestone` and `summary`. When the chain does not link, or links without
 showing every declared actor, and one actor's records of one second are fewer than the writes whose
 words they hold, the order is reported `unverifiable` with the reason `joined`. Every added and
-`removed` word of those writes must be present, the implied ones included. Otherwise it stays a
+`removed` word of those writes must be present, the implied ones included, and the text must show
+a join: a value that is not one of the writes' own. The records of the other seconds must still
+link to each other, and share their words with the join beside them. Otherwise it stays a
 divergence. The values and the actor of the joined writes are still asserted.
 
 **Comments.** The two citations of `actions.py:618-621` name `BugFlagHandler.reconcile` instead, and
