@@ -20,11 +20,13 @@ COMPLETED=0
 
 bridge() {  # bridge permissive|restrictive|mint-key|reject-unknown
   uv run --python 3.11 python -c '
-import sys
+import functools, subprocess, sys
 from bzr_live.provision import BridgeClient, ProvisionError
 from bzr_live.provision.__main__ import _compose_prefix
 root, action = sys.argv[1:]
-bridge = BridgeClient(*_compose_prefix(root))
+# docker compose reacts to Ctrl-C even when told to ignore it, so the restore gets its own session.
+run = functools.partial(subprocess.run, start_new_session=action == "permissive")
+bridge = BridgeClient(*_compose_prefix(root), run=run)
 try:
     if action == "mint-key":
         print(bridge.call("create-api-key", {})["api_key"])
