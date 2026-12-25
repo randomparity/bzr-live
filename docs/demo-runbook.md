@@ -17,10 +17,11 @@ root of this checkout.
 ## Secrets
 
 Everything here is fabricated, but keep ordinary file hygiene. `.env` holds the fixture
-passwords (mode 0600). `state/` holds one API key per actor (directories 0700, files 0600). A
-checkpoint bundle holds a copy of both the database and `state/`, keys included, so keep the
-checkpoint directory owner-only and do not share or commit it. `bz` below passes a key through
-the environment and `--server-url`, so nothing is written to your own `bzr` configuration.
+passwords (mode 0600). `state/` holds the fixture administrator's API key (`admin.key`) and one
+API key per actor (directories 0700, files 0600). A checkpoint bundle holds a copy of both the
+database and `state/`, the administrator's key included, so keep the checkpoint directory
+owner-only and do not share or commit it. `bz` below passes a key through the environment and
+`--server-url`, so nothing is written to your own `bzr` configuration.
 
 ## First run
 
@@ -193,10 +194,10 @@ To replay from the beginning, reset the database, then remove the journal in `st
 longer describes it, and the saved checkpoints, whose names a save would refuse to reuse:
 
 ```sh
-CONFIRM_RESET=1 make reset
-make up
-rm -rf -- "${STATE:?set the session up first}" "${STORE:?set the session up first}"
-mkdir -m 700 "$STORE"
+CONFIRM_RESET=1 make reset &&
+make up &&
+rm -rf -- "${STATE:?set the session up first}" "${STORE:?set the session up first}" &&
+mkdir -m 700 "$STORE" &&
 uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --bzr "$BZR"
 ```
 
@@ -218,12 +219,12 @@ it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
 
 ## Full cleanup
 
-This removes the containers, volumes, locally built image, `.env`, actor keys and saved
+This removes the containers, volumes, locally built image, `.env`, API keys and saved
 checkpoints of this checkout, from its root in any shell. See
 [Lifecycle commands](../README.md#lifecycle-commands).
 
 ```sh
-CONFIRM_CLEAN=1 make clean
+CONFIRM_CLEAN=1 make clean &&
 rm -rf -- state "$(pwd -P)-checkpoints"
 ```
 

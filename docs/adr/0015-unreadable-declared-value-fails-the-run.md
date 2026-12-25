@@ -108,6 +108,15 @@ lost checkpoint coverage do not occur. The rule itself is unchanged and still fi
 build without the fix. The restricted bug has no dependency or duplicate edge, so the
 neighbour case below stays unreached (issue #67).
 
+**Amended 2026-12-24 (issue #68): two consequences below no longer hold at v0.11.0.** The
+last one says separating a usage error from a not-found needs a change to `bzr`'s CLI
+contract. That was wrong: both exit 2, but a not-found carries a stderr JSON error whose
+`type` is `not_found`, and a usage error is plain text. `BzrClient.read` now reads exit 2 as
+absent only on that `type` and otherwise raises with `bzr`'s message. `check_link_bound`
+keeps its depth bound as a refusal before any read. The one before it, a restricted neighbour
+reported as a false divergence, is resolved by the authenticated link reads in v0.11.0;
+issue #67 records the evidence and what CI does not cover.
+
 - **Nothing changes today.** No committed scenario declares a bug group, so the refusal is
   unreachable and `make smoke` stays green. The consequences below are what happens the first
   time one does — which is why the scenario data was held back, and why they are stated here
