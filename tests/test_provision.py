@@ -143,9 +143,35 @@ class BzrClientTests(unittest.TestCase):
         self.assertFalse(kwargs.get("shell", False))
         self.assertEqual(payload, {"name": "q4-devs"})
 
-    def test_read_exit_two_is_absent(self) -> None:
-        client, _ = self._client([(2, b"", b"not found")])
-        self.assertIsNone(client.read(["group", "view"], positionals=["missing"]))
+    def test_read_exit_two_with_a_not_found_body_is_absent(self) -> None:
+        # bzr v0.11.0's own stderr for `product view -- missing` against the fixture.
+        err = (b'2026-12-25T03:33:29.774653Z  WARN bzr::client::auth: server URL is not '
+               b'HTTPS -- API key will be sent in plaintext url="http://127.0.0.1:18168"\n'
+               b'{"schema_version":"3.0.10","error":{"resource":"product",'
+               b'"identifier":"missing","type":"not_found",'
+               b'"message":"product not found: missing","exit_code":2}}\n')
+        client, _ = self._client([(2, b"", err)])
+        self.assertIsNone(client.read(["product", "view"], positionals=["missing"]))
+
+    def test_read_exit_two_without_a_not_found_body_raises_bzrs_message(self) -> None:
+        # The first is bzr v0.11.0's own stderr for `bug links --recursive --depth=11 -- 1`:
+        # clap exits 2 as well, but prints plain text even under --json.
+        usage = (b"error: invalid value '11' for '--depth <N>': 11 is not in 1..=10\n\n"
+                 b"For more information, try '--help'.\n")
+        other = json.dumps({"error": {"type": "input", "message": "11 is not in 1..=10",
+                                      "exit_code": 2}}).encode()
+        for err in (usage, other):
+            client, _ = self._client([(2, b"", err)])
+            with self.assertRaises(ProvisionError) as ctx:
+                client.read(["bug", "links", "--recursive", "--depth=11"],
+                            positionals=["1"])
+            self.assertIn("exit 2", str(ctx.exception))
+            self.assertIn("11 is not in 1..=10", str(ctx.exception))
+
+    def test_read_exit_two_with_no_stderr_raises(self) -> None:
+        client, _ = self._client([(2, b"", b"")])
+        with self.assertRaises(ProvisionError):
+            client.read(["bug", "links"], positionals=["1"])
 
     def test_read_api_not_found_codes_are_absent(self) -> None:
         # Live fact: a missing object is a server-side API error (exit 4) with a

@@ -112,7 +112,7 @@ class _ResponseLoss:
 
 
 class _Unanswerable:
-    """A boundary whose named read exits 2, which BzrClient.read maps to "no answer".
+    """A boundary whose named read is not-found, which BzrClient.read maps to "no answer".
 
     Not an error and not an empty result: src/bzr_live/replay/actions.py:232-240 refuses
     to read it as an empty list, so the append reconcilers reach their `stop` arm.
@@ -124,7 +124,8 @@ class _Unanswerable:
 
     def __call__(self, argv, **kwargs):
         if _parse(argv).operation == self._operation:
-            return subprocess.CompletedProcess(argv, 2, b"", b"")
+            return subprocess.CompletedProcess(
+                argv, 2, b"", b'{"error": {"type": "not_found", "exit_code": 2}}')
         return self._server(argv, **kwargs)
 
 
