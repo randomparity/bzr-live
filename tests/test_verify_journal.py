@@ -501,9 +501,10 @@ class VerifierRunTest(_JournalFixture):
         self.assertEqual(code, 0)
         # The exact count, not a pattern: a pattern passes for an implementation that
         # skipped the bug entirely, which is the failure the summary exists to expose.
-        # Three unverifiable: the missing insider role, remaining_hours, and worktime.
+        # Four unverifiable: the missing insider role, remaining_hours, worktime, and the
+        # attachment description's history.
         self.assertEqual(
-            self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 3 unverifiable")
+            self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 4 unverifiable")
         # One spawn per executed family, and the two skipped families cost none.
         self.assertEqual(len(run.calls), CHECKS_RUN)
         self.assertNotIn("--recursive", " ".join(sum((c["argv"] for c in run.calls), [])))
@@ -524,7 +525,7 @@ class VerifierRunTest(_JournalFixture):
                              dict(BUG_VIEW_41, summary="Something else"))
         code, _run = self._run(replies)
         self.assertEqual(code, 1)
-        # The three unverifiable claims print alongside it, so the divergence is found
+        # The four unverifiable claims print alongside it, so the divergence is found
         # by its check name rather than by an index that would move with them.
         lines = [line for line in self.out if ": summary: " in line]
         self.assertEqual(
@@ -532,7 +533,7 @@ class VerifierRunTest(_JournalFixture):
             [f"verify: {FIXTURE}: checkout-race: summary: declared Checkout races when "
              "two carts submit, observed Something else"])
         self.assertEqual(
-            self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 3 unverifiable")
+            self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 4 unverifiable")
 
     def test_an_unverifiable_claim_alone_still_returns_zero(self) -> None:
         # The default-transport attachment shape (finding D9): the checksum becomes
@@ -542,7 +543,7 @@ class VerifierRunTest(_JournalFixture):
         code, _run = self._run(self._swap(AGREEING, 4, [stripped]))
         self.assertEqual(code, 0)
         self.assertEqual(
-            self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 4 unverifiable")
+            self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 5 unverifiable")
         self.assertTrue(
             any("the reply carries no data" in line for line in self.out), self.out)
 
@@ -582,7 +583,7 @@ class VerifierRunTest(_JournalFixture):
         self.assertEqual([line for line in self.out if "libxmlrpc-lite-perl" in line], [])
         self.assertEqual([line for line in self.out if marker in line], [])
         # The visibility family still runs and still proves the outsider cannot see it.
-        self.assertEqual(self.out[-1], "verify: 6 checks, 0 divergences, 3 unverifiable")
+        self.assertEqual(self.out[-1], "verify: 6 checks, 0 divergences, 4 unverifiable")
 
     def _verifier(self, replies):
         """A Verifier over canned replies, returned unrun so the fold can be substituted."""

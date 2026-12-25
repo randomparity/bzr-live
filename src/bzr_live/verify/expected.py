@@ -37,6 +37,14 @@ UNVERIFIABLE_FIELDS: Mapping[str, str] = {
 WORKTIME_UNVERIFIABLE = (
     "Bugzilla gates time-tracking fields on timetrackinggroup (issue #22), so logged "
     "hours are not reliably readable; the work-time comment is asserted instead")
+# Measured at bzr v0.11.0 (issue #78). Bugzilla stores a value over 254 characters as two
+# bugs_activity rows, and get_activity joins one actor's same-second rows for one field, in
+# no fixed order. A 255-byte summary read back whole, reversed, or as two records, and two
+# quick updates read back as one. The attachment's final summary is asserted instead.
+DESCRIPTION_CHANGE_UNVERIFIABLE = (
+    "Bugzilla splits a long description's history record and merges same-second ones, so "
+    "who changed it is not reliably readable; the attachment's final summary is asserted "
+    "instead")
 
 # Declared update field -> the bzr bug view key and bzr history field name it lands in.
 _SCALARS: Mapping[str, tuple[str, str]] = {
@@ -330,9 +338,14 @@ def _attachment_update(event: PlannedEvent, values: Mapping[str, object],
     attachments[current.alias] = updated
     bug = bugs[current.bug]
     bug.attachments[bug.attachments.index(current)] = updated
-    bug.history.append(ExpectedChange(
-        event.actor.name, "attachments.isobsolete",
-        "1" if updated.obsolete else "0", False))
+    # Bugzilla writes one row per column whose value changed, and none for the others.
+    if updated.obsolete != current.obsolete:
+        bug.history.append(ExpectedChange(
+            event.actor.name, "attachments.isobsolete",
+            "1" if updated.obsolete else "0", False))
+    row = ("attachments.description", DESCRIPTION_CHANGE_UNVERIFIABLE)
+    if updated.summary != current.summary and row not in bug.unverifiable:
+        bug.unverifiable.append(row)
 
 
 def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
