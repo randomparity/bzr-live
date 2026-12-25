@@ -175,10 +175,25 @@ class FoldSmokeScenarioTest(unittest.TestCase):
 
     def test_flags_fold_with_their_requestee(self) -> None:
         bug = self.expected.bugs["pay-retry-loop"]
-        self.assertEqual(len(bug.flags), 1)
-        self.assertEqual(bug.flags[0].name, "review")
-        self.assertEqual(bug.flags[0].status, "?")
-        self.assertEqual(bug.flags[0].requestee, "releaser")
+        self.assertIn(ExpectedFlag("review", "?", "releaser"), bug.flags)
+
+    def test_a_managed_flag_type_a_bug_never_declares_folds_as_absent(self) -> None:
+        review, signoff = (ExpectedFlag(name, "X", None) for name in ("review", "signoff"))
+        self.assertIn(signoff, self.expected.bugs["pay-retry-loop"].flags)
+        bug = self.expected.bugs["cart-empty-crash"]
+        self.assertEqual(set(bug.flags), {review, signoff})
+        self.assertEqual(bug.history, ())
+
+    def test_an_attachment_flag_type_is_not_expected_on_a_bug(self) -> None:
+        scenario = load_scenario(str(SMOKE))
+        resources = tuple(
+            replace(r, data={**r.data, "target": "attachment"})
+            if (r.kind, r.name) == ("flag-type", "signoff") else r
+            for r in scenario.resources)
+        events = tuple(e for e in scenario.events if e.name != "flag-signoff-grant")
+        bug = fold(replace(scenario, resources=resources, events=events)).bugs[
+            "pay-retry-loop"]
+        self.assertEqual(bug.flags, (ExpectedFlag("review", "?", "releaser"),))
 
     def test_reader_roles_come_from_declared_groups(self) -> None:
         self.assertEqual(self.expected.insider, "admin-ops")
@@ -296,7 +311,8 @@ class NetChangeHistoryTest(unittest.TestCase):
     def _flag(self, *writes: dict):
         """pay-decline-copy, where the smoke scenario leaves `signoff+`."""
         bug = self._fold_after("flag-signoff-grant", *writes)
-        return bug.flags, [c.value for c in bug.history if c.field == "flagtypes.name"]
+        return tuple(flag for flag in bug.flags if flag.name == "signoff"), [
+            c.value for c in bug.history if c.field == "flagtypes.name"]
 
     def test_a_multi_select_write_claims_added_members_in_declared_order(self) -> None:
         held, history = self._select(("cart",), ("payment", "cart", "dunning"))
@@ -354,10 +370,14 @@ class NetChangeHistoryTest(unittest.TestCase):
         review = next(
             e.expected_postcondition["values"]["flag_type"]
             for e in self.scenario.events if e.name == "flag-review-request")
-        flags, history = self._flag({"flag_type": review, "status": "X"})
+        bug = self._fold_after(
+            "flag-signoff-grant", {"flag_type": review}, {"flag_type": review, "status": "X"})
         self.assertEqual(
-            {(flag.name, flag.status) for flag in flags}, {("signoff", "+"), ("review", "X")})
-        self.assertEqual(history, ["signoff+"])
+            sorted((flag.name, flag.status) for flag in bug.flags),
+            [("review", "X"), ("signoff", "+")])
+        self.assertEqual(
+            [c.value for c in bug.history if c.field == "flagtypes.name"],
+            ["signoff+", "review+", ""])
 
 
 class ClosedStatusFoldTest(unittest.TestCase):
