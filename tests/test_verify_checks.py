@@ -120,12 +120,15 @@ class FieldCheckTest(unittest.TestCase):
         self.assertIn("triager@example.test", finding.detail)
 
     def test_an_extra_cc_member_the_scenario_never_declared_yields_none(self) -> None:
-        # cc is containment, not equality. PR #23 named the flag requestee landing on the
-        # CC list as a postcondition that is not the server's final state and excluded
-        # asserting against it; pay-retry-loop declares no cc at all, so equality would
-        # assert exactly that exclusion.
+        # cc is containment, not equality: Bugzilla adds flag requestees and duplicate
+        # reporters, and ADR 0008 excludes asserting the requestee's entry.
         self.assertEqual(
             self._divergences(cc=[*BUG_VIEW_1["cc"], "releaser@example.test"]), [])
+
+    def test_a_missing_cc_entry_of_a_flag_requestee_yields_none(self) -> None:
+        bug = fold(load_scenario(str(SMOKE))).bugs["pay-retry-loop"]
+        self.assertIn("releaser", {flag.requestee for flag in bug.flags})
+        self.assertNotIn("cc", {f.check for f in self._divergences(bug=bug, cc=[])})
 
     def test_a_missing_declared_group_diverges(self) -> None:
         bug = replace(self.bug,

@@ -168,7 +168,8 @@ class _Bug:
     history: list[ExpectedChange] = field(default_factory=list)
     unverifiable: list[tuple[str, str]] = field(default_factory=list)
     unasserted: set[str] = field(default_factory=set)
-    # Emails Bugzilla put on the CC list for a duplicate marking, and whether that is certain.
+    # Emails Bugzilla put on the CC list itself, for a duplicate marking or a flag request, and
+    # whether that is certain.
     # Kept out of `names`, whose members check_fields asserts.
     implied_cc: dict[str, bool] = field(default_factory=dict)
     # What Bugzilla gives a new bug, by bzr bug view key, where a scenario can declare the same
@@ -471,9 +472,9 @@ def _flag(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bu
     if requestee is not None:
         # Bugzilla puts a requestee on the CC list. Modelled so that a later `cc`
         # declaration's delta matches the one BugUpdateHandler.build computes against
-        # live server state; PR #23 excludes asserting the postcondition itself, so
-        # this emits no ExpectedChange.
-        bug.names.setdefault("cc", set()).add(emails[requestee])
+        # live server state. ADR 0008 excludes asserting the entry itself, so it stays
+        # out of `names` and emits no ExpectedChange.
+        bug.implied_cc[emails[requestee]] = True
     bug.history.append(ExpectedChange(
         actor, "flagtypes.name", _flag_text(declared, emails), False, removed))
 

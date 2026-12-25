@@ -78,10 +78,10 @@ def _names(bug: ExpectedBug, observed: Mapping[str, object]) -> list[Finding]:
     findings = []
     for key, declared in bug.names.items():
         seen = {str(item) for item in observed.get(key) or ()}
-        # cc is the one set compared by containment. PR #23 named a flag requestee
-        # landing on the CC list as a postcondition that is not the server's final
-        # state and excluded asserting against it, and pay-retry-loop's whole observed
-        # CC set is server-derived -- equality there would assert the exclusion itself.
+        # cc is the one set compared by containment. Bugzilla adds flag requestees and
+        # duplicate reporters to it, and `declared` never holds such an entry unless the
+        # scenario declares it too. ADR 0008 excludes asserting the requestee's, and
+        # equality would report each one as a divergence.
         diverged = not declared <= seen if key == "cc" else declared != seen
         if diverged:
             findings.append(
