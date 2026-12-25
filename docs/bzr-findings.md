@@ -46,7 +46,7 @@ and what that does to this repository.
 | [D6](#d6) | defect, **fixed** | `component view` reported `default_assignee: null` for a component Bugzilla says has one | fixed in v0.9.0 by `5fb99362` |
 | [D7](#d7) | defect | `bug history` attributes a `comment_id` to a change that carried no comment | hold: recording only, filing declined |
 | [D8](#d8) | defect, **fixed** | The auth probe concluded header auth works when it does not, so REST reads ran effectively unauthenticated | [bzr#713](https://github.com/randomparity/bzr/issues/713), fixed in v0.10.0 |
-| [D9](#d9) | comments: defect, **fixed**; attachment `data`: design choice | On Bugzilla >= 5.1 the default `rest` mode lost private comments, and `attachment list` returns no `data` | [bzr#714](https://github.com/randomparity/bzr/issues/714), closed in v0.10.0 |
+| [D9](#d9) | comments: defect, **fixed**; attachment `data`: design choice | On Bugzilla >= 5.1 the default `rest` mode lost private comments, and `attachment list` returned no `data`; after v0.11.0 no mode returns it | [bzr#714](https://github.com/randomparity/bzr/issues/714), closed in v0.10.0 |
 | [G11](#g11) | gap | No command makes a bug group settable on a product, because Bugzilla's WebService does not expose group controls at all | — |
 | [D11](#d11) | defect, **fixed** | The alternate-auth retry was judged by HTTP status alone, so a policy refusal that is also 401 surfaced as `410 "You must log in"` | [bzr#715](https://github.com/randomparity/bzr/issues/715), fixed in v0.10.0 |
 | [D12](#d12) | defect, **fixed** | `bug links` reported a group-restricted bug as not found to a member who can read it through `bug view` | [bzr#719](https://github.com/randomparity/bzr/issues/719), fixed in v0.10.0 |
@@ -487,7 +487,8 @@ and an entry recorded against the wrong one would be a false report.
 
 **Last reproduced:** missing private comments: `63abb94e`, observed; fixed in v0.10.0 with
 [D8](#d8). Run at v0.11.0: bug 7's thread came back complete and identical in both modes.
-Missing attachment `data`: v0.11.0, observed, and now a documented design choice.
+Missing attachment `data`: v0.11.0, observed at the default mode; `0381ad21`, observed at every
+mode. It is a documented design choice.
 
 **On Bugzilla 5.1 and above, `bzr`'s auto-detected `rest` mode never takes the XML-RPC path
 its own source documented as the only one that returns a full comment thread or an attachment
@@ -548,8 +549,8 @@ gets a reply that is well-formed, successful, and quietly missing the field it a
 only populated by `attachment download`; selecting it on `attachment list` yields empty
 objects."
 
-**What the fixture does.** The verifier passes `--api hybrid` on its `comment list` and
-`attachment list` reads and on no others (`src/bzr_live/verify/observed.py`), under an
+**What the fixture does.** From 2026-09-02 the verifier passed `--api hybrid` on its `comment
+list` and `attachment list` reads and on no others (`src/bzr_live/verify/observed.py`), under an
 operator decision taken on 2026-09-02. This is not a workaround and not a substitution: `--api
 hybrid` is `bzr`'s own documented setting for this case. Its `--api` help text says that under
 `hybrid` "comments and attachments use XML-RPC first to preserve private-data behavior", and
@@ -558,7 +559,15 @@ gives a different reason, that XML-RPC "carries the API key in the request body"
 names those two reads. The flag configures the client for the data being read; it injects no
 value the scenario did not declare and swaps no command for another. At `63abb94e` the
 chartered comment-visibility and attachment-checksum criteria are both unreachable without it.
-At v0.11.0 only the attachment checksum still needs it.
+At v0.11.0 only the attachment checksum still needed it.
+
+**Since 2026-12-25 only `comment list` passes the flag** (issue #129). The verifier reads each
+declared attachment's content with `bzr attachment download <id> --out -` and hashes that, so it
+no longer uses the list's `data`. At v0.11.0 and `0381ad21` the insider's `attachment list`
+returned a private attachment, and one both private and obsolete, at `rest`, `hybrid`, `xmlrpc`
+and the default. The download wrote the uploaded bytes unchanged at each, for a file that is not
+text and for one that starts and ends with whitespace. To an actor outside the insider group the
+same download exits 4 with API code 304.
 
 The three reads that keep the default do so because they were byte-identical across the two
 modes at `63abb94e`, as measured above — the records should not be read as saying every read
@@ -566,8 +575,8 @@ changed. The varying order of `bug history` at v0.11.0 is no reason to move it: 
 same mode show it too.
 
 **The package and the flag are both necessary and neither is sufficient.**
-`containers/bugzilla/Dockerfile` installs `libxmlrpc-lite-perl` for this same pair of
-reads: `--api hybrid` makes `bzr` *attempt* XML-RPC, and the package makes the fixture
+`containers/bugzilla/Dockerfile` installs `libxmlrpc-lite-perl` for the reads that pass the
+flag: `--api hybrid` makes `bzr` *attempt* XML-RPC, and the package makes the fixture
 *answer* it. With the flag and no package, `dispatch_xmlrpc_first`'s hybrid arm falls back
 to REST on the transport failure and the data is lost again — which is what
 `check_comment_transport` (`src/bzr_live/verify/runner.py`) refuses on, naming the package.
@@ -581,7 +590,9 @@ to REST on the transport failure and the data is lost again — which is what
 - Attachment `data`: the corrected comment on `get_attachments` says the REST arm omits it "by
   design (`exclude_fields`) — a payload optimisation, not filtering". The old comment
   contradicting the code was the ground for calling this a defect, so this half is now a
-  **design choice**.
+  **design choice**. `26982e74`, after v0.11.0, removed `data` from the XML-RPC arm too, so
+  `attachment list` returns it in no mode, and `attachment download` is the way to read content.
+  `verify` at that point reported both smoke checksums as unverifiable and still passed.
 
 [bzr#714](https://github.com/randomparity/bzr/issues/714) was filed 2026-09-06 on
 the operator's authorization. The issue puts the contradiction as this entry does: the two call
@@ -726,8 +737,8 @@ it with the declared value. Where the field is absent, `verify` stops and names 
 (`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
 only when the scenario declares an estimate. `check_comment_transport` catches one only when
 the scenario declares a private comment and the fixture also fails to answer XML-RPC, which
-that read tries first. Under that same failure a declared private attachment is missing from the
-reply, which `check_attachments` reports as a divergence rather than a refusal (read, not run).
+that read tries first. A declared private attachment is missing from an anonymous reply, which
+`check_attachments` reports as a divergence rather than a refusal (read, not run).
 A scenario that declares none of these, and restricts no bug ([D12](#d12)), passes silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a

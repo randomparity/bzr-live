@@ -159,9 +159,9 @@ def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) ->
     leaves the field out for a caller it recognises as a member of timetrackinggroup, so
     its absence describes the read and not the bug (ADR 0015). The check reaches only a
     bug that declares an estimate, so an anonymous read of a scenario declaring none passes
-    silently, with three exceptions. If XML-RPC is also down, check_comment_transport
-    catches a declared private comment, and check_attachments reports a declared private
-    attachment as a divergence. `Verifier._links` refuses a restricted bug's links read.
+    silently, with three exceptions. check_attachments reports a declared private attachment
+    as a divergence, check_comment_transport catches a declared private comment if XML-RPC is
+    also down, and `Verifier._links` refuses a restricted bug's links read.
     """
     if ESTIMATE_KEY in bug.scalars and observed.get(ESTIMATE_KEY) is None:
         raise VerifyError(
@@ -368,6 +368,7 @@ class Verifier:
             findings += check_visibility(bug, outsider.comments(bug_id))
             executed += 1
         if bug.attachments:
-            findings += check_attachments(bug, reader.attachments(bug_id), emails)
+            findings += check_attachments(
+                bug, reader.attachments(bug_id), emails, reader.attachment_bytes)
             executed += 1
         return findings, executed

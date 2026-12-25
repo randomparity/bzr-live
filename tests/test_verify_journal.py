@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -51,15 +52,18 @@ class _FakeRun:
     def __init__(self, replies=None):
         self.calls: list[dict] = []
         # (exit_code, stdout_payload_or_None, api_code_or_raw_stderr_or_None), as
-        # tests/test_replay.py.
+        # tests/test_replay.py, plus raw bytes as the payload.
         self.replies = list(replies or [])
 
     def __call__(self, argv, capture_output=False, env=None, shell=False, input=None):
         self.calls.append({"argv": list(argv), "env": dict(env or {})})
         code, payload, api_code = (
             self.replies.pop(0) if self.replies else (0, {}, None))
-        stdout = b"" if payload is None else json.dumps(
-            {"schema_version": "3.0.10", "data": payload}).encode("utf-8")
+        if isinstance(payload, bytes):
+            stdout = payload        # a download writes the content, with no envelope
+        else:
+            stdout = b"" if payload is None else json.dumps(
+                {"schema_version": "3.0.10", "data": payload}).encode("utf-8")
         if isinstance(api_code, bytes):
             stderr = api_code
         else:
@@ -442,10 +446,8 @@ COMMENTS_41 = [
      "count": 2, "is_private": False, "attachment_id": None},
 ]
 
-# base64 of tests/fixtures/replay-scenario/assets/notes.txt, which is what the server
-# would hold: the loader derives the declared sha256 from those same bytes.
-NOTES_DATA = ("VHJpYWdlIG5vdGVzIGZvciB0aGUgY2hlY2tvdXQgcmFjZS4KClR3byBjb25jdXJyZW50IH"
-              "N1Ym1pc3Npb25zIGxlYXZlIHRoZSBjYXJ0IGRvdWJsZS1jaGFyZ2VkLgo=")
+# What the server would hold: the loader derives the declared sha256 from these same bytes.
+NOTES = (FIXTURE / "assets" / "notes.txt").read_bytes()
 
 ATTACHMENTS_41 = [
     {"id": 7, "bug_id": BUG_ID, "file_name": "notes.txt",
@@ -455,20 +457,21 @@ ATTACHMENTS_41 = [
      "content_type": "text/plain", "creator": "reporter@example.test",
      "creation_time": "2026-09-02T10:00:05Z",
      "last_change_time": "2026-09-02T10:00:05Z", "size": 94, "is_obsolete": True,
-     "is_private": False, "is_patch": False, "flags": [], "data": NOTES_DATA},
+     "is_private": False, "is_patch": False, "flags": []},
 ]
 
 # The reply order Verifier._one_bug issues for this fixture's single bug: the three
 # unconditional families, then history (the fold carries three changes) and attachments
-# (it carries one). The recursive links read is skipped -- the bug has no edges, so its
-# eccentricity is 0 -- and so is the outsider read, the scenario declaring no private
-# comment. Five families, five spawns.
+# (it carries one), whose content is a download of its own. The recursive links read is
+# skipped -- the bug has no edges, so its eccentricity is 0 -- and so is the outsider read,
+# the scenario declaring no private comment. Five families, six spawns.
 AGREEING = [
     (0, BUG_VIEW_41, None),
     (0, HISTORY_41, None),
     (0, [], None),
     (0, COMMENTS_41, None),
     (0, ATTACHMENTS_41, None),
+    (0, NOTES, None),
 ]
 CHECKS_RUN = 5
 
@@ -506,20 +509,20 @@ class VerifierRunTest(_JournalFixture):
         # attachment description's history.
         self.assertEqual(
             self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 4 unverifiable")
-        # One spawn per executed family, and the two skipped families cost none.
-        self.assertEqual(len(run.calls), CHECKS_RUN)
+        # One spawn per executed family and one download; the two skipped families cost none.
+        self.assertEqual(len(run.calls), CHECKS_RUN + 1)
         self.assertNotIn("--recursive", " ".join(sum((c["argv"] for c in run.calls), [])))
 
     def test_the_conditional_reads_are_decided_by_the_fold(self) -> None:
         _code, run = self._run(AGREEING)
         issued = [" ".join(call["argv"][8:]) for call in run.calls]
-        self.assertEqual(len(issued), CHECKS_RUN)
+        self.assertEqual(len(issued), CHECKS_RUN + 1)
         self.assertTrue(issued[0].startswith("bug view"), issued)
         self.assertEqual(issued[1], f"bug history -- {BUG_ID}")
         self.assertEqual(issued[2], f"bug links -- {BUG_ID}")
-        # Both reads that carry private data ask for the transport that can serve it.
         self.assertEqual(issued[3], f"--api hybrid comment list -- {BUG_ID}")
-        self.assertEqual(issued[4], f"--api hybrid attachment list -- {BUG_ID}")
+        self.assertEqual(issued[4], f"attachment list -- {BUG_ID}")
+        self.assertEqual(issued[5], "attachment download --out=- -- 7")
 
     def test_one_divergence_prints_one_line_and_returns_one(self) -> None:
         replies = self._swap(AGREEING, 0,
@@ -536,17 +539,25 @@ class VerifierRunTest(_JournalFixture):
         self.assertEqual(
             self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 4 unverifiable")
 
-    def test_an_unverifiable_claim_alone_still_returns_zero(self) -> None:
-        # The default-transport attachment shape (finding D9): the checksum becomes
-        # unverifiable, nothing diverges, and the run still succeeds.
-        stripped = {key: value for key, value in ATTACHMENTS_41[0].items()
-                    if key != "data"}
-        code, _run = self._run(self._swap(AGREEING, 4, [stripped]))
-        self.assertEqual(code, 0)
+    def test_wrong_attachment_bytes_diverge_whatever_the_list_reply_carries(self) -> None:
+        # An older bzr's list reply can carry `data`; only the download is compared.
+        listed = [dict(ATTACHMENTS_41[0], data=base64.b64encode(NOTES).decode())]
+        code, _run = self._run([*AGREEING[:4], (0, listed, None), (0, b"tampered", None)])
+        self.assertEqual(code, 1)
         self.assertEqual(
-            self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 5 unverifiable")
-        self.assertTrue(
-            any("the reply carries no data" in line for line in self.out), self.out)
+            self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 4 unverifiable")
+        self.assertEqual(sum("sha256: declared" in line for line in self.out), 1)
+
+    def test_a_failed_download_stops_the_run_with_bzrs_message(self) -> None:
+        refused = b'{"error": {"api_code": 304, "message": "not authorized"}}'
+        with self.assertRaises(VerifyError) as caught:
+            self._run([*AGREEING[:5], (4, None, refused)])
+        message = str(caught.exception)
+        for part in (str(FIXTURE), "attachment 7", "as triager", "exit 4",
+                     "not authorized"):
+            self.assertIn(part, message)
+        self.assertNotIn(self.KEY, message)
+        self.assertEqual(self.out, [])
 
     def test_a_missing_insider_is_unverifiable_and_the_run_still_succeeds(self) -> None:
         self.assertIsNone(self.expected.insider)
@@ -568,6 +579,7 @@ class VerifierRunTest(_JournalFixture):
             (0, COMMENTS_41, None),
             (0, COMMENTS_41, None),      # the outsider read check_visibility now needs
             (0, ATTACHMENTS_41, None),
+            (0, NOTES, None),
         ])
         context = ReplayContext(
             self.scenario, self.keys, bzr_path="bzr",
@@ -748,7 +760,7 @@ class VerifyThroughTest(_JournalFixture):
 
     def test_later_events_are_neither_required_nor_expected(self) -> None:
         self._journal("create-checkout-race", "update-triage")
-        _, _history, links, comments, _attachments = AGREEING
+        _, _history, links, comments, *_attachments = AGREEING
         # The flag is declared after the cut.
         view = (0, {**BUG_VIEW_41, "flags": []}, None)
         verifier, run = self._through("update-triage", [view, links, comments])
@@ -767,14 +779,16 @@ class VerifyThroughTest(_JournalFixture):
         attachment = {
             **ATTACHMENTS_41[0], "is_obsolete": False,
             "summary": ATTACHMENTS_41[0]["summary"].replace("Superseded triage", "Triage")}
+        # view, history, links, comments, attachments, download
         for history, status in ((risk, 0), ([], 1)):
             with self.subTest(status=status):
                 verifier, run = self._through("custom-field-triage", [
                     (0, {**BUG_VIEW_41, "flags": []}, None), (0, history, None),
-                    (0, [], None), (0, COMMENTS_41, None), (0, [attachment], None)])
+                    (0, [], None), (0, COMMENTS_41, None), (0, [attachment], None),
+                    (0, NOTES, None)])
                 # The flag and the obsolete mark are declared after the cut.
                 self.assertEqual(verifier.run(), status)
-                self.assertEqual(len(run.calls), 5)
+                self.assertEqual(len(run.calls), 6)
 
     def test_a_record_after_the_named_event_refuses_before_any_read(self) -> None:
         self._journal("create-checkout-race", "update-triage")

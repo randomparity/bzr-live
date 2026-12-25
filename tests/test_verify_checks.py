@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import hashlib
 import re
 import unittest
@@ -1036,26 +1035,11 @@ PRIVATE_ENTRY = {
     "count": 1, "is_private": True, "attachment_id": None,
 }
 
-# `... --api hybrid attachment list 1`, read live at 63abb94e on 2026-09-02, and again at v0.11.0
-# on 2026-12-24 with the same values apart from the times. `data` is present only
-# because of `--api hybrid`: at the default transport bzr detects rest from the server's
-# 5.2+ version and the REST arm sets exclude_fields=data, so the same command returns this
-# entry with every other key and no `data` at all (finding D9). The checksum cases below
-# would all silently become the unverifiable case on a payload transcribed from that
-# reply, which is what blocked this task until the transport decision was taken.
-ATTACHMENT_DATA = (
-    "Q2hlY2tvdXQgZG91YmxlLWNoYXJnZSB0cmlhZ2Ugbm90ZXMKPT09PT09PT09PT09PT09PT09"
-    "PT09PT09PT09PT09PT09PT0KClJlcHJvZHVjZWQgb24gdGhlIHYxIGNoZWNrb3V0IHBhdGgg"
-    "d2l0aCB0d28gYnJvd3NlciB0YWJzIHN1Ym1pdHRpbmcgdGhlIHNhbWUKY2FydCB3aXRoaW4g"
-    "cm91Z2hseSAyMDBtcyBvZiBlYWNoIG90aGVyLiBCb3RoIHN1Ym1pc3Npb25zIHdlcmUgYWNj"
-    "ZXB0ZWQgYW5kIHRoZQpjdXN0b21lciB3YXMgY2hhcmdlZCB0d2ljZS4KCldoYXQgd2Uga25v"
-    "dzoKCi0gVGhlIGNhcnQgbG9jayBpcyB0YWtlbiBhZnRlciB0aGUgcGF5bWVudCBhdXRob3Jp"
-    "c2F0aW9uLCBub3QgYmVmb3JlIGl0LgotIFRoZSBzZWNvbmQgc3VibWlzc2lvbiBzZWVzIGEg"
-    "Y2FydCB0aGF0IHN0aWxsIHJlYWRzIGFzIHVucGFpZC4KLSBSZWZ1bmRzIGhhdmUgdG8gYmUg"
-    "aXNzdWVkIGJ5IGhhbmQgdG9kYXk7IHRoZXJlIGlzIG5vIGF1dG9tYXRpYyByZXZlcnNhbC4K"
-    "Ck5leHQgc3RlcHM6IGNvbmZpcm0gd2hldGhlciB0aGUgYmlsbGluZyBzaWRlIG9ic2VydmVz"
-    "IG9uZSBpbnZvaWNlIG9yIHR3bywgYW5kCndoZXRoZXIgdGhlIGR1bm5pbmcgcmV0cnkgcGF0"
-    "aCBjYW4gY29tcG91bmQgdGhlIHByb2JsZW0uCg==")
+# `... attachment list 1`, read live at 63abb94e on 2026-09-02, and again at v0.11.0 on
+# 2026-12-24 with the same values apart from the times; both reads also asked for the `data`
+# this leaves out, which verify does not use (finding D9). `attachment download 1 --out -` returned
+# the asset's own bytes at v0.11.0 and at 0381ad21 on 2026-12-25.
+ATTACHMENT_BYTES = (SMOKE / "assets" / "triage-notes.txt").read_bytes()
 
 SUMMARY_1 = ("Triage notes [bzr-live:smoke:attach-triage-notes] "
              "sha256=96a330b23f0ebeb73d94721fce926b0b49daacfc448696af2f373afb30b49681")
@@ -1065,7 +1049,7 @@ ATTACHMENTS_1 = [
      "content_type": "text/plain", "creator": "triager@example.test",
      "creation_time": "2026-09-02T14:19:57Z",
      "last_change_time": "2026-09-02T14:20:00Z", "size": 622, "is_obsolete": True,
-     "is_private": False, "is_patch": False, "flags": [], "data": ATTACHMENT_DATA},
+     "is_private": False, "is_patch": False, "flags": []},
 ]
 
 TRIAGE_MARKER = "bzr-live:smoke:comment-triage-double-charge"
@@ -1220,7 +1204,7 @@ class VisibilityCheckTest(unittest.TestCase):
 
 
 class AttachmentCheckTest(unittest.TestCase):
-    """check_attachments against the transcribed reply for bug 1."""
+    """check_attachments against the transcribed reply and content for bug 1."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -1228,9 +1212,10 @@ class AttachmentCheckTest(unittest.TestCase):
         cls.bug = expected.bugs["cart-double-charge"]
         cls.emails = expected.actor_emails
 
-    def _check(self, **overrides):
+    def _check(self, *, bug=None, content=ATTACHMENT_BYTES, **overrides):
         entry = {**ATTACHMENTS_1[0], **overrides}
-        return check_attachments(self.bug, [entry], self.emails)
+        return check_attachments(
+            bug or self.bug, [entry], self.emails, {entry["id"]: content}.__getitem__)
 
     def _only(self, **overrides):
         findings = self._check(**overrides)
@@ -1277,49 +1262,31 @@ class AttachmentCheckTest(unittest.TestCase):
                          "observed False")
 
     def test_a_marker_observed_no_times_names_it(self) -> None:
-        findings = check_attachments(self.bug, [], self.emails)
+        findings = check_attachments(self.bug, [], self.emails, self.fail)
         self.assertEqual(len(findings), 1, findings)
         self.assertEqual(
             findings[0].detail,
             "[bzr-live:smoke:attach-triage-notes] declared once, observed 0 times")
 
     def test_corrupted_content_names_both_digests(self) -> None:
-        corrupted = base64.b64encode(b"not the declared bytes").decode("ascii")
-        finding = self._only(data=corrupted)
-        expected = hashlib.sha256(b"not the declared bytes").hexdigest()
-        self.assertEqual(
-            finding.detail,
-            f"attachment 'triage-notes' sha256: declared {self.bug.attachments[0].sha256}"
-            f", observed {expected}")
+        # Lost, altered at the end, and not decodable as text.
+        for content in (b"", ATTACHMENT_BYTES.rstrip(), b"\xff\xfe\x00"):
+            with self.subTest(content=content):
+                finding = self._only(content=content)
+                self.assertEqual(finding.kind, "divergence")
+                self.assertEqual(
+                    finding.detail,
+                    "attachment 'triage-notes' sha256: declared "
+                    f"{self.bug.attachments[0].sha256}, observed "
+                    f"{hashlib.sha256(content).hexdigest()}")
 
-    def test_data_that_is_not_base64_diverges_rather_than_raising(self) -> None:
-        finding = self._only(data="not base64 at all!!")
-        self.assertEqual(finding.detail,
-                         "attachment 'triage-notes': the reply's data is not valid "
-                         "base64")
-
-    def test_a_null_data_field_is_unverifiable_not_a_digest_mismatch(self) -> None:
-        # `None` stringifies to four base64 characters and decodes without error, so a
-        # null must take the same arm as an absent key rather than reporting a mismatch
-        # for a reply that carried no content.
-        findings = self._check(data=None)
-        self.assertEqual(len(findings), 1, findings)
-        self.assertEqual(findings[0].kind, "unverifiable")
-        self.assertIn("the reply carries no data", findings[0].detail)
-
-    def test_a_reply_with_no_data_is_unverifiable_and_the_rest_still_runs(self) -> None:
-        # The default-transport shape (finding D9). The checksum is the only claim it
-        # costs: the metadata comparisons must still bite, or a fixture reverting to
-        # `--api rest` would quietly stop asserting anything about an attachment.
-        entry = {key: value for key, value in ATTACHMENTS_1[0].items() if key != "data"}
-        findings = check_attachments(self.bug, [dict(entry, is_obsolete=False)],
-                                     self.emails)
-        self.assertEqual(len(findings), 2, findings)
-        kinds = {finding.kind: finding for finding in findings}
-        self.assertEqual(set(kinds), {"divergence", "unverifiable"})
-        self.assertIn("is_obsolete:", kinds["divergence"].detail)
-        self.assertIn("the reply carries no data", kinds["unverifiable"].detail)
-        self.assertIn("finding D9", kinds["unverifiable"].detail)
+    def test_empty_and_binary_content_match_their_own_digests(self) -> None:
+        for content in (b"", b"\n\xff\xfe\x00\r\n"):
+            with self.subTest(content=content):
+                declared = replace(self.bug.attachments[0],
+                                   sha256=hashlib.sha256(content).hexdigest())
+                self.assertEqual(self._check(
+                    bug=replace(self.bug, attachments=(declared,)), content=content), [])
 
 
 if __name__ == "__main__":
