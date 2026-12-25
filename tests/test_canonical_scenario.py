@@ -41,7 +41,8 @@ WORKFLOW = {
     "VERIFIED": {"CONFIRMED"},
 }
 SCALARS = {"summary": "summary", "status": "status", "resolution": "resolution",
-           "assignee": "assigned_to", "milestone": "target_milestone"}
+           "assignee": "assigned_to", "milestone": "target_milestone",
+           "estimated_hours": "estimated_time"}
 
 
 def longest_chain(edges):

@@ -161,8 +161,8 @@ correction issue #20's first live run forced. `bzr` does serialize `estimated_ti
 that has not cleared it. No error status, so nothing fires the retry that rescues
 `groups`. The one exception is worth stating because this repository can now reach it: on
 a *group-restricted* bug the 401 is raised for the whole read, the retry authenticates,
-and the time fields return with everything else — so the `estimated_hours` waiver is a
-floor over anonymously-readable bugs rather than an absolute.
+and the time fields return with everything else. `verify` waived `estimated_hours` on these
+grounds until issue #59; `bzr` v0.11.0 returns it, and it is now asserted (see [D8](#d8)).
 
 Related but distinct from that epic's own entries: entry 10 (bzr#623) covers
 `groups: []` being unexpressible on *create*, and [bzr#621](https://github.com/randomparity/bzr/issues/621)
@@ -554,12 +554,18 @@ the read is anonymous, so the fields are withheld. With that actor's own valid k
 
 `--api hybrid` does not help here and is not expected to: `bzr --help` says that under
 `hybrid` "bug search/view is generally REST-first with targeted XML-RPC fallback", so
-`bug view` stays on REST. This is why the verifier waives `estimated_hours` — see
-`UNVERIFIABLE_FIELDS` in `src/bzr_live/verify/expected.py` — rather than reporting a
-divergence against a server that holds the declared value. Moving `bug view` to
-`--api xmlrpc` would read it; that is a transport change the operator has not authorized
-and one that would invalidate the REST reply shapes ADR 0008 verified, so it is reported
-here and not taken.
+`bug view` stays on REST. Moving it to `--api xmlrpc` would read the field; that is a
+transport change the operator has not authorized and one that would invalidate the REST reply
+shapes ADR 0008 verified, so it is reported here and not taken.
+
+**The verifier no longer waives `estimated_hours` for this** (issue #59, 2026-12-24). At
+`bzr 0.11.0 (5137b98f)` the default `bug view` returns `estimated_time`, so `verify` compares
+it with the declared value. Where the field is absent, `verify` stops and names this entry
+(`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
+only when the scenario declares an estimate. `check_comment_transport` catches one only when
+the scenario declares a private comment and the fixture also fails to answer XML-RPC, which
+that read tries first. A scenario that declares neither, and restricts no bug ([D12](#d12)),
+passes silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a
 server response that was correct.

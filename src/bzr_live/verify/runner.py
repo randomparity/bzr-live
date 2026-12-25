@@ -24,6 +24,7 @@ from .checks import (
     check_visibility,
 )
 from .expected import (
+    ESTIMATE_KEY,
     INSIDER_GROUP,
     ExpectedBug,
     ExpectedScenario,
@@ -151,6 +152,27 @@ def check_link_bound(expected: ExpectedScenario) -> None:
                 f"{LINKS_MAX_DEPTH}; bzr would reject the walk as a usage error")
 
 
+def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) -> None:
+    """A declared estimate missing from the read is a refusal, not a divergence.
+
+    `resolve_ids` has already established that the write completed, and Bugzilla never
+    leaves the field out for a caller it recognises as a member of timetrackinggroup, so
+    its absence describes the read and not the bug (ADR 0015). The check reaches only a
+    bug that declares an estimate, so an anonymous read of a scenario declaring none passes
+    silently -- unless it declares a private comment and XML-RPC is also down, which
+    check_comment_transport catches, or restricts a bug, which `Verifier._links` does.
+    """
+    if ESTIMATE_KEY in bug.scalars and observed.get(ESTIMATE_KEY) is None:
+        raise VerifyError(
+            f"bug {bug.alias!r} declares estimated_hours "
+            f"{bug.scalars[ESTIMATE_KEY]}, journalled as written, but `bzr bug view` "
+            f"returned no {ESTIMATE_KEY}. Bugzilla withholds that field, while still "
+            "answering 200, from a caller outside timetrackinggroup ('editbugs' here). A "
+            "bzr without the bzr#713 fix reads without authenticating, so the reader's own "
+            "key is not applied (finding D8). Verify with bzr v0.11.0 or later, the "
+            "revision this repository has checked")
+
+
 def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> None:
     """A declared private comment the insider cannot see is a fixture gap, not a divergence.
 
@@ -159,20 +181,25 @@ def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> Non
     marker therefore says the read path cannot reach it. `ServerReader.comments` asks for
     `--api hybrid`, so bzr does attempt XML-RPC Bug.comments
     (src/client/resources/comment.rs:62); what remains is the fixture failing to answer it
-    and bzr falling back to REST, which returns the public comments alone. Reporting that
-    as a divergence would claim a bzr defect against a correctly replayed fixture.
+    and bzr falling back to REST, which returns the public comments alone to a bzr whose
+    REST reads are anonymous (finding D8). Reporting that as a divergence would claim the
+    replay wrote the wrong thing against a correctly replayed fixture.
     """
     text = "".join(str(entry.get("text", "")) for entry in comments)
     for comment in bug.comments:
         if comment.private and comment.marker and f"[{comment.marker}]" not in text:
             raise VerifyError(
-                f"bug {alias!r}: the fixture cannot serve a full comment thread: the "
+                f"bug {alias!r}: the read did not return a full comment thread: the "
                 f"private comment [{comment.marker}] is journalled as written but absent "
-                "from the insider read, which asked for --api hybrid. XML-RPC needs "
-                "XMLRPC::Lite, which libsoap-lite-perl does not bring in "
-                "(Bugzilla/Install/Requirements.pm:303-310 requires them separately). "
-                "Check that containers/bugzilla/Dockerfile installs libxmlrpc-lite-perl "
-                "and that the running image was built from it (make up)")
+                "from the insider read, which asked for --api hybrid. Two causes combine "
+                "here. The fixture did not answer XML-RPC, which needs XMLRPC::Lite, and "
+                "libsoap-lite-perl does not bring that in "
+                "(Bugzilla/Install/Requirements.pm:303-310 requires them separately): "
+                "check that containers/bugzilla/Dockerfile installs libxmlrpc-lite-perl "
+                "and that the running image was built from it (make up). And bzr's REST "
+                "fallback was served the anonymous view, as it is for a bzr without the "
+                "bzr#713 fix, whose REST reads do not authenticate (finding D8): check "
+                "that bzr is v0.11.0 or later, the revision this repository has checked")
 
 
 class Verifier:
@@ -318,6 +345,7 @@ class Verifier:
         """
         emails = self._expected.actor_emails
         observed = reader.bug(bug_id, (*VIEW_FIELDS, *self._expected.custom_field_keys))
+        check_estimate_readable(bug, observed)
         findings = check_fields(bug, observed, alias_of, emails)
         executed = 1
         if bug.history:

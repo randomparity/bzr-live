@@ -117,6 +117,16 @@ keeps its depth bound as a refusal before any read. The one before it, a restric
 reported as a false divergence, is resolved by the authenticated link reads in v0.11.0;
 issue #67 records the evidence and what CI does not cover.
 
+**Amended 2026-12-24 (issue #59): a declared `estimated_hours` is in this class.** The
+Decision above lists the `timetrackinggroup`-gated time fields as still waived. That holds for
+`remaining_hours` and the work-time hours only. `bzr` v0.11.0 reads `estimated_time` back, so
+the verifier compares it, and a declared value absent from the read is refused, naming finding
+D8 and [`bzr#713`](https://github.com/randomparity/bzr/issues/713). The three conditions hold:
+the defect is filed, the scenario declares the value, and the read reports absence. Like the
+links refusal, it retires itself. **Its limit:** only declared data can expose an anonymous
+read: an estimate, or a private comment when XML-RPC is also down. A scenario that declares
+neither, and restricts no bug, passes silently on a `bzr` that reads anonymously.
+
 - **Nothing changes today.** No committed scenario declares a bug group, so the refusal is
   unreachable and `make smoke` stays green. The consequences below are what happens the first
   time one does — which is why the scenario data was held back, and why they are stated here

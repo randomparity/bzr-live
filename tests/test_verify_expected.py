@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from bzr_live.scenario import load_scenario
@@ -64,26 +65,33 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         self.assertIn("status", bug.unasserted)
         self.assertIn("resolution", bug.unasserted)
 
-    def test_the_two_time_tracking_fields_and_worktime_are_unverifiable(self) -> None:
-        # estimated_hours is waived, but NOT on finding D3's grounds: bzr a7f6ab70 does
-        # expose estimated_time in bug view, and README pins make smoke at 63abb94e,
-        # which contains it. The first live run of the verify stage established that
-        # a7f6ab70 is not sufficient -- Bugzilla gates the time-tracking fields on
-        # timetrackinggroup and finding D8 leaves bzr's REST reads unauthenticated, so
-        # bug view withholds the field on the transport this verifier uses.
+    def test_the_estimate_is_asserted_and_the_other_time_claims_are_not(self) -> None:
+        # Issue #59: bzr v0.11.0 reads estimated_time back. Bugzilla decrements
+        # remaining_time by logged work, so that one still cannot be asserted.
         bug = self.expected.bugs["cart-double-charge"]
-        fields = {name for name, _ in bug.unverifiable}
-        self.assertEqual(fields, {"estimated_hours", "remaining_hours", "worktime"})
-        self.assertNotIn("estimated_time", bug.scalars)
-        reason = dict(bug.unverifiable)["estimated_hours"]
-        self.assertIn("timetrackinggroup", reason)
-        self.assertIn("D8", reason)
+        self.assertEqual(bug.scalars["estimated_time"], "8")
+        self.assertEqual(
+            {name for name, _ in bug.unverifiable}, {"remaining_hours", "worktime"})
+        # Bugzilla's history rendering of an estimate is unmeasured, so none is claimed.
+        self.assertNotIn("estimated_time", {change.field for change in bug.history})
+
+    def test_an_estimate_declared_on_create_is_asserted(self) -> None:
+        # The loader accepts this; the replay engine refuses it (finding G1), so no
+        # committed scenario declares one and the fold is driven directly.
+        scenario = load_scenario(str(SMOKE))
+        create = next(e for e in scenario.events if e.action == "bug.create")
+        postcondition = create.expected_postcondition
+        estimated = replace(create, expected_postcondition={
+            **postcondition,
+            "values": {**postcondition["values"], "estimated_hours": "3.5"}})
+        expected = fold(replace(scenario, events=(estimated,)))
+        bug = expected.bugs[create.creates.name]
+        self.assertEqual(bug.scalars["estimated_time"], "3.5")
+        self.assertEqual(bug.unverifiable, ())
 
     def test_one_bug_declares_a_group_so_the_live_tier_asserts_it(self) -> None:
-        # UNVERIFIABLE_FIELDS says so; this pins the claim rather than leaving it prose.
-        # Exactly one, because the comment on the `estimated_hours` entry rests on it:
-        # that entry states the anonymously-readable case, and it is
-        # `pay-refund-rounding` declaring no time field that keeps that true (issue #42).
+        # UNVERIFIABLE_FIELDS says so; this pins the claim rather than leaving it prose
+        # (issue #42).
         restricted = [
             alias for alias, bug in self.expected.bugs.items() if "groups" in bug.names]
         self.assertEqual(restricted, ["pay-refund-rounding"])

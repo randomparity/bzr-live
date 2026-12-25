@@ -177,13 +177,25 @@ path; those are counted, printed with their reason, and do not fail the run. Eac
 recorded in [docs/bzr-findings.md](docs/bzr-findings.md) or against a tracking issue.
 
 One narrow class refuses instead of being waived: a read blocked by a `bzr` defect this
-repository has filed. Today that is a group-restricted bug's `bug links` read, which
-finding [D12](docs/bzr-findings.md#d12) makes report the bug as absent. `verify` stops and
-names the defect and its upstream issue rather than reporting an unverifiable claim.
+repository has filed. Two reads are in it today, and `verify` stops on either, naming the
+defect and its upstream issue rather than reporting an unverifiable claim:
+
+- a group-restricted bug's `bug links` read, which finding
+  [D12](docs/bzr-findings.md#d12) makes report the bug as absent;
+- a bug that declares `estimated_hours` and reads back with no `estimated_time`, which
+  finding [D8](docs/bzr-findings.md#d8) causes by reading anonymously. A `bzr` of v0.11.0 or
+  later returns the field, and `verify` compares it.
+
 [ADR 0015](docs/adr/0015-unreadable-declared-value-fails-the-run.md) records why, and what
-retires it. The smoke scenario restricts one bug, so it needs a `bzr` carrying the
-[bzr#719](https://github.com/randomparity/bzr/issues/719) fix — v0.11.0, the revision CI
-builds, has it; a build without it stops `verify` here.
+retires it. The smoke scenario restricts one bug and declares one estimate, so it needs a `bzr`
+that carries the [bzr#719](https://github.com/randomparity/bzr/issues/719) fix and
+authenticates its reads. v0.11.0, the revision CI builds, does both; a build that does not
+stops `verify` here.
+
+`verify` can notice an anonymous read only through data the scenario declares: an
+`estimated_hours`, or a private comment when the fixture is also not answering XML-RPC, which
+that read tries first. A scenario that declares neither, and restricts no bug, passes silently
+on a `bzr` that reads anonymously.
 
 Canonical scenario
 ------------------
@@ -292,9 +304,9 @@ requirements bear on the revision, and only one of them is a measurement:
 
 So `5fb99362` is where the D6 defect stops, not a floor this repository has evidence for. Use
 `b80303b7` or later, and treat anything below `63abb94e` as untested. The restricted bug
-raises that: the scenario now needs the bzr#719 fix noted above. The script prints the
-`bzr` revision as its first line for this reason — the same scenario passes or fails on that
-revision alone.
+and the estimate raise that: the scenario now needs both fixes noted above, and v0.11.0 is the
+revision checked to have them. The script prints the `bzr` revision as its first line for this
+reason — the same scenario passes or fails on that revision alone.
 
 Observed, on the scenario before it restricted a bug: **47 events replayed in 72.80s**, then
 **69 checks verified in 56.94s**, and after the checkpoint round trip the same **69 checks
@@ -303,6 +315,8 @@ figure covers its own stage alone, excluding provisioning and `make up`. Measure
 M5 Max, macOS (Darwin 25.6.0, arm64), Docker 29.7.2, with `bzr 0.8.3-dev (63abb94e)`,
 against a fixture reset immediately beforehand. Provisioning the 28 resources, `make up`,
 and the checkpoint save and restore are each separate intervals and are not included.
+One of those four claims, `estimated_hours`, has been asserted since: the current scenario on
+`bzr` v0.11.0 reports 3 (issue #59).
 
 Those figures were produced under `/bin/bash` 3.2.57, which `make smoke` resolves from
 `PATH` on this machine. Ordinary failures propagate correctly there — issue #20's run was
@@ -310,9 +324,9 @@ proven to bite, a server-side summary edit producing exit 1 and restoring it exi
 before the sentinel above, a fatal expansion error under `set -u` would have been
 indistinguishable from success. Nothing indicates one occurred.
 
-The four unverifiable claims are `cart-double-charge`'s `estimated_hours` (finding D8) and
-`remaining_hours` (PR #23), and the work-time hours on the two bugs that log any
-(issue #22). Every other declared value on all 20 bugs is asserted.
+The three unverifiable claims are `cart-double-charge`'s `remaining_hours` (PR #23) and the
+work-time hours on the two bugs that log any (issue #22). Every other declared value on all 20
+bugs is asserted.
 
 The live tier proves both that the parts compose and that the state they leave behind is
 the one the scenario declares.
