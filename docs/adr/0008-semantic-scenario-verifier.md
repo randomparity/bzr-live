@@ -65,8 +65,9 @@ unverifiable claims separately; the exit status follows divergences alone.
 this record. An observation that names no revision was taken on 2026-09-02 at `bzr 0.8.3-dev
 (63abb94e)`, then the revision `README.md` proved `make smoke` at, and has not been repeated
 unless a note dated 2026-12-24, at `bzr 0.11.0 (5137b98f)`, says so beside it. Two quoted
-replies are older: the `--fields` warning under *Context* is from the `0.8.2 (ae39fbd8)` build,
-and the `xmlrpc.cgi` refusal below predates the image fix it led to. An earlier draft measured against the `0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and
+replies were recorded earlier that day and not repeated: the `--fields` warning under *Context*
+is from the `0.8.2 (ae39fbd8)` build, and the `xmlrpc.cgi` refusal below predates the image fix
+it led to, with no `bzr` revision recorded. An earlier draft measured against the `0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and
 `estimated_hours` under finding D3 — but `a7f6ab70` (`bzr` PR #646, closing `bzr#641`,
 the issue D3 was filed as) adds `Groups`, `EstimatedTime` and `RemainingTime` to
 `BugField` and to the `Bug` serializer, and it is an ancestor of `63abb94e`. `groups` is
@@ -103,7 +104,7 @@ the insider on a replayed `scenarios/smoke/`:
   `--api xmlrpc` all return `8.0`, and the raw `GET` returns `8`.
 - The estimate does have a history row: `estimated_time`, `0.00` to `8`.
 - Logged hours are readable. `bug history` returns `work_time` rows of `2.50` and `1.75` for the
-  two bugs that log any; a read with no key omits bug 1's. The work-time claims stay
+  two bugs that log any; a read with no key omits them. The work-time claims stay
   `unverifiable` because no check compares those rows, and the printed reason now says that.
 - `remaining_time` reads back as `3.5` on bug 1, which declares 6 and logs 2.5, so the ground for
   waiving `remaining_hours` holds.
