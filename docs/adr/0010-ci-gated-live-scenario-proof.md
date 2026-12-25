@@ -82,11 +82,11 @@ in every job that compiles (`randomparity/bzr` `.github/workflows/ci.yml:21-22,5
    `bzr-head-smoke.yml` runs weekly and on manual dispatch, never for a pull request or a push.
    It resolves the default branch, or a dispatched revision, to a full SHA once, builds that
    with `--locked` and its own `rust-toolchain.toml`, and runs `make smoke` and then
-   `make search-policy-smoke`. The pin above still decides whether a pull request may merge.
-   Two alternatives rejected below, a second live workflow and building the default branch, were
-   rejected for the merge gate; neither ground applies to a run that gates nothing. The cost is
-   a few duplicated steps and a run that executes unpinned upstream code, which is why it holds
-   a read-only token and no secrets.
+   `make search-policy-smoke`. The pull-request gate still builds the revision pinned in
+   `container-lifecycle.yml`. Two alternatives rejected below, a second live workflow and
+   building the default branch, were rejected for that gate. This run gates nothing, and the
+   logged SHA says which revision it tested. The cost is a few duplicated steps and a run that
+   executes unpinned upstream code, which is why it holds a read-only token and no secrets.
 
 5. **Put the whole sequence in `tests/smoke_scenario.sh`**, unconditionally, so `make smoke`
    is one path that CI and operators both run. The stages after `verify` are: save a

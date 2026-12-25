@@ -9,49 +9,52 @@ goes unnoticed until someone moves the pin or runs the smoke checks by hand.
 
 ## Scope
 
-A new workflow, `bzr-head-smoke.yml`, with one job on `ubuntu-24.04`:
+A new workflow, `bzr-head-smoke.yml`: one job on `ubuntu-24.04`, limited to 45 minutes, with a
+read-only token.
 
 - Triggers: `schedule`, Mondays at 06:17 UTC, and `workflow_dispatch` with an optional
-  `bzr_revision` input. No `pull_request` or `push`, so it cannot block a pull request.
-- It clones `bzr` once, outside the workspace, and resolves the input, or the default branch when
-  the input is empty, to a full commit SHA. The input reaches the script only through `env`.
+  `bzr_revision` input, a commit SHA or tag. Nothing else, so it cannot block a pull request.
+- It clones `bzr` outside the workspace and resolves the input, or the default branch when it is
+  empty, to a full commit SHA. The input reaches the script only through `env`.
 - It checks that SHA out and runs `rustup toolchain install`, which reads the revision's own
   `rust-toolchain.toml`, then `cargo install --path . --locked`.
 - It logs this repository's SHA, the `bzr` SHA and `bzr --version`.
-- `make up`, `make smoke`, `make search-policy-smoke`, each as its own step, then `make clean`
-  whatever happened.
+- `make up`, `make smoke` and `make search-policy-smoke` are separate steps, then `make clean`
+  always runs.
 
 The checkout, uv, apt and cleanup steps are copied from `container-lifecycle.yml`, which is not
-edited. A failed run is the only signal: no issue is filed and nobody is notified by this code.
-Weekly suits a check nobody waits for. The README says how to dispatch it. No ownership changes.
+edited. A failed run is the only signal. Weekly suits a check nobody waits for. The README says
+how to dispatch it. No ownership changes.
 
 ### Failure model
 
-- Actors and deployments: GitHub's scheduler, and someone with write access dispatching by hand,
+- Actors and deployments: GitHub's scheduler, or someone with write access dispatching by hand,
   on a hosted x86_64 Linux runner.
 - Invariants at stake: a failed check is never a green run; the pull-request gate stays pinned; the
   log names the revision that was tested.
 - Accepted failure classes:
-  - Unpinned `bzr` code and its build scripts run in the job. The job has a read-only token, no
-    secrets, and a disposable runner.
-  - A network or crates.io failure also turns the run red. The failed step's name tells them apart.
+  - Unpinned `bzr` code runs in the job, which holds no secrets on a disposable runner.
+  - A network failure also turns the run red. The log tells them apart.
   - GitHub disables a schedule after 60 days without repository activity. The README says so.
-  - A revision not reachable from `bzr`'s branches or tags is refused.
+  - A pull request editing only this workflow runs no tests: `scenario-contract.yml` does not list
+    it, and is outside this change. Reported as a follow-up.
 - Covered elsewhere: the pinned gate, `container-lifecycle.yml`.
 
 ## Success
 
-The frozen criteria in issue #114's `WORK:SCOPE` record. Before merge, the workflow's own steps are
-run locally, in order, against `bzr`'s current default branch; then with a broken smoke step, to
-show the job fails. The first hosted run follows the merge.
+The frozen criteria in issue #114's `WORK:SCOPE` record. Before merge, the workflow's shell steps
+except apt run locally under `bash -e` against current `bzr`; a broken smoke step must stop them
+with a nonzero exit. The first hosted run follows the merge.
 
 ## Validation
 
-- Triggers exclude pull requests and pushes: `focused-test`,
-  `BzrHeadSmoke.test_it_never_runs_for_a_pull_request_or_push`; red because the file is absent.
-- Smoke, then search policy, on one fixture with the built binary, and no step tolerates failure:
-  `focused-test`, `BzrHeadSmoke.test_both_checks_run_in_order_and_can_fail_the_job`; same red.
-- The dispatch input is only read through `env`: `focused-test`,
-  `BzrHeadSmoke.test_the_revision_input_never_reaches_a_script_inline`; same red.
-- Green for all three: `uv run --python 3.11 python -m unittest tests.test_ci_workflow_gates -v`.
-- README passage and ADR amendment: `task-test-not-applicable`; prose with no executable reader.
+Each test must also fail under one controlled fault.
+
+- Exact triggers and `contents: read`: `focused-test`, `BzrHeadSmoke.test_it_gates_nothing`.
+- Locked build, then smoke, then search policy with that binary, no failure tolerated:
+  `focused-test`, `BzrHeadSmoke.test_both_checks_run_and_can_fail_the_job`.
+- The input is read only through `env`: `focused-test`,
+  `BzrHeadSmoke.test_the_revision_input_is_never_inlined`.
+- Command: `uv run --python 3.11 python -m unittest tests.test_ci_workflow_gates -v`; first red
+  because the workflow is absent. The local run proves resolution, toolchain and logging.
+- README and ADR text: `task-test-not-applicable`; prose with no executable reader.
