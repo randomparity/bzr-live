@@ -104,7 +104,7 @@ view=$(BZR_LIVE_API_KEY=$TRIAGER_KEY "$BZR" --json \
   --server-email "$TRIAGER_EMAIL" \
   bug view -- "$ALIAS")
 # bzr --json wraps its result in a schema envelope; unwrap "data" exactly as
-# BzrClient._payload does (src/bzr_live/provision/adapters.py:76-77), including its
+# `_payload` does (src/bzr_live/provision/adapters.py), including its
 # tolerance of a reply that carries no envelope.
 VIEWED_ID=$(printf '%s\n' "$view" | uv run --python 3.11 python -c \
   "import json, sys; d = json.load(sys.stdin); print(d.get('data', d)['id'])")

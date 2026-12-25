@@ -21,19 +21,19 @@ from bzr_live.scenario import (
     load_scenario,
 )
 
-# Anchored to this file, not the CWD, matching tests/test_replay.py:33.
+# Anchored to this file, not the CWD, matching FIXTURE in tests/test_replay.py.
 FIXTURE = Path(__file__).parent / "fixtures" / "replay-scenario"
 
 # bzr, --json, --server-url, URL, --server-api-key-env, ENV, --server-email, EMAIL.
 # BzrClient._invoke builds exactly this prefix
-# (src/bzr_live/provision/adapters.py:93-97).
+# (src/bzr_live/provision/adapters.py).
 _ARGV_PREFIX = 8
 
 
 class _RunnerKilled(BaseException):
     """The runner died after the boundary committed, before it learned the outcome.
 
-    BaseException, not Exception: src/bzr_live/replay/engine.py:190 catches
+    BaseException, not Exception: `ReplayEngine._execute` catches
     (ProvisionError, ReplayError) around the mutation, and a fault that arm could absorb
     would exercise the in-run reconciliation path instead of `resume`.
     """
@@ -114,7 +114,7 @@ class _ResponseLoss:
 class _Unanswerable:
     """A boundary whose named read is not-found, which BzrClient.read maps to "no answer".
 
-    Not an error and not an empty result: src/bzr_live/replay/actions.py:232-240 refuses
+    Not an error and not an empty result: `_entries` in src/bzr_live/replay/actions.py refuses
     to read it as an empty list, so the append reconcilers reach their `stop` arm.
     """
 
@@ -203,9 +203,9 @@ class FakeBugzilla:
     def _require_known(command: _Command, names) -> None:
         """Refuse every flag *and switch* the double does not model.
 
-        Switches count: `--private` (actions.py:456, :494) and `--reset-assigned-to`
-        (actions.py:385) carry no `=`, so a check reading command.flags alone would
-        accept them on a default reply -- the silence this method exists to prevent.
+        Switches count: `--private` (`BugCommentHandler.build`, `BugAttachHandler.build`) and
+        `--reset-assigned-to` (`BugUpdateHandler.build`) carry no `=`, so a check
+        reading command.flags alone would accept them on a default reply -- the silence this method exists to prevent.
         """
         unknown = (set(command.flags) | set(command.switches)) - set(names)
         if unknown:
@@ -219,7 +219,7 @@ class FakeBugzilla:
         if handle.isdigit() and int(handle) in self.bugs:
             return self.bugs[int(handle)]
         # 100 is the alias code and 101 the numeric-id code; both are in
-        # BUG_ABSENT_CODES (src/bzr_live/provision/adapters.py:48).
+        # BUG_ABSENT_CODES (src/bzr_live/provision/adapters.py).
         raise _Absent(101 if handle.isdigit() else 100)
 
     def _append_comment(self, bug_id: int, text: str) -> int:
@@ -258,7 +258,7 @@ class FakeBugzilla:
         self.comments[bug_id] = []
         self.attachments[bug_id] = []
         # Bugzilla stores the description as the bug's first comment and `bzr comment
-        # list` filters nothing out (src/bzr_live/replay/actions.py:286-291).
+        # list` filters nothing out (`BugCreateHandler.check_supported`).
         self._append_comment(bug_id, document["description"])
         self.mutations.append(("bug create", alias))
         return dict(self.bugs[bug_id])
@@ -339,7 +339,7 @@ class _Fixture(unittest.TestCase):
     def _process(self, scenario, run, command: str):
         """One replay process, shaped like the CLI's own.
 
-        src/bzr_live/replay/__main__.py:33-41 gives each run a fresh workspace directory
+        `main` in src/bzr_live/replay/__main__.py gives each run a fresh workspace directory
         and a fresh JournalStore. Both matter here: the store takes an exclusive flock, so
         a second run cannot open one the first still holds, and ReplayContext's file
         counter restarts at 1 in a fresh context, so a shared workspace would collide on
@@ -467,7 +467,7 @@ class ResponseLossTest(_Fixture):
         decrements remaining_time by logged work, so the declared value is not the
         server's final state -- so it can only ever reconcile as `retry`. The `advance` resolution
         needs an update whose every declared field reads back, and the fixture has none --
-        the same reason tests/test_replay.py:484-505 hand-builds one.
+        the same reason `_set_event` in tests/test_replay.py hand-builds one.
         """
         marker = "bzr-live:replay-demo:update-status"
         update = PlannedEvent(
@@ -513,7 +513,7 @@ class ResponseLossTest(_Fixture):
         # The operator-facing summary counts the recovery under its own name. Rolling
         # `resumed` into `executed` would tell someone recovering a killed run that this
         # run sent a mutation, when it sent none -- the misreading
-        # src/bzr_live/replay/engine.py:129-131 says the split exists to prevent. This
+        # `ReplayEngine._run` says the split exists to prevent. This
         # branch is the first thing in the repository producing a nonzero resumed count,
         # so nothing else pins it.
         self.assertEqual(
