@@ -12,15 +12,15 @@ only through a reconciliation's read-back, so its admission there
 the real `bzr` with the arguments it was given. When they include `--groups-add=restricted`
 and `bzr` succeeded, it discards the reply and exits non-zero; otherwise it passes the reply and
 status through. One smoke event sends that argument, so one reply is lost. The engine then settles
-that event from an authenticated `bug view` of the restricted bug.
+it from an authenticated `bug view`.
 
 A check after `replay` reopens the journal through `JournalStore`. It requires that one record
 was settled by reconciliation, that its output shows the bug in `restricted`, and that
 `estimated_time` and `remaining_time` are both floats. It prints both.
 All later stages use the real `bzr`.
 
-The README smoke section describes the new stage. ADR 0009 gets a dated note: its rejection of a
-live proof was about a script that gates no PR.
+The README smoke section describes the new stage. ADR 0009 gets a dated note answering its two
+grounds against a live proof: this script gates PRs, and it interrupts no process.
 
 Excluded: a live resume after a killed runner, a changed scenario digest, and a report of each
 read's auth mode. Nothing under `src/` or `scenarios/` changes.
@@ -50,9 +50,9 @@ read's auth mode. Nothing under `src/` or `scenarios/` changes.
 - Mode: focused-test. Contract: the check (Success 1, 3). `tests/smoke_scenario.sh`; red: a live
   run with the wrapper's match disabled exits non-zero at the check. Green:
   `BZR_LIVE_BZR=<v0.11.0> make smoke` on a reset fixture.
-- Mode: focused-test. Contract: later stages (Success 2); same green run. Red: not applicable to
-  unchanged stages.
-- Mode: focused-test. Contract: wrapper pass-through (failure model 2). A stub `bzr` run through
-  the generated wrapper; red: a wrapper that drops a failing status is caught.
+- Mode: focused-test. Contract: later stages (Success 2); same green run.
+- Mode: focused-test. Contract: wrapper pass-through (failure model 2). A one-off run of the
+  extracted wrapper over a stub `bzr`, under bash 5 and 3.2, recorded in the PR; red: a copy that
+  drops a failing status.
 - Mode: task-test-not-applicable. Surface: README and ADR prose (Success 4); no executable reads it
   except the README revision check, which runs unchanged in `make test`.
