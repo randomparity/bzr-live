@@ -90,10 +90,23 @@ group membership.
 - Mapping a group is non-destructive to existing bugs. Only `CONTROLMAPMANDATORY` sweeps
   bugs into a group and only `CONTROLMAPNA` sweeps them out (`Bugzilla/Product.pm:214-268`);
   `SHOWN` does neither, so a rerun over a populated fixture moves no bug.
-- Any user can restrict a bug to the group, but only members can see it afterwards. That is
-  the intended shape — it is what makes group visibility observable — and it means a
-  scenario that restricts a bug without giving its later readers membership will produce
-  invisibility, correctly.
+- Who may restrict a bug to the group depends on the write path, and only members can see it
+  through the group afterwards (a reporter or assignee, for one, can keep access by their
+  own route). That is the intended shape — it is what makes group visibility observable —
+  and it means a scenario that restricts a bug without giving its later readers membership
+  will produce invisibility, correctly.
+  - **Filing a new bug** needs no membership: `_check_groups` (`Bugzilla/Bug.pm:1851-1887`)
+    checks only `group_is_settable`, which these control values satisfy for a non-member.
+  - **Adding the group to an existing bug** does: `add_group` (`:3134-3171`) calls
+    `group_is_settable` and then, separately, refuses a non-member with
+    `group_restriction_not_allowed`. The exception is an update that also moves the bug to
+    another product, where a non-member may add the group unless its `othercontrol` there
+    is `CONTROLMAPNA`.
+
+  *Corrected 2026-12-24 (#62):* this bullet said any user can restrict a bug to the group.
+  `group_is_settable` alone suggests that, because it admits the group regardless of
+  membership, but it is not the only check on an existing bug. ADR 0006 records both paths
+  as measured.
 
 ## Considered & rejected
 
