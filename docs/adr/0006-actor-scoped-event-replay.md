@@ -142,6 +142,10 @@ bzr and leave no trace that bzr could not do it.
 same `bug update` call; an attachment's description gains `[<marker>] sha256=<hex>`. A set
 reconciles by comparison, so appending a marker to it would make the observed value differ
 from the declared one.
+An `attachment.update` that declares a description is the one exception (issue #78): it
+overwrites the text `bug.attach` stamped, so replay sends and compares the description with
+that attach event's marker and digest still appended, and measures the 255-byte ceiling on
+the same form.
 
 **A payload the boundary cannot express in one mutation is refused before any mutation.** A
 per-action supported-payload table runs with the pristine sweep and refuses `bug.create`

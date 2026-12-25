@@ -32,6 +32,10 @@ from bzr_live.scenario import (
 # Anchored to this file, not the CWD, matching tests/test_scenario_resources.py:13 and
 # tests/test_provision.py:29; the relative form only works from the repo root.
 FIXTURE = Path(__file__).parent / "fixtures" / "replay-scenario"
+# obsolete-notes' declared description, carrying what attach-notes stamped on the upload.
+MARKED_UPDATE = (
+    "Superseded triage notes [bzr-live:replay-demo:attach-notes] "
+    "sha256=1c3de69e1fd22119333e3a6d48da405836f124529f998519345e44c3edb564b6")
 
 
 def _state_root(stack: unittest.TestCase) -> Path:
@@ -258,19 +262,6 @@ class SupportedPayloadTest(unittest.TestCase):
             HANDLERS["bug.attach"].check_supported(event)
         self.assertIn("bytes", str(caught.exception))
 
-    def test_attachment_update_refuses_an_over_long_description(self) -> None:
-        # The same TINYTEXT column, reached by the second writer. Bugzilla applies no
-        # length validator here (Bugzilla/Attachment.pm:578-584) and disables strict
-        # sql_mode (Bugzilla/DB/MariaDB.pm:87-100), so an unchecked write is truncated
-        # by MariaDB and reported as success -- the shape AGENTS.md forbids.
-        event = self._event(
-            "attachment.update", obsolete=True, description="x" * 256)
-        with self.assertRaises(ReplayError) as caught:
-            HANDLERS["attachment.update"].check_supported(event)
-        self.assertIn("255", str(caught.exception))
-        self.assertIn("Bugzilla", str(caught.exception))
-        self.assertNotIn("(finding ", str(caught.exception))
-
     def test_attachment_update_without_a_description_is_supported(self) -> None:
         event = self._event("attachment.update", obsolete=True)
         self.assertIsNone(HANDLERS["attachment.update"].check_supported(event))
@@ -347,6 +338,13 @@ class BuildTest(unittest.TestCase):
 
     def _event(self, name: str):
         return next(event for event in self.scenario.events if event.name == name)
+
+    def test_attachment_update_keeps_the_attach_events_marker_and_digest(self) -> None:
+        self.context.adopt({"attachment:triage-notes": 7})
+        invocation = HANDLERS["attachment.update"].build(
+            self.context, self._event("obsolete-notes"))
+        self.assertIn(f"--summary={MARKED_UPDATE}", invocation.args)
+        self.assertEqual(invocation.positionals, ("7",))
 
     def test_comment_writes_the_body_to_a_private_file_with_the_marker(self) -> None:
         event = self._event("comment-triage")     # a bug.comment event in the fixture
@@ -798,12 +796,11 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(result.next_action, "advance")
 
     def test_attachment_update_reads_the_attachment_by_id(self) -> None:
-        # The summary must equal the description obsolete-notes declares, because
-        # reconcile compares it: build emits --summary=<description>, so a reply whose
-        # summary still held the old value is a declared change that did not commit.
+        # The summary must equal the marked form build sends, because reconcile compares
+        # it: a reply whose summary still held the old value is a declared change that did
+        # not commit.
         run = _FakeRun([
-            (0, {"id": 7, "summary": "Superseded triage notes", "is_obsolete": True},
-             None)])
+            (0, {"id": 7, "summary": MARKED_UPDATE, "is_obsolete": True}, None)])
         context = self._context(run)
         # The id table is keyed by the *attachment alias* the attach event declares
         # (`triage-notes`), not by the asset name (`notes`) -- the same distinction that
@@ -813,6 +810,15 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(result.next_action, "advance")
         self.assertEqual(run.calls[0]["argv"][-2:], ["--", "7"])
         self.assertIn("view", run.calls[0]["argv"])
+
+    def test_attachment_update_does_not_accept_the_bare_description(self) -> None:
+        run = _FakeRun([
+            (0, {"id": 7, "summary": "Superseded triage notes", "is_obsolete": True},
+             None)])
+        context = self._context(run)
+        context.adopt({"attachment:triage-notes": 7})
+        result = HANDLERS["attachment.update"].reconcile(context, self._obsolete_event())
+        self.assertEqual(result.next_action, "retry")
 
 
 class _FakeOpener:
@@ -998,6 +1004,45 @@ class EngineTest(_EngineFixture):
             "summary: 8 executed, 0 reconciled, 0 resumed, 0 already complete")
 
     # --- preconditions -----------------------------------------------------
+
+    def _redescribed(self, description: str):
+        update = self._event(self.scenario, "obsolete-notes")
+        postcondition = dict(update.expected_postcondition)
+        postcondition["values"] = dict(postcondition["values"], description=description)
+        update = dataclasses.replace(
+            update, expected_postcondition=freeze_planned(postcondition))
+        return dataclasses.replace(
+            self.scenario, events=(*self.scenario.events[:-1], update))
+
+    def test_an_attachment_update_is_measured_in_its_marked_form(self) -> None:
+        # Bugzilla applies no length validator to this TINYTEXT column and disables strict
+        # sql_mode, so an unchecked write is truncated by MariaDB and reported as success.
+        overhead = len(MARKED_UPDATE.encode()) - len("Superseded triage notes")
+        run = _FakeRun()
+        with self.assertRaises(ReplayError) as caught:
+            self._engine(run, self._redescribed("x" * (256 - overhead))).replay()
+        self.assertIn("256 bytes", str(caught.exception))
+        self.assertIn("Bugzilla", str(caught.exception))
+        self.assertNotIn("(finding ", str(caught.exception))
+        self.assertEqual(run.calls, [])
+        self.assertIsNone(self.store.read("create-checkout-race"))
+
+        run = _FakeRun(self._full_run_replies())
+        engine = self._engine(run, self._redescribed("x" * (255 - overhead)))
+        self.assertEqual(engine.replay()[-1], ("executed", "obsolete-notes"))
+
+    def test_resume_adopts_an_attachment_update_whose_reply_was_lost(self) -> None:
+        *earlier, update = self.scenario.events
+        ids = {"create-checkout-race": {"bug:checkout-race": 41},
+               "attach-notes": {"attachment:triage-notes": 7}}
+        for event in earlier:
+            self._completed(event, "advance", ids.get(event.name, ()))
+        self._in_flight(update)
+        run = _FakeRun([
+            (0, {"id": 7, "summary": MARKED_UPDATE, "is_obsolete": True}, None)])
+        self.assertEqual(
+            self._engine(run, self.scenario).resume()[-1], ("resumed", "obsolete-notes"))
+        self.assertEqual(len(run.calls), 1)
 
     def test_replay_refuses_a_non_empty_journal(self) -> None:
         scenario = self._trimmed()

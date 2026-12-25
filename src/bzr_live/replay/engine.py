@@ -95,6 +95,7 @@ class ReplayEngine:
             require_declared(self._scenario, through)
         for event in self._scenario.events:
             HANDLERS[event.action].check_supported(event)
+            HANDLERS[event.action].check_rendered(self._context, event)
         self._require_no_stray_records()
         latest: dict[str, _Record] = {}
         for event in self._scenario.events:
