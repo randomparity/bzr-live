@@ -6,47 +6,74 @@ than being routed around in the runner.
 
 Every entry names the `bzr` source that establishes it, at a commit, and says whether the
 behaviour was **observed** against a running fixture or **read** from source. An entry that
-has only been read is marked so. `make replay-smoke` is what produces the evidence to promote
-it: the script prints each probe's observed exit code and message, and a maintainer transcribes
-the result here. Today it probes D1 only and prints the remaining source-read entries by name
-as unprobed, because a probe whose syntax nobody has validated produces misleading evidence —
-so the absence of a probe line for an entry means it was not exercised, not that it passed.
+has only been read is marked so. The evidence comes from two places. `make replay-smoke`
+probes D1 and prints the exit code and message for a maintainer to transcribe here. It also
+prints a list of entries it does not probe; that says only that the script did not exercise
+them. The other entries were probed by hand, most recently in the v0.11.0 run described below.
 The script does not edit this file — the class of an entry is a judgement call, as D2 becoming
 G7 and the withdrawal of G8 both show.
 
-Citations are against `randomparity/bzr` at `b80303b7` unless stated otherwise. Before
-filing anything upstream, check it against `bzr`'s own `docs/adr/` and its open issues:
-two entries here started as defects and turned out to be an accepted decision (G7) and an
-already-filed one (D5).
+Each entry starts with a **Last reproduced** line: the revision its behaviour was last seen
+at, whether that was observed or read, and what a run at v0.11.0 (`5137b98f`) showed. "The
+v0.11.0 run" there means one run on 2026-12-24: Bugzilla 5.2+ on a fresh fixture, x86_64
+Linux, `scenarios/smoke` provisioned and replayed, then each finding probed by hand. That run
+did not use `--field` or `--field-json`; trying them is issue #85.
+
+The rest of an entry describes the finding as it was found. Its source citations are against
+`randomparity/bzr` at `b80303b7` unless it names another revision, and a dated measurement
+belongs to the revision beside it, not to v0.11.0. Before filing anything upstream, check it
+against `bzr`'s own `docs/adr/` and its open issues: two entries here started as defects and
+turned out to be an accepted decision (G7) and an already-filed one (D5).
+
+[Surface changes up to v0.11.0](#surface-changes-up-to-v0110) lists what else moved in `bzr`
+and what that does to this repository.
 
 | ID | Class | Summary | Upstream |
 |---|---|---|---|
-| [D1](#d1) | defect | A flag type name containing `-` is unparseable by `--flag` | [bzr#640](https://github.com/randomparity/bzr/issues/640) |
+| [D1](#d1) | defect, **fixed** | A flag type name containing `-` was unparseable by `--flag` | [bzr#640](https://github.com/randomparity/bzr/issues/640), fixed in v0.9.0 |
 | [G7](#g7) | design choice | An absent bug exits 4 with an API code, not 2 — `bzr` ADR 0015 forbids masking a server error | n/a |
-| [D3](#d3) | defect, **fixed** | `bug view` omits `groups`, `estimated_time` and `remaining_time` that Bugzilla returns | [bzr#641](https://github.com/randomparity/bzr/issues/641), closed by `a7f6ab70` |
-| [D4](#d4) | defect (unverified) | `bug create --from-json` `alias` silently no-ops where aliases are disabled | hold: unverified |
-| [D5](#d5) | defect | `rep_platform` is the wrong wire name; the field is `platform` | [bzr#621](https://github.com/randomparity/bzr/issues/621) |
-| [G1](#g1) | gap | `bug create --from-json` has no `estimated_time` / `remaining_time` | — |
+| [D3](#d3) | defect, **fixed** | `bug view` omitted `groups`, `estimated_time` and `remaining_time` that Bugzilla returns | [bzr#641](https://github.com/randomparity/bzr/issues/641), fixed in v0.9.0 |
+| [D4](#d4) | defect (unverified) | `bug create --from-json` `alias` silently no-ops where aliases are disabled; the round trip works here | hold: unverified |
+| [D5](#d5) | defect, **fixed** | `rep_platform` was the wrong wire name; the field is `platform` | [bzr#621](https://github.com/randomparity/bzr/issues/621), fixed in v0.9.0 |
+| [G1](#g1) | gap | The `bug create --from-json` document has no `estimated_time` / `remaining_time` | — |
 | [G2](#g2) | gap | `bug update` has no `--version` | — |
 | [G3](#g3) | gap | No `--reset-target-milestone`, though `--reset-assigned-to` exists | — |
-| [G4](#g4) | design choice | `cf_*` fields are excluded from create and update | — |
+| [G4](#g4) | design choice | `cf_*` fields are excluded from the create and update documents; since v0.10.0 `--field` accepts them | — |
 | [G5](#g5) | design choice | `--dupe-of` conflicts with `--status` and `--resolution` | — |
 | [G6](#g6) | gap | `--permissive` is rejected for a single bug ID | — |
 | [G9](#g9) | design choice | `bug create --from-json` silently defaults an omitted `version` to `unspecified` | — |
 | [G10](#g10) | gap | `bug update` addresses bugs by numeric id only, where `bug view` accepts aliases too | — |
-| [D6](#d6) | defect (fixed upstream) | `component view` reports `default_assignee: null` for a component Bugzilla says has one | fixed by `5fb99362` |
+| [D6](#d6) | defect, **fixed** | `component view` reported `default_assignee: null` for a component Bugzilla says has one | fixed in v0.9.0 by `5fb99362` |
 | [D7](#d7) | defect | `bug history` attributes a `comment_id` to a change that carried no comment | hold: recording only, filing declined |
-| [D8](#d8) | defect | The auth probe concludes header auth works when it does not, so REST reads run effectively unauthenticated | [bzr#713](https://github.com/randomparity/bzr/issues/713) |
-| [D9](#d9) | defect | On Bugzilla >= 5.1 the auto-detected `rest` mode never takes the XML-RPC path `bzr` documents as the only one returning a full comment thread or attachment `data` | [bzr#714](https://github.com/randomparity/bzr/issues/714) |
+| [D8](#d8) | defect, **fixed** | The auth probe concluded header auth works when it does not, so REST reads ran effectively unauthenticated | [bzr#713](https://github.com/randomparity/bzr/issues/713), fixed in v0.10.0 |
+| [D9](#d9) | comments: defect, **fixed**; attachment `data`: design choice | On Bugzilla >= 5.1 the default `rest` mode lost private comments, and `attachment list` returns no `data` | [bzr#714](https://github.com/randomparity/bzr/issues/714), closed in v0.10.0 |
 | [G11](#g11) | gap | No command makes a bug group settable on a product, because Bugzilla's WebService does not expose group controls at all | — |
-| [D11](#d11) | defect | The alternate-auth retry is judged by HTTP status alone, so a policy refusal that is also 401 is discarded and surfaces as `410 "You must log in"` | [bzr#715](https://github.com/randomparity/bzr/issues/715) |
-| [D12](#d12) | defect | `bug links` reports a group-restricted bug as not found to a member who can read it through `bug view`, because its REST arm reads Bugzilla's search endpoint, which filters silently | [bzr#719](https://github.com/randomparity/bzr/issues/719) |
+| [D11](#d11) | defect, **fixed** | The alternate-auth retry was judged by HTTP status alone, so a policy refusal that is also 401 surfaced as `410 "You must log in"` | [bzr#715](https://github.com/randomparity/bzr/issues/715), fixed in v0.10.0 |
+| [D12](#d12) | defect, **fixed** | `bug links` reported a group-restricted bug as not found to a member who can read it through `bug view` | [bzr#719](https://github.com/randomparity/bzr/issues/719), fixed in v0.10.0 |
+
+## Surface changes up to v0.11.0
+
+Changes to what `bzr` accepts or prints, from `b80303b7` to v0.11.0, that touch something an
+entry or this repository mentions. *Read from source, except where marked observed.*
+
+| Change | Commit, first release | Effect here |
+|---|---|---|
+| Output schema `2.0.0` at `b80303b7`, `2.0.1` at `63abb94e`, `2.1.0`, then `3.0.0` in v0.9.0, `3.0.8` in v0.10.0 and `3.0.10` in v0.11.0 (the last observed). The major bump is the removal of `rep_platform` ([D5](#d5)). | `f6696714`, v0.9.0 | None. Nothing in `src/` or `scripts/` reads the version, and no code reads `rep_platform`. |
+| `component update` removed, then restored for servers that advertise the `RedHat` extension. Against this fixture it is refused with exit 15 (observed). | removed `3abd56b5`, v0.9.0; restored `055f8dc1`, v0.10.0 | None. The provisioner calls only `component view` and `component create`. |
+| The create document tells an omitted `groups` from an empty one: `[]` is now sent, where it used to be dropped (a dry run at v0.11.0 shows the key). | `7c11fd9e`, v0.9.0 | None. Replay writes `groups` only when the scenario declares at least one. |
+| `--field KEY=VALUE` and `--field-json` on `bug create` and `bug update`. Names `bzr` models, which include those in [G1](#g1) to [G3](#g3), are accepted without a lookup; others, including `cf_*`, are checked against the server's field catalogue. | `a668f7f9`, v0.10.0 | Not used yet. They may reach [G1](#g1) to [G4](#g4); issue #85 owns trying them. |
+| `bug update --platform`. | `cbf48b93`, v0.9.0 | None. The scenario contract has no platform field. |
+| `bug links` on a missing or unreadable bug exits 4 with API code 101 or 102, not 2 (observed). | `2c138d5a`, v0.10.0 | None. The verifier refuses on either; see [G7](#g7) and [D12](#d12). |
 
 ---
 
 ## D1
 
-**A flag type name containing `-`, `+`, `?` or `X` cannot be addressed.** *Observed against
+**Last reproduced:** `b80303b7`, observed. Fixed in v0.9.0. Run at v0.11.0 against a server
+with no such flag type: the name now reaches Bugzilla, which answers that it does not exist.
+Setting a hyphenated flag type that does exist has not been tried.
+
+**A flag type name containing `-`, `+`, `?` or `X` could not be addressed.** *Observed against
 the running fixture by `make replay-smoke` (Bugzilla 5.2+, bzr `b80303b7`): `--flag=needs-info?`
 exits 7 with `invalid flag 'needs-info?': requestee must be in parentheses`, the message this
 entry predicted from source verbatim.*
@@ -65,29 +92,39 @@ both legal upstream and legal in a scenario. Affects `bug update --flag`,
 A name is unambiguous if the status character is taken from the **end** rather than the
 start, since the status is always the last character or immediately precedes `(`.
 
-**Upstream.** [bzr#640](https://github.com/randomparity/bzr/issues/640), with the
-end-anchored parse as the suggested fix.
+**Upstream. Fixed.** [bzr#640](https://github.com/randomparity/bzr/issues/640), closed by
+PR #643 (`dbeb0e36`), which takes the status from the end as suggested above. It is an
+ancestor of `63abb94e` and first released in v0.9.0. The exit 7 above therefore belongs to
+`b80303b7` only: the same probe exits 4 at `63abb94e` and at v0.11.0, with `api_code` 51,
+"There is no flagtype named 'needs-info'", which is Bugzilla's answer for a name it received
+whole.
 
-**What the fixture does.** Refuses the payload as a precondition, before any mutation,
-naming this entry. `tests/replay_smoke.sh` probes the live behaviour and prints the exit code
+**What the fixture does.** Still refuses the payload as a precondition, before any mutation,
+naming this entry. Issue #85 owns dropping the refusal, once a declared hyphenated flag type
+has been set live. `tests/replay_smoke.sh` probes the live behaviour and prints the exit code
 and message for transcription here.
 
 ## G7
+
+**Last reproduced:** v0.11.0, observed: `bug view 999999999` exits 4 with `api_code` 101, and
+an unknown alias exits 4 with `api_code` 100.
 
 **An absent bug exits 4 with an API code rather than 2.** *Observed, in `bzr`'s own
 functional suite. Deliberate — see below.*
 
 `bzr --json bug view 999999999` exits **4** with `api_code` 101, asserted against a live
-Bugzilla at `tests/functional/phases/08e-bugs-restricted-access.sh:289-292`. The alias form
-answers `api_code` 100.
+Bugzilla at `tests/functional/phases/08e-bugs-restricted-access.sh:289-292` (`:525-527` at
+v0.11.0). The alias form answers `api_code` 100. From v0.10.0 `bug links` does the same:
+at v0.11.0 a missing bug exits 4 with `api_code` 101 there too, where older revisions
+exited 2. Exit 2 with a structured `not_found` still comes from reads such as `product view`.
 
-`bzr` defines `EXIT_CODE_NOT_FOUND = 2` and produces `BzrError::NotFound` only when a
-request succeeds and `data.bugs` comes back empty (`src/client/resources/bug.rs`). A 404
-carrying a Bugzilla error body becomes `BzrError::Api { code }` → exit 4
-(`src/client/response.rs`, `src/error.rs`). The taxonomy to do better already exists in the
-same tree: `src/error.rs` names 100/101/102 as the `Bug.get` per-resource codes, and
-`src/client/response.rs:549-550` maps `100 if !numeric => NotFoundAlias` and
-`101 if numeric => NotFoundId` — but only on the adjacency path, not on `bug view`.
+`bzr` defines `EXIT_CODE_NOT_FOUND = 2` and produces `BzrError::NotFound` only when a request
+succeeds and `data.bugs` comes back empty (`src/client/resources/bug.rs`). A 404 carrying a
+Bugzilla error body becomes `BzrError::Api { code }` → exit 4 (`src/client/response.rs`,
+`src/error.rs`). The taxonomy to do better already exists in the same tree: `src/error.rs`
+names 100/101/102 as the `Bug.get` per-resource codes, and `src/client/response.rs:549-550`
+(`:591-592` at v0.11.0) maps `100 if !numeric => NotFoundAlias` and `101 if numeric =>
+NotFoundId` — but only on the adjacency path, not on `bug view`.
 
 The consequence for a caller is that "this bug does not exist" and "the server rejected the
 request" are the same exit code, distinguishable only by parsing `api_code` out of stderr.
@@ -110,6 +147,9 @@ rejected this" share an exit code, separable only by reading `api_code` off stde
 
 ## D3
 
+**Last reproduced:** `0.8.2`, read. Fixed in v0.9.0. Run at v0.11.0: `bug view` of an
+unrestricted bug returned all three fields.
+
 **`bug view` did not serialize `groups`, `estimated_time` or `remaining_time`.**
 *Read from source. Fixed upstream in `a7f6ab70`; the description below is of the defect as
 found, on `0.8.2`.*
@@ -126,15 +166,13 @@ the two time fields via `--estimated-time`/`--remaining-time` — so each is a *
 field: no caller can read back what it wrote, and no caller can compute an add/remove delta
 for `groups` from server state.
 
-**Upstream. Fixed.** [bzr#641](https://github.com/randomparity/bzr/issues/641), filed as
-part of the conformance epic [bzr#616], is closed by `a7f6ab70`
-(*fix(bug): expose group and time fields in bug views*, PR #646, branch
-`feat/bug-view-read-fields-641`). It adds `Groups`, `EstimatedTime` and `RemainingTime` to
-`BugField` (`src/types/bug/fields.rs`) and to the `Bug` serializer, so all three are
-readable through `bug view --fields` from that commit on. `a7f6ab70` is an ancestor of
-`63abb94e`, the revision `README.md` proves `make smoke` at, so the defect does not
-reproduce at any revision this repository supports. It still reproduces on the `0.8.2`
-release, which is what the homebrew binary is.
+**Upstream. Fixed.** [bzr#641](https://github.com/randomparity/bzr/issues/641), filed as part
+of the conformance epic [bzr#616], is closed by `a7f6ab70` (*fix(bug): expose group and time
+fields in bug views*, PR #646), first released in v0.9.0. It adds `Groups`, `EstimatedTime`
+and `RemainingTime` to `BugField` (`src/types/bug/fields.rs`) and to the `Bug` serializer, so
+all three are readable through `bug view --fields` from that commit on. `a7f6ab70` is an
+ancestor of `63abb94e`, the revision `README.md` proves `make smoke` at, so the defect does
+not reproduce at any revision this repository supports.
 
 **What still depends on the defect — nothing, for `groups`.** `src/bzr_live/verify/`
 asserts `groups` and `estimated_time` rather than waiving them, because it runs at the
@@ -154,9 +192,9 @@ read draws HTTP 401 and `bzr`'s alternate-auth retry recovers it, which is the m
 `bug_access_denied` maps to `STATUS_NOT_AUTHORIZED`
 (`Bugzilla/WebService/Constants.pm:270`).
 
-**The fix is sufficient for `groups` and not for the time fields**, which is the
+**At `63abb94e` the fix was sufficient for `groups` and not for the time fields**, which is the
 correction issue #20's first live run forced. `bzr` does serialize `estimated_time` from
-`a7f6ab70` on; Bugzilla withholds it, gating the time-tracking fields on
+`a7f6ab70` on; Bugzilla withheld it, gating the time-tracking fields on
 `timetrackinggroup` and omitting them from an otherwise-**successful 200** for a caller
 that has not cleared it. No error status, so nothing fires the retry that rescues
 `groups`. The one exception is worth stating because this repository can now reach it: on
@@ -169,29 +207,49 @@ Related but distinct from that epic's own entries: entry 10 (bzr#623) covers
 covers the `platform` naming on read and write. Neither covers the read-side omission of
 these three fields.
 
-**What the fixture does.** Executes a declared `groups` set on `bug.update` as an
-add/remove delta against observed state and confirms it by set comparison, exactly as it
-does `cc` and `keywords`. Treats `estimated_hours` and `remaining_hours` as fields that
-never confirm and therefore always re-apply — on two distinct grounds, neither of them
-this entry: Bugzilla withholds `estimated_time` from an unauthenticated read ([D8](#d8)),
-and decrements `remaining_time` by logged work so the declared value is never the final
-state. See ADR 0006.
+**What the fixture does.** Executes a declared `groups` set on `bug.update` as an add/remove
+delta against observed state and confirms it by set comparison, exactly as it does `cc` and
+`keywords`. Treats `estimated_hours` and `remaining_hours` as fields that never confirm and
+therefore always re-apply — on two distinct grounds, neither of them this entry: Bugzilla
+withholds `estimated_time` from an unauthenticated read ([D8](#d8), fixed in v0.10.0; the
+replay rule has not been revisited), and decrements `remaining_time` by logged work so the
+declared value is never the final state. See ADR 0006.
 
 ## D5
 
-**`rep_platform` is the wrong wire name; Bugzilla calls the field `platform`.**
-*Already filed upstream: [bzr#621](https://github.com/randomparity/bzr/issues/621), open,
-part of the conformance epic [bzr#616](https://github.com/randomparity/bzr/issues/616).*
+**Last reproduced:** `b80303b7`, read. Fixed in v0.9.0. Run at v0.11.0: `bug view` returns
+`platform`, and `rep_platform` is refused or ignored on each surface probed below.
 
-`bzr` names the hardware field `rep_platform` throughout, while Bugzilla emits and accepts
+**`rep_platform` was the wrong wire name; Bugzilla calls the field `platform`.** *Read from
+source.*
+
+`bzr` named the hardware field `rep_platform` throughout, while Bugzilla emits and accepts
 `platform`. On the read path a non-empty `include_fields` list containing `rep_platform`
-does not merely fail to match — it suppresses the `platform` key the server would otherwise
-return. `JsonCreateBug` (`src/commands/bug/create_json.rs`) carries the same `rep_platform`
+did not merely fail to match: it suppressed the `platform` key the server would otherwise
+return. `JsonCreateBug` (`src/commands/bug/create_json.rs`) carried the same `rep_platform`
 name on the create path.
+
+**Upstream. Fixed.** [bzr#621](https://github.com/randomparity/bzr/issues/621), part of the
+conformance epic [bzr#616], is closed by PR #649 (`cbf48b93`), which renamed the field and
+kept the old name as an alias. PR #655 (`f6696714`) then removed the alias. Both are first
+released in v0.9.0. The removal is breaking, on five surfaces:
+
+- `--rep-platform` on `bug create` and `bug clone`; only `--platform` is left. At v0.11.0 the
+  old flag is a usage error on `bug create`, exit 2 (observed).
+- `rep_platform` in `schemas/bug-create-input.json` and `schemas/bug.json`. A create document
+  carrying it is refused as an unknown field, exit 7 (observed at v0.11.0).
+- `rep_platform` as a field name (`BugField::Platform`, `src/types/bug/fields.rs`).
+  `--fields=id,rep_platform` warns "ignoring unknown field(s)", drops it and exits 0 (observed
+  at v0.11.0).
+- The `rep_platform` key in `bug view` output. The serializer now emits `platform` only.
+- The output schema major version, `2.1.0` to `3.0.0`.
+
+Nothing here depended on the old name: replay sends no platform value
+(`tests/test_replay.py` asserts that), and the verifier requests neither name.
 
 **Why this matters here.** An earlier draft of ADR 0006 had replay inject a fixed
 `op_sys`/`rep_platform` pair into every create document, to satisfy an installation that
-declares no defaults. That would have sent a field name bzr already has an open defect
+declares no defaults. That would have sent a field name bzr already had an open defect
 about, to make a run appear to succeed. The fixture now sets `defaultplatform` and
 `defaultopsys` in `containers/bugzilla/checksetup_answers.txt` instead, and the create
 document carries only what the scenario declared.
@@ -200,7 +258,11 @@ document carries only what the scenario declared.
 
 ## D4
 
-**A declared `alias` may be silently discarded rather than reported.** *Unverified here.*
+**Last reproduced:** never; the upstream claim is read only. Run at v0.11.0, with aliases
+enabled: the round trip works, so the discarded alias does not occur on this fixture.
+
+**A declared `alias` may be silently discarded rather than reported.** *Unverified:
+the claim is about a server with aliases disabled, which this fixture is not.*
 
 `bzr`'s own functional suite records, in the header comment of
 `tests/functional/phases/08c-bugs-create-fields.sh`, that "`--alias` is intentionally not
@@ -209,9 +271,10 @@ no-ops." A declared field that is accepted, ignored, and reported as success is
 indistinguishable from one that was applied.
 
 This fixture enables aliases (`containers/bugzilla/checksetup_answers.txt` sets
-`$answer{'usebugaliases'} = 1`), so the round-trip is expected to work here — but that is an
-inference from a parameter, not an observation, and the failure mode if it is wrong is a
-duplicate bug on resume rather than a refusal.
+`$answer{'usebugaliases'} = 1`), and the round trip works: at v0.11.0 a bug created with a
+declared alias is returned by `bug view <alias>`, and a second create declaring the same alias
+exits 4 with `api_code` 103, "Bug 1 has already taken the alias". If that ever stopped being
+true, the failure would be a duplicate bug on resume rather than a refusal.
 
 **What the fixture does.** `tests/replay_smoke.sh` asserts the round-trip against the live
 fixture. If it fails, ADR 0006 records the fallback: reconcile creates by a namespaced
@@ -219,43 +282,74 @@ marker in the description.
 
 ## G1
 
-**`bug create --from-json` has no `estimated_time` or `remaining_time`.** *Read from source.*
+**Last reproduced:** v0.11.0, observed: a create document carrying either field exits 7 with
+"unknown field", before any request.
+
+**The `bug create --from-json` document has no `estimated_time` or `remaining_time`.**
 
 `JsonCreateBug` (`src/commands/bug/create_json.rs`) sets `#[serde(deny_unknown_fields)]` and
 declares neither, so a document carrying them is rejected outright. Bugzilla's `Bug.create`
 accepts both, and `bzr bug update` offers `--estimated-time` and `--remaining-time`, so the
-capability exists everywhere except the one path that would set it at creation time.
+capability was missing only from the path that would set it at creation time.
 
-**What the fixture does.** Refuses the payload as a precondition, naming this entry.
+Since v0.10.0 `bug create` also takes `--field` and `--field-json`, and
+`src/types/bug/fields.rs` lists both names among those it accepts. So the values may now be
+expressible beside the document. *Read, not run;* issue #85 owns trying it.
+
+**What the fixture does.** Refuses the payload as a precondition, naming this entry, until #85
+settles that.
 
 ## G2
 
-**`bug update` has no `--version`.** *Read from source.*
+**Last reproduced:** v0.11.0, observed: `bug update 1 --version=v1` exits 2 with "unexpected
+argument", and an update document carrying `version` exits 7 with "unknown field".
+
+**`bug update` has no `--version`.**
 
 `UpdateArgs` (`src/cli/bug/update.rs`) declares `--target-milestone` but no version flag,
-while Bugzilla's `Bug.update` accepts `version`. A bug's version can be set at creation and
-never changed thereafter.
+while Bugzilla's `Bug.update` accepts `version`. At `b80303b7` a bug's version could be set at
+creation and never changed thereafter.
 
-**What the fixture does.** Refuses a declared `version` on `bug.update`, naming this entry.
+Since v0.10.0 `bug update --field version=…` may do it: `version` is among the names
+`src/types/bug/fields.rs` lists. *Read, not run;* issue #85 owns trying it.
+
+**What the fixture does.** Refuses a declared `version` on `bug.update`, naming this entry,
+until #85 settles that.
 
 ## G3
 
-**No `--reset-target-milestone`, though the reset pattern exists.** *Read from source.*
+**Last reproduced:** v0.11.0, observed: `--reset-target-milestone` exits 2 with "unexpected
+argument", and an update document with `"target_milestone": null` exits 7 with "no fields to
+update".
+
+**No `--reset-target-milestone`, though the reset pattern exists.**
 
 `UpdateArgs` offers `--reset-assigned-to` and `--reset-qa-contact` but no equivalent for the
-target milestone, so a milestone can be set and changed but not cleared.
+target milestone, so a milestone can be set and changed but not cleared that way.
+
+Since v0.10.0 `--field target_milestone=` sends an empty string, which `bzr` documents as
+clearing a field. Whether Bugzilla accepts an empty milestone has not been checked; issue #85
+covers it.
 
 **What the fixture does.** Refuses a declared null `milestone` on `bug.update`, naming this
 entry.
 
 ## G4
 
-**`cf_*` fields are excluded from create and update by design.** *Read from source.*
+**Last reproduced:** v0.11.0, observed for the create document, which exits 7 with "unknown
+field" for `cf_risk`. The `--field` route added in v0.10.0 was read, not run.
 
-`JsonCreateBug`'s doc comment states that `deny_unknown_fields` "keeps undesigned `cf_*`
-custom-field writes (issue #283) out of this path". This is a deliberate choice upstream,
-not a defect, and it is the one gap epic #1 already authorizes a workaround for: a single
-stock-REST route for per-bug custom-field assignment.
+**`cf_*` fields are excluded from the create and update documents by design.**
+
+At `b80303b7` `JsonCreateBug`'s doc comment states that `deny_unknown_fields` "keeps
+undesigned `cf_*` custom-field writes (issue #283) out of this path". This is a deliberate
+choice upstream, not a defect, and it is the one gap epic #1 already authorizes a workaround
+for: a single stock-REST route for per-bug custom-field assignment.
+
+The documents still exclude them, but the commands no longer do. `a668f7f9` (v0.10.0) added
+`--field` and `--field-json` to `bug create` and `bug update` for `cf_*` fields, checked
+against the server's own field catalogue (`bzr` ADR 0053). If that works against this fixture,
+the authorized REST route is no longer needed. Issue #85 owns finding out.
 
 **What the fixture does.** Routes `bug.custom-field-set` through that authorized REST call,
 and refuses `custom_fields` inside a `bug.create` payload so each event stays one observable
@@ -263,7 +357,10 @@ mutation.
 
 ## G5
 
-**`--dupe-of` conflicts with `--status` and `--resolution`.** *Read from source.*
+**Last reproduced:** v0.11.0, observed: either pairing exits 2 as a usage error. An update
+document pairing `dupe_of` with `status` exits 7.
+
+**`--dupe-of` conflicts with `--status` and `--resolution`.**
 
 Both flags carry `#[arg(long, conflicts_with = "dupe_of")]` (`src/cli/bug/update.rs`), and
 `--dupe-of`'s own documentation explains why: "Bugzilla handles the status/resolution
@@ -275,7 +372,10 @@ wrong.
 
 ## G6
 
-**`--permissive` is rejected for a single bug ID.** *Read from source.*
+**Last reproduced:** v0.11.0, observed: `bug view --permissive 1` exits 7 with the message
+below.
+
+**`--permissive` is rejected for a single bug ID.**
 
 `bug view` errors with "--permissive only meaningful with multiple IDs"
 (`src/commands/bug/view.rs`), and a single ID short-circuits to `view_single` before the
@@ -290,27 +390,37 @@ answer for one bug.
 
 ## G9
 
-**`bug create --from-json` silently defaults an omitted `version` to `"unspecified"`.**
-*Read from source. Deliberate.*
+**Last reproduced:** v0.11.0, observed: a create document with no `version` exited 0, and the
+new bug's version is `unspecified`.
 
-`JsonCreateBug::into_params` (`:131`) renders
-`version: self.version.unwrap_or_else(|| "unspecified".to_string())`
-(`src/commands/bug/create_json.rs:150`), and the struct's own doc comment declares the
-behaviour: "`component`, and `summary` are required; `version` defaults to `\"unspecified\"`"
-(`:129-130`). It is documented, so it is a design choice rather than a defect, and no issue
-is filed.
+**`bug create --from-json` silently defaults an omitted `version` to `"unspecified"`.**
+*Deliberate.*
+
+`JsonCreateBug::into_params` (`:131`, `:176` at v0.11.0) renders `version:
+self.version.unwrap_or_else(|| "unspecified".to_string())`
+(`src/commands/bug/create_json.rs:150`, `:196` at v0.11.0), and the struct's own doc comment
+declares the behaviour: "`component`, and `summary` are required; `version` defaults to
+`\"unspecified\"`" (`:129-130`, `:174-175` at v0.11.0). It is documented, so it is a design
+choice rather than a defect, and no issue is filed.
 
 It is recorded anyway, because it is the one place where **bzr itself** does what `AGENTS.md`
-forbids this fixture from doing: it sends the server a value the caller never declared. A
-Bugzilla product that declares no `unspecified` version — which the fixture's provisioned
-products do not — will reject the create, and a product that happens to declare one will
-accept a bug whose version no scenario ever stated.
+forbids this fixture from doing: it sends the server a value the caller never declared.
+
+An earlier version of this entry said the fixture's products have no `unspecified` version, so
+the create would be rejected. That was wrong. `bzr product create` makes the same substitution
+when `--version` is omitted (`src/commands/product/create.rs:76` at v0.11.0), and the
+provisioner omits it, so each product it creates has an `unspecified` version that no scenario
+declared. The create is accepted, and the bug carries a version nobody stated.
 
 **What the fixture does.** Refuses a declared null `version` on `bug.create` as a
 precondition, naming this entry. An omitted `version` is a scenario-contract question rather
 than a bzr one and is settled by the loader.
 
 ## G10
+
+**Last reproduced:** v0.11.0, observed: `bug update` with an alias exits 2 with "invalid digit
+found in string", while `bug view` with one succeeds. An update document with an alias as `id`
+exits 7.
 
 **`bug update` addresses bugs by numeric id only, where `bug view` accepts aliases too.**
 *Read from source, at `63abb94e`.*
@@ -328,12 +438,16 @@ the asymmetry is invisible from either command's help alone: a caller who learns
 `bug view` that aliases work has no reason to expect `bug update` to differ.
 
 **What the fixture does.** The replay engine never met this, because
-`BugUpdateHandler.build` (`src/bzr_live/replay/actions.py:368-370`) already resolves the
+`BugUpdateHandler.build` (`src/bzr_live/replay/actions.py`) already resolves the
 target to a numeric id from the journal. `tests/smoke_scenario.sh`'s checkpoint probe reads
 the id back from a `bug view` addressed by the declared alias and then mutates by that id,
 rather than addressing `bug update` by alias.
 
 ## D6
+
+**Last reproduced:** `ae39fbd8` (0.8.2), observed. Fixed in v0.9.0. Run at v0.11.0:
+`component view -- checkout cart` returned `"default_assignee": "triager@example.test"`, and
+provisioning read every component back.
 
 **`component view` reports `default_assignee: null` for a component Bugzilla says has one.**
 *Observed against a running fixture.*
@@ -353,27 +467,30 @@ So this is a **read-side wire-name mismatch**, the same shape as [D5](#d5) and c
 to [D3](#d3): a value that can be written but not read back, which makes a declared component
 default assignee unverifiable through `bzr` alone.
 
-**Upstream.** Already fixed. `5fb99362` ("fix(component): accept Bugzilla default assignee
-key") adds `alias = "default_assigned_to"` to the field; the alias is present at `b9d779ef`
-and absent at `ae39fbd8`. Nothing to file.
+**Upstream. Fixed**, first released in v0.9.0. `5fb99362` ("fix(component): accept Bugzilla
+default assignee key") adds `alias = "default_assigned_to"` to the field; the alias is present
+at `b9d779ef` and absent at `ae39fbd8`. Nothing to file.
 
 **What the fixture does.** Nothing — the scenario keeps declaring `default_assignee` on all
-four components, because the field is honest and the defect is the finding. The provisioner
-refuses the readback with
-`component:cart differs in declared field 'default_assignee': declared '…', observed None`,
-which is correct behaviour: it cannot confirm what it wrote. `5fb99362` is where this defect
-stops; it is not a proven floor for `make smoke`, because that revision still declares output
-schema `0.6.1` while `src/bzr_live/replay/actions.py` is written against `b80303b7`, which
-declares `2.0.0`. `README.md` states the distinction. This entry is why
-`tests/smoke_scenario.sh` prints
-the `bzr` revision as its first line: the same scenario passes or fails on that revision
-alone, and an entry recorded against the wrong one would be a false report.
+four components, because the field is honest and the defect is the finding. On a `bzr` without
+the fix the provisioner refuses the readback with `component:cart differs in declared field
+'default_assignee': declared '…', observed None`, which is correct behaviour: it cannot
+confirm what it wrote. `5fb99362` is where this defect stops; it is not a proven floor for
+`make smoke`, because that revision still declares output schema `0.6.1` while
+`src/bzr_live/replay/actions.py` is written against `b80303b7`, which declares `2.0.0`.
+`README.md` states the distinction. This entry is why `tests/smoke_scenario.sh` prints the
+`bzr` revision as its first line: the same scenario passes or fails on that revision alone,
+and an entry recorded against the wrong one would be a false report.
 
 ## D9
 
+**Last reproduced:** missing private comments: `63abb94e`, observed; fixed in v0.10.0 with
+[D8](#d8). Run at v0.11.0: bug 7's thread came back complete and identical in both modes.
+Missing attachment `data`: v0.11.0, observed, and now a documented design choice.
+
 **On Bugzilla 5.1 and above, `bzr`'s auto-detected `rest` mode never takes the XML-RPC path
-its own source documents as the only one that returns a full comment thread or an
-attachment body.**
+its own source documented as the only one that returns a full comment thread or an attachment
+body.** The dispatch is unchanged at v0.11.0; what changed is described under *Upstream*.
 *Read from source and confirmed live at `bzr 0.8.3-dev (63abb94e)` against this fixture
 (Bugzilla `5.2+`), 2026-09-02.*
 
@@ -418,7 +535,7 @@ returns it with `is_private: true`. So the divergence is not confined to `attach
 it is confined to the two reads whose doc comments name XML-RPC as their only correct path,
 which is exactly the pair this entry is about.
 
-**Defect, not design choice.** The version mapping is deliberate and reasonable on its own;
+**Classed as a defect when found.** The version mapping is deliberate and reasonable on its own;
 what makes this a defect is that the two call sites document XML-RPC as the *only* correct
 path for their data and then dispatch through a gate that silently excludes it. A caller
 gets a reply that is well-formed, successful, and quietly missing the field it asked about.
@@ -428,14 +545,15 @@ objects."
 
 **What the fixture does.** The verifier passes `--api hybrid` on its `comment list` and
 `attachment list` reads and on no others (`src/bzr_live/verify/observed.py`), under an
-operator decision taken on 2026-09-02. This is not a workaround and not a substitution:
-`--api hybrid` is `bzr`'s own documented setting for this case. Its `--api` help text says
-that under `hybrid` "comments and attachments use XML-RPC first to preserve private-data
-behavior", and that the auto-detected default is "`hybrid` for 5.0.x, `rest` for >= 5.1".
-The flag configures the client for the data being read; it injects no value the scenario
-did not declare and swaps no command for another. Without it the chartered
-comment-visibility and attachment-checksum criteria are both unreachable and would have to
-be reported `unverifiable` against this entry.
+operator decision taken on 2026-09-02. This is not a workaround and not a substitution: `--api
+hybrid` is `bzr`'s own documented setting for this case. Its `--api` help text says that under
+`hybrid` "comments and attachments use XML-RPC first to preserve private-data behavior", and
+that the auto-detected default is "`hybrid` for 5.0.x, `rest` for >= 5.1". At v0.11.0 the help
+gives a different reason, that XML-RPC "carries the API key in the request body", and still
+names those two reads. The flag configures the client for the data being read; it injects no
+value the scenario did not declare and swaps no command for another. At `63abb94e` the
+chartered comment-visibility and attachment-checksum criteria are both unreachable without it.
+At v0.11.0 only the attachment checksum still needs it.
 
 The three reads that keep the default do so because they are byte-identical across the two
 modes, as measured above — the records should not be read as saying every read changed.
@@ -447,12 +565,27 @@ reads: `--api hybrid` makes `bzr` *attempt* XML-RPC, and the package makes the f
 to REST on the transport failure and the data is lost again — which is what
 `check_comment_transport` (`src/bzr_live/verify/runner.py`) refuses on, naming the package.
 
-**Upstream.** [bzr#714](https://github.com/randomparity/bzr/issues/714), filed 2026-09-06 on
+**Upstream. Closed**, first released in v0.10.0, by two changes:
+
+- Comments: the real cause was the auth method, not the transport. REST returns private
+  comments whenever the server honours the credential, so the [D8](#d8) fix (PR #731) restored
+  them. PR #732 (`dcaf259f`) changed no behaviour; it corrected the doc comments quoted above
+  (`bzr` ADR 0059).
+- Attachment `data`: the corrected comment on `get_attachments` says the REST arm omits it "by
+  design (`exclude_fields`) — a payload optimisation, not filtering". The old comment
+  contradicting the code was the ground for calling this a defect, so this half is now a
+  **design choice**.
+
+[bzr#714](https://github.com/randomparity/bzr/issues/714) was filed 2026-09-06 on
 the operator's authorization. The issue puts the contradiction as this entry does: the two call
 sites document XML-RPC as their only complete source, and the dispatch gate excludes it on every
 Bugzilla the fixture targets.
 
 ## D7
+
+**Last reproduced:** v0.11.0, observed on the same bug: its `cf_subsystem` and `cf_risk` rows
+both carry `comment_id` 31, the `worktime-inv-tax` comment. It needs a comment and a separate
+field change by one actor in the same second, so a run without that coincidence does not show it.
 
 **`bug history` attributes a `comment_id` to a change that carried no comment.**
 *Observed against the running fixture, 2026-09-02, with `bzr 0.8.3-dev (63abb94e)` — the
@@ -478,11 +611,12 @@ through a different call — confirmed by `bzr --json comment list 12`, where id
 that posts no comment at all, so the correct `comment_id` for both rows is null. The three
 earlier records on the same bug correlate correctly to null.
 
-The correlation key is `who` plus a second-resolution timestamp, which is not unique: any
-two changes by one actor in the same second collide, and how often that happens is a
+The correlation key is `who` plus a second-resolution timestamp, which is not unique: a
+comment and any other change by one actor in the same second collide, and how often that happens is a
 property of how fast the replay ran rather than of the data.
 
-**Class: defect.** The doc comment states a guarantee the implementation does not provide.
+**Class: defect.** The doc comment states a guarantee the implementation does not provide. Both
+are unchanged at v0.11.0 (`src/commands/bug/history.rs:70-75`).
 
 **Upstream.** Not filed. The operator declined filing this on `randomparity/bzr` on
 2026-09-02 and authorized recording only.
@@ -491,6 +625,10 @@ property of how fast the replay ran rather than of the data.
 this is a recorded finding rather than a blocker.
 
 ## D8
+
+**Last reproduced:** `63abb94e`, observed. [D12](#d12), which depends on it, was still observed
+at v0.9.0. Fixed in v0.10.0. Run at v0.11.0: the probe keeps query-parameter auth, and `bug view` and `comment list` return
+what the reader may see.
 
 **`bzr`'s auth probe concludes header auth works when it does not, so its REST reads run
 effectively unauthenticated.**
@@ -580,33 +718,42 @@ it with the declared value. Where the field is absent, `verify` stops and names 
 (`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
 only when the scenario declares an estimate. `check_comment_transport` catches one only when
 the scenario declares a private comment and the fixture also fails to answer XML-RPC, which
-that read tries first. A scenario that declares neither, and restricts no bug ([D12](#d12)),
-passes silently.
+that read tries first. Under that same failure a declared private attachment is missing from the
+reply, which `check_attachments` reports as a divergence rather than a refusal (read, not run).
+A scenario that declares none of these, and restricts no bug ([D12](#d12)), passes silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a
 server response that was correct.
 
-**Upstream.** [bzr#713](https://github.com/randomparity/bzr/issues/713), filed 2026-09-06 on
-the operator's authorization, superseding the earlier recording-only ruling. The issue names the
-mechanism this entry establishes: `verify_header_auth_via_rest`
-(`src/client/auth/valid_login.rs:195-228` at `v0.9.0`) probes `rest/bug?limit=1` and treats any
-2xx as proof header auth works, but that endpoint answers 200 anonymously, so the probe cannot
-fail for the condition it verifies and overrides a correct negative from `rest/valid_login`.
+**Upstream. Fixed.** [bzr#713](https://github.com/randomparity/bzr/issues/713) is closed by
+PR #731 (`032641d6`), first released in v0.10.0. The probe now reads `rest/user` with the header,
+with no credentials and with the query parameter, and picks the header only when it changes
+the answer (`bzr` ADR 0056). At v0.11.0 the log here reads "header auth probe on rest/user
+matched the anonymous response; the header changed nothing, so keeping query-parameter auth".
+The issue was filed 2026-09-06 on the operator's authorization, superseding the earlier
+recording-only ruling. The issue names the mechanism this entry establishes:
+`verify_header_auth_via_rest` (`src/client/auth/valid_login.rs:195-228` at `v0.9.0`) probes
+`rest/bug?limit=1` and treats any 2xx as proof header auth works, but that endpoint answers
+200 anonymously, so the probe cannot fail for the condition it verifies and overrides a
+correct negative from `rest/valid_login`.
 
 **What the fixture does.** It refutes the premise that a positive read observes the state the
 issuing actor would see, so the design states that boundary rather than assuming it. Note
 that an earlier draft of this entry claimed the one identity-dependent check — `comment
 list` — "travels over XML-RPC, which does authenticate, so no check today reads less than it
-should". That mitigation is **false**, and [D9](#d9) is why: on this fixture `bzr` selects
+should". That mitigation was **false**, and [D9](#d9) is why: on this fixture `bzr` selects
 `api_mode=rest` from the server version, so `comment list` never takes the XML-RPC arm
-unless `--api hybrid` is passed. D8 and D9 compound — one makes REST reads anonymous, the
-other makes REST the only transport — and together they are what put the comment-visibility
+unless `--api hybrid` is passed. D8 and D9 compounded — one made REST reads anonymous, the
+other made REST the only transport — and together they are what put the comment-visibility
 criterion out of reach at the default transport.
 
 The `bug view` consequence above is D8 acting alone: `bug view` is REST under both `rest`
 and `hybrid`, so D9's transport gate does not enter into it.
 
 ## G11
+
+**Last reproduced:** v0.11.0, observed: `product update --help` and `group update --help` list
+no option for it. `src/cli/product.rs` is unchanged since `63abb94e`.
 
 **No `bzr` command makes a bug group settable on a product.** *Observed against a running
 fixture; source read at the documented floor `63abb94e` and re-read at `v0.9.0`.*
@@ -622,7 +769,8 @@ Bugzilla SHA `644c66f4`). Without such a row every group name is refused alike.
 `bzr group` has six subcommands — `add-user`, `remove-user`, `list-users`, `view`, `create`,
 `update` — none product-facing, and `group update` accepts only `--description` and
 `--is-active` (`src/cli/group.rs:20-161`). Both files are byte-identical at `63abb94e` and
-at `v0.9.0`, so the gap is unchanged across the revision move issue #35 owns.
+at `v0.9.0`. At v0.11.0 `product.rs` still is, and `group.rs` differs only in the help text of
+`group view`, so the gap is unchanged.
 
 The group `bzr` creates is otherwise fit for the purpose, which is what narrows the gap to
 the mapping alone: `group create` sends `is_active: input.is_active.unwrap_or(true)`
@@ -655,16 +803,20 @@ freshly created bug group with no mapping (`isbuggroup = 1`, zero `group_control
 both return error 120, "you are not allowed to restrict bugs to this group in the 'checkout'
 product". The provisioned group `restricted`, differing only in carrying the mapping, returns
 `"changes":{"groups":{"removed":"","added":"restricted"}}`. Through `bzr` itself the same
-contrast holds, except that the two refusals surface as `code 410 "You must log in"` rather
-than as error 120: the server's stated cause is replaced by an authentication message on a
-request that was authenticated, which is why the unmasked measurement above is taken over raw
-REST. That masking is its own finding, recorded as [D11](#d11).
+contrast held at `63abb94e`, except that the two refusals surfaced as `code 410 "You must log
+in"` rather than as error 120: the server's stated cause was replaced by an authentication
+message on a request that was authenticated, which is why the unmasked measurement above is
+taken over raw REST. That masking is its own finding, recorded as [D11](#d11), and is fixed:
+at v0.11.0 `bzr` reports error 120 for `editbugs` itself.
 
 A bug created with the group declared up front behaves the same way: `bug create --product
 checkout --component cart --groups restricted` succeeds and reads back `groups:
 ['restricted']`, while the same create naming an unmapped group is refused.
 
 ## D11
+
+**Last reproduced:** `63abb94e`, observed. Fixed in v0.10.0. Run at v0.11.0: adding `editbugs`
+to a bug, and creating a bug in it, both exit 4 with `api_code` 120 and Bugzilla's own message.
 
 **The alternate-auth retry is judged by HTTP status alone, so a refusal that is authenticated
 but not permitted is discarded and reported as a login failure.** *Observed against a running
@@ -736,15 +888,24 @@ this masking is reachable on any of them that the server refuses on policy groun
 group writes. Any Bugzilla fault mapping to `STATUS_NOT_AUTHORIZED` is masked the same way;
 `Constants.pm:270-284` lists fifteen such codes.
 
-**Upstream.** [bzr#715](https://github.com/randomparity/bzr/issues/715), filed 2026-09-06 on
-the operator's authorization. The search recorded above found nothing covering this behaviour,
-so it was unreported rather than a duplicate. The issue carries the evidence split this entry
-draws — both reported errors measured, the discarded-body leg read from source and named as
-inferred — and leads on the departure from `bzr` ADR 0015, which is what makes it a defect
-rather than a judgement call.
+**Upstream. Fixed.** [bzr#715](https://github.com/randomparity/bzr/issues/715) is closed by
+PR #729 (`a8ae35fb`), first released in v0.10.0. The retry is now classified from the error code
+in its body: 300 to 399 and 410 mean authentication failed, and any other code is relayed
+(`bzr` ADR 0057).
+
+At v0.11.0 the group refusal does not depend on that change alone. With [D8](#d8) fixed, the
+first attempt already authenticates and carries error 120; the retry, with the header, gets 410
+and is correctly set aside. The group write with a pinned header method, the case this entry
+describes, was not run. A non-member adding `restricted` to a bug also gets error 120.
+
+The issue was filed 2026-09-06 on the operator's authorization. The search recorded above
+found nothing covering this behaviour, so it was unreported rather than a duplicate. The issue
+carries the evidence split this entry draws — both reported errors measured, the
+discarded-body leg read from source and named as inferred — and leads on the departure from
+`bzr` ADR 0015, which is what makes it a defect rather than a judgement call.
 
 **What the fixture does.** Nothing: there is no client-side substitution to make, and inventing
-one would destroy the evidence. The fixture takes its unmasked group-control measurements over
+one would destroy the evidence. The fixture took its unmasked group-control measurements over
 raw REST instead — see [G11](#g11) — and this entry is why that detour exists rather than being
 an unexplained preference. It also explains a diagnostic cost already paid: issue #34 was hard
 to diagnose precisely because the honest server error was replaced by a login prompt pointing at
@@ -755,6 +916,10 @@ notes under that name for several days without ever being written here, and numb
 now would make those citations look retroactively correct; bzr-live#39 records that history.
 
 ## D12
+
+**Last reproduced:** v0.9.0, observed. Fixed in v0.10.0. Run at v0.11.0: a member's
+`bug links` on the restricted bug exits 0 with `[]` on all three transports, and an actor who
+may not see the bug gets exit 4 with `api_code` 102.
 
 **`bug links` reports a group-restricted bug as not found, to the same caller `bug view`
 serves it to.** *Observed against a running fixture on 2026-09-06, provisioned and replayed
@@ -860,10 +1025,13 @@ way is a shape upstream has already accepted elsewhere, rather than a new one th
 asking for. Recorded as evidence for the remedy only: nothing here proposes routing a read
 through `bug adjacency`, which would be the client-side substitution `AGENTS.md` forbids.
 
-**Upstream.** [bzr#719](https://github.com/randomparity/bzr/issues/719), filed 2026-09-06 on
-the operator's authorization. It cross-links [bzr#713](https://github.com/randomparity/bzr/issues/713)
-and argues the compounding: #713 leaves the read anonymous, and this entry makes an anonymous
-links read indistinguishable from a deleted bug.
+**Upstream. Fixed.** [bzr#719](https://github.com/randomparity/bzr/issues/719) is closed by
+PR #733 (`2c138d5a`), first released in v0.10.0: the root is now read through `rest/bug/<id>`,
+the second remedy above. The first remedy, the [D8](#d8) fix, is in the same release. The
+issue was filed 2026-09-06 on the operator's authorization. It cross-links
+[bzr#713](https://github.com/randomparity/bzr/issues/713) and argues the compounding: #713
+leaves the read anonymous, and this entry makes an anonymous links read indistinguishable from
+a deleted bug.
 
 **Observed at `bzr 0.11.0 (5137b98f)`.** *2026-12-24, `make smoke` against a freshly built
 fixture, with `scenarios/smoke` declaring `restrict-refund-rounding` again (issue #42).*
@@ -871,7 +1039,8 @@ The replay applied the restriction, and `verify`, reading as `admin-ops`, read t
 bug's links on the default transport and reported 70 checks, 0 divergences, both before the
 checkpoint save and after the restore. The refusal described below did not fire.
 
-**What the fixture does.** Refuses, naming this entry and `bzr#719` at the point of failure
+**What the fixture does.** On a `bzr` older than v0.10.0, refuses, naming this entry,
+`bzr#719` and the release that fixes it at the point of failure
 (`src/bzr_live/verify/runner.py`, `Verifier._links`). The verifier reads every bug's topology
 unconditionally, so on a `bzr` that has this defect a scenario declaring a bug group stops
 `verify` here whatever else it gets right, and the refusal unwinds `Verifier.run` before it
@@ -885,11 +1054,11 @@ cost ADR 0008's *Considered & rejected* predicted in exactly these terms — "a 
 always red is a gate nobody reads".
 
 The refusal retires itself: when the read succeeds the rewrite never fires, so nothing here
-has to be removed. Two alternatives were rejected. Routing the links reads through
-`--api xmlrpc` would make the abort go away and would leave `make smoke` green over a read
-`bzr` cannot perform on its default transport, which is the compensation `AGENTS.md` forbids.
+has to be removed. Two alternatives were rejected. Routing the links reads through `--api
+xmlrpc` would make the abort go away and would leave `make smoke` green over a read `bzr`
+cannot perform on its default transport, which is the compensation `AGENTS.md` forbids.
 Reporting the read `unverifiable` would keep the gate green but pulls against issue #59, which
 exists to turn waivers into refusals. The measurement above is what makes waiting cheap: row
-2's query-parameter column already returns the bug, so **the moment the search request
-authenticates, `bug links` answers correctly with no change to this repository at all** — which
-is why the underlying fix belongs to issue #30 rather than here.
+2's query-parameter column already returns the bug, so a `bzr` whose search request
+authenticates answers correctly with no change to this repository, which is what happened at
+v0.11.0.
