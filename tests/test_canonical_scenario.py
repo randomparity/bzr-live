@@ -165,8 +165,8 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
         """No update or flag write repeats a value that earlier events left on its target.
 
         Verify accepts such a write and expects no history for it, so this rule is the
-        scenario's own. A first write that repeats a Bugzilla default is not caught. Some
-        checks are stricter: flag clears and attachment description updates are barred.
+        scenario's own. Some checks are stricter: flag clears and attachment description
+        updates are barred.
         """
         for event, before, values in self._walk():
             if event.action == "bug.update":
