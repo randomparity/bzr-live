@@ -254,11 +254,12 @@ def _record(when: str, who: str, field: str, old: str, new: str,
 
 
 # `/Users/dave/src/bzr/target/release/bzr --json --server-url http://127.0.0.1:8080/
-# bug history 9` for `pay-decline-copy` on a replayed scenarios/smoke/, read live at
-# implementation time rather than copied from the plan: how many records share a
+# bug history 9` for `pay-decline-copy` on a replayed scenarios/smoke/, read live at 63abb94e
+# on 2026-09-02 rather than copied from the plan: how many records share a
 # `bug_when` is a property of how fast the replay ran. The reply puts the triager's
 # reopen ahead of the developer's resolve -- the order they did not happen in -- because
-# Bugzilla's ORDER BY bug_when leaves same-second ties unordered.
+# Bugzilla's ORDER BY bug_when leaves same-second ties unordered. Read again at v0.11.0 on
+# 2026-12-24: the same rows apart from `when`, in an order that changes between reads.
 HISTORY_9 = [
     _record("2026-09-02T14:19:46Z", "triager", "assigned_to", DEVELOPER, RELEASER),
     _record("2026-09-02T14:19:48Z", "triager", "status", "RESOLVED", "CONFIRMED"),
@@ -505,7 +506,8 @@ CHARGES_TWICE = "Checkout charges twice when two tabs submit one cart"
 # bug links 1` for `cart-double-charge` on a replayed scenarios/smoke/, read live at
 # 63abb94e rather than copied from the plan: bzr 9ad5ceb2 ("decode object-valued duplicate
 # links") changed src/types/bug/links.rs after the reads the design docs quote, so a read
-# from before it is not evidence for this family.
+# from before it is not evidence for this family. That read was on 2026-09-02; LINKS_1, WALK_1
+# and LINKS_5 read back unchanged at v0.11.0 on 2026-12-24.
 LINKS_1 = [_link(12, "depends_on", "out", 1, TAX)]
 # `bug links 1 --recursive --depth 3`: bug 12 at one hop, and the diamond's other two
 # corners at two. Nothing reaches bug 5 -- Bugzilla materialises dupe_of on the source
@@ -638,7 +640,8 @@ class LinkCheckTest(unittest.TestCase):
 
 
 # `bzr --json --server-url http://127.0.0.1:8080 --api hybrid comment list 1` for
-# `cart-double-charge` on a replayed scenarios/smoke/, read live at 63abb94e.
+# `cart-double-charge` on a replayed scenarios/smoke/, read live at 63abb94e on 2026-09-02, and
+# again at v0.11.0 on 2026-12-24 with the same values apart from the times.
 # The keys are the ones bzr emitted there and no others (v0.11.0 adds `tags`): an entry carries
 # `creation_time` and no `time` key at all, while the unauthenticated stock-REST reply
 # carries both -- a fixture written from the REST shape would not match the command under
@@ -679,7 +682,8 @@ COMMENTS_1 = [
 ]
 
 # `... --api hybrid comment list 7` for `pay-token-leak`, read with no API key -- the
-# shape an actor outside the insider group sees. The declared private comment is absent,
+# shape an actor outside the insider group sees (2026-09-02, and unchanged at v0.11.0 on
+# 2026-12-24 apart from the time and `tags`). The declared private comment is absent,
 # which is what check_visibility asserts; comment 0 is public and remains readable.
 COMMENTS_7_OUTSIDER = [
     {"id": 7, "bug_id": 7,
@@ -701,7 +705,8 @@ PRIVATE_ENTRY = {
     "count": 1, "is_private": True, "attachment_id": None,
 }
 
-# `... --api hybrid attachment list 1`, read live at 63abb94e. `data` is present only
+# `... --api hybrid attachment list 1`, read live at 63abb94e on 2026-09-02, and again at v0.11.0
+# on 2026-12-24 with the same values apart from the times. `data` is present only
 # because of `--api hybrid`: at the default transport bzr detects rest from the server's
 # 5.2+ version and the REST arm sets exclude_fields=data, so the same command returns this
 # entry with every other key and no `data` at all (finding D9). The checksum cases below
