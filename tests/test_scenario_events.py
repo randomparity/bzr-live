@@ -36,7 +36,7 @@ class ScenarioEventTests(unittest.TestCase):
 
     def resource_catalog(self) -> list[dict[str, object]]:
         return [
-            {"kind": "group", "name": "triage", "description": "Triage"},
+            {"kind": "group", "name": "triage", "description": "Triage", "products": [{"ref": "product:checkout"}]},
             {"kind": "actor", "name": "ada", "email": "ada@example.test", "display_name": "Ada", "groups": [{"ref": "group:triage"}]},
             {"kind": "actor", "name": "bob", "email": "bob@example.test", "display_name": "Bob"},
             {"kind": "product", "name": "checkout", "description": "Checkout"},
@@ -184,7 +184,16 @@ class ScenarioEventTests(unittest.TestCase):
         self.events[1]["payload"]["set"]["groups"] = [{"ref": "group:restricted"}]  # type: ignore[index]
         self.assert_invalid("$.payload.set.groups[0]")
 
-    def test_permits_group_with_no_declared_products_on_update(self) -> None:
+    def test_rejects_group_declaring_no_products(self) -> None:
+        unmapped = {"kind": "group", "name": "plain", "description": "Plain"}
+        self.resources["resources"].append(unmapped)  # type: ignore[union-attr]
+        self.events[0]["payload"]["groups"] = [{"ref": "group:plain"}]  # type: ignore[index]
+        self.assert_invalid("$.payload.groups[0]")
+        self.events = self.event_catalog()
+        self.events[1]["payload"]["set"]["groups"] = [{"ref": "group:plain"}]  # type: ignore[index]
+        self.assert_invalid("$.payload.set.groups[0]")
+
+    def test_permits_group_mapped_to_the_product_on_update(self) -> None:
         self.events[1]["payload"]["set"]["groups"] = [{"ref": "group:triage"}]  # type: ignore[index]
         self.write()
         scenario = load_scenario(self.root)

@@ -600,8 +600,8 @@ def _create_payload(
     groups = _resolved_list(payload.get("groups", []), "group", source, "$.payload.groups", available)
     for index, ref in enumerate(groups):
         catalog = resources[f"group:{ref.name}"].data
-        if catalog["products"] and product not in catalog["products"]:
-            raise _error(source, f"$.payload.groups[{index}]", "group is outside the selected product")
+        if product not in catalog["products"]:
+            raise _error(source, f"$.payload.groups[{index}]", "group's products do not include the selected product")
     normalized["groups"] = groups
     raw_duplicate = payload.get("duplicate_of")
     normalized["duplicate_of"] = (
@@ -673,8 +673,8 @@ def _update_set(
             refs = _resolved_list(raw, "group", source, field, available)
             for index, ref in enumerate(refs):
                 catalog = resources[f"group:{ref.name}"].data
-                if catalog["products"] and product not in catalog["products"]:
-                    raise _error(source, f"{field}[{index}]", "group is outside the target product")
+                if product not in catalog["products"]:
+                    raise _error(source, f"{field}[{index}]", "group's products do not include the target product")
             normalized[key] = refs
         else:
             kind = {
