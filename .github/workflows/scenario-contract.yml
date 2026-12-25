@@ -13,6 +13,7 @@ on:
       - docs/workflow/**
       - docs/*.md
       - scenarios/**
+      - scripts/generate-canonical-scenario
   push:
     branches: [main]
     paths:
@@ -26,6 +27,7 @@ on:
       - docs/workflow/**
       - docs/*.md
       - scenarios/**
+      - scripts/generate-canonical-scenario
 
 permissions:
   contents: read
