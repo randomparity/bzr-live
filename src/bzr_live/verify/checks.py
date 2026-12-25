@@ -138,14 +138,13 @@ def _flag_spec(name: object, status: object, requestee: object) -> str:
 def _matches(flag: ExpectedFlag, named: Sequence[Mapping[str, object]],
              requestee: str | None) -> bool:
     if flag.status == "X":
-        # A clear leaves no entry with this type name behind; requiring a present X
-        # entry would make a declared clear impossible to satisfy. Mirrors the replay
-        # reconciler, BugFlagHandler.reconcile in src/bzr_live/replay/actions.py.
+        # A clear, or a type never set here, leaves no entry with this type name; requiring
+        # a present X entry would make a declared clear impossible to satisfy. Mirrors the
+        # replay reconciler, BugFlagHandler.reconcile in src/bzr_live/replay/actions.py.
         return not named
-    return any(
-        entry.get("status") == flag.status
-        and (requestee is None or entry.get("requestee") == requestee)
-        for entry in named)
+    # A replay updates the one flag of a type, so a second one was not declared.
+    return (len(named) == 1 and named[0].get("status") == flag.status
+            and (requestee is None or named[0].get("requestee") == requestee))
 
 
 def _flags(bug: ExpectedBug, observed: Mapping[str, object],
@@ -164,9 +163,10 @@ def _flags(bug: ExpectedBug, observed: Mapping[str, object],
         seen = ", ".join(sorted(
             _flag_spec(entry.get("name"), entry.get("status"), entry.get("requestee"))
             for entry in named)) or None
+        declared = (f"no {flag.name} flag" if flag.status == "X"
+                    else _flag_spec(flag.name, flag.status, requestee))
         findings.append(Finding(
-            "divergence", bug.alias, "flags",
-            _detail(_flag_spec(flag.name, flag.status, requestee), seen)))
+            "divergence", bug.alias, "flags", _detail(declared, seen)))
     return findings
 
 
@@ -310,7 +310,7 @@ def _shapes(bug: ExpectedBug) -> dict[str, object]:
 def _observed_key(record: Mapping[str, object], shapes: Mapping[str, object]) -> tuple:
     field = record["field"]
     declared = shapes.get(field, "")
-    if declared is None or isinstance(declared, int):
+    if isinstance(declared, int):
         # depends_on and blocks carry comma-joined generated ids, so only the attribution
         # is assertable; check_links proves the edge itself.
         return (record["who"], field)
@@ -320,14 +320,13 @@ def _observed_key(record: Mapping[str, object], shapes: Mapping[str, object]) ->
 
 
 def _declared_key(change: ExpectedChange, who: str) -> tuple:
-    if change.value is None or isinstance(change.value, int):
+    if isinstance(change.value, int):
         return (who, change.field)
     return (who, change.field, change.value)
 
 
 def _change_value(change: ExpectedChange) -> str:
-    open_value = change.value is None or isinstance(change.value, int)
-    return "(any value)" if open_value else _show(change.value)
+    return "(any value)" if isinstance(change.value, int) else _show(change.value)
 
 
 # Bugzilla joins one actor's same-second rows for one field into one record, in no fixed order:
@@ -354,9 +353,7 @@ def _in_a_join(change: ExpectedChange, records: Sequence[Mapping[str, object]]) 
     """
     for record in records:
         old, new = str(record["old_value"]), str(record["new_value"])
-        if change.value is None:
-            found = re.search(_JOIN, new) is not None
-        elif change.value == "":
+        if change.value == "":
             # A write that added nothing shows in the old value. Joined last, it also ends the
             # new value with a space, and can then be the only text in the old one.
             found = _beside(change.removed, f"{old} " if new.endswith(" ") else old)

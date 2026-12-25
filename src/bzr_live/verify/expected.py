@@ -52,6 +52,12 @@ IMPLIED_CC_UNVERIFIABLE = (
     "they can see it, which is not worked out here, so a cc change that names them has no known "
     "history record; the final CC list is asserted instead")
 
+# For such a component the provisioner names the fixture's admin account
+# (_create_component in src/bzr_live/provision/executor.py), which no scenario declares.
+DEFAULT_ASSIGNEE_UNVERIFIABLE = (
+    "the component declares no default assignee, so who a reset assigns the bug to is not "
+    "known; neither the reset nor its history record is checked")
+
 # Declared update field -> the bzr bug view key and bzr history field name it lands in.
 _SCALARS: Mapping[str, tuple[str, str]] = {
     "summary": ("summary", "summary"),
@@ -107,10 +113,10 @@ class ExpectedChange:
     actor: str                      # actor alias
     field: str                      # bzr history field name
     # A frozenset for a _NAME_SETS field (the added members, compared as a set against the
-    # observed value split on ", "), a string for a scalar, the number of ids added for an
-    # _EDGE_SETS field, whose ids are generated, and None for an assignee reset to its default.
-    # Apart from that reset, the representation follows the field, never the rule behind it.
-    value: str | frozenset[str] | int | None
+    # observed value split on ", "), a string for a scalar, and the number of ids added for an
+    # _EDGE_SETS field, whose ids are generated. The representation follows the field, never the
+    # rule behind it.
+    value: str | frozenset[str] | int
     chain: bool
     # What a flag or custom field write took away: the only trace a write that added nothing
     # leaves when Bugzilla joins it to another.
@@ -237,10 +243,17 @@ def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
     view_key, history_field = _SCALARS[key]
     value = _project(raw, emails) if isinstance(raw, Reference) else raw
     default = bug.defaults.get(view_key)
+    if key == "assignee" and raw is None:
+        # Bugzilla resets to the component's default assignee and records that login.
+        if default is None:
+            bug.scalars.pop(view_key, None)
+            _waive(bug, view_key, DEFAULT_ASSIGNEE_UNVERIFIABLE)
+            return
+        value = default
     held = bug.scalars.get(view_key) or default
     bug.scalars[view_key] = value
-    # Bugzilla writes no row for a value that does not change. A null assignee is the default one.
-    if (value or default) != held:
+    # Bugzilla writes no row for a value that does not change.
+    if value != held:
         bug.history.append(ExpectedChange(actor, history_field, value, True))
 
 
@@ -518,11 +531,17 @@ def fold(scenario: ValidatedScenario) -> ExpectedScenario:
     owners = {
         resource.name: resource.data["default_assignee"]
         for resource in scenario.resources if resource.kind == "component"}
+    # Every bug starts with each declared bug flag type absent, so check_fields reports one the
+    # scenario never sets there (issue #118). `bzr bug view` returns no attachment flags.
+    unset = [
+        ExpectedFlag(resource.name, "X", None) for resource in scenario.resources
+        if resource.kind == "flag-type" and resource.data["target"] == "bug"]
     bugs: dict[str, _Bug] = {}
     attachments: dict[str, ExpectedAttachment] = {}
     for event in scenario.events:
         _apply(event, bugs, attachments, emails)
         if event.action == "bug.create":
+            bugs[event.creates.name].flags.extend(unset)
             owner = owners[event.expected_postcondition["values"]["component"].name]
             if owner is not None:
                 bugs[event.creates.name].defaults["assigned_to"] = emails[owner.name]

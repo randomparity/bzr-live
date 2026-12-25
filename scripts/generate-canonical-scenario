@@ -1113,7 +1113,7 @@ KEYWORDS = (
     ("localization", "Specific to a language, currency or region"),
 )
 
-# name, type, values (sorted: the history comparison expects sorted multi-selects)
+# name, type, values (sorted: the scenario's own rule, as for each multi-select write)
 CUSTOM_FIELDS = (
     ("customer-ticket", "text", ()),
     ("risk", "single-select", ("high", "low", "medium")),

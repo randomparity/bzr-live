@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bzr_live.scenario import Reference, load_scenario
 from bzr_live.verify.expected import (
-    INSIDER_GROUP, ExpectedFlag, fold, link_edges, reachable)
+    DEFAULT_ASSIGNEE_UNVERIFIABLE, INSIDER_GROUP, ExpectedFlag, fold, link_edges, reachable)
 
 ROOT = Path(__file__).resolve().parents[1]
 SMOKE = ROOT / "scenarios" / "smoke"
@@ -175,10 +175,25 @@ class FoldSmokeScenarioTest(unittest.TestCase):
 
     def test_flags_fold_with_their_requestee(self) -> None:
         bug = self.expected.bugs["pay-retry-loop"]
-        self.assertEqual(len(bug.flags), 1)
-        self.assertEqual(bug.flags[0].name, "review")
-        self.assertEqual(bug.flags[0].status, "?")
-        self.assertEqual(bug.flags[0].requestee, "releaser")
+        self.assertIn(ExpectedFlag("review", "?", "releaser"), bug.flags)
+
+    def test_a_managed_flag_type_a_bug_never_declares_folds_as_absent(self) -> None:
+        review, signoff = (ExpectedFlag(name, "X", None) for name in ("review", "signoff"))
+        self.assertIn(signoff, self.expected.bugs["pay-retry-loop"].flags)
+        bug = self.expected.bugs["cart-empty-crash"]
+        self.assertEqual(set(bug.flags), {review, signoff})
+        self.assertEqual(bug.history, ())
+
+    def test_an_attachment_flag_type_is_not_expected_on_a_bug(self) -> None:
+        scenario = load_scenario(str(SMOKE))
+        resources = tuple(
+            replace(r, data={**r.data, "target": "attachment"})
+            if (r.kind, r.name) == ("flag-type", "signoff") else r
+            for r in scenario.resources)
+        events = tuple(e for e in scenario.events if e.name != "flag-signoff-grant")
+        bug = fold(replace(scenario, resources=resources, events=events)).bugs[
+            "pay-retry-loop"]
+        self.assertEqual(bug.flags, (ExpectedFlag("review", "?", "releaser"),))
 
     def test_reader_roles_come_from_declared_groups(self) -> None:
         self.assertEqual(self.expected.insider, "admin-ops")
@@ -296,7 +311,8 @@ class NetChangeHistoryTest(unittest.TestCase):
     def _flag(self, *writes: dict):
         """pay-decline-copy, where the smoke scenario leaves `signoff+`."""
         bug = self._fold_after("flag-signoff-grant", *writes)
-        return bug.flags, [c.value for c in bug.history if c.field == "flagtypes.name"]
+        return tuple(flag for flag in bug.flags if flag.name == "signoff"), [
+            c.value for c in bug.history if c.field == "flagtypes.name"]
 
     def test_a_multi_select_write_claims_added_members_in_declared_order(self) -> None:
         held, history = self._select(("cart",), ("payment", "cart", "dunning"))
@@ -354,10 +370,14 @@ class NetChangeHistoryTest(unittest.TestCase):
         review = next(
             e.expected_postcondition["values"]["flag_type"]
             for e in self.scenario.events if e.name == "flag-review-request")
-        flags, history = self._flag({"flag_type": review, "status": "X"})
+        bug = self._fold_after(
+            "flag-signoff-grant", {"flag_type": review}, {"flag_type": review, "status": "X"})
         self.assertEqual(
-            {(flag.name, flag.status) for flag in flags}, {("signoff", "+"), ("review", "X")})
-        self.assertEqual(history, ["signoff+"])
+            sorted((flag.name, flag.status) for flag in bug.flags),
+            [("review", "X"), ("signoff", "+")])
+        self.assertEqual(
+            [c.value for c in bug.history if c.field == "flagtypes.name"],
+            ["signoff+", "review+", ""])
 
 
 class ClosedStatusFoldTest(unittest.TestCase):
@@ -439,14 +459,16 @@ class UnchangedWriteTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.scenario = load_scenario(str(SMOKE))
 
-    def _changes(self, template: str, target: str, *writes: dict, scenario=None):
+    def _bug(self, template: str, target: str, *writes: dict, scenario=None):
         scenario = scenario or self.scenario
         event = next(e for e in scenario.events if e.name == template)
         extra = tuple(replace(event, expected_postcondition={
             **event.expected_postcondition, "target": Reference("bug", target),
             "values": values}) for values in writes)
-        bug = fold(replace(scenario, events=scenario.events + extra)).bugs[target]
-        return [(change.field, change.value) for change in bug.history]
+        return fold(replace(scenario, events=scenario.events + extra)).bugs[target]
+
+    def _changes(self, *args, **kwargs):
+        return [(change.field, change.value) for change in self._bug(*args, **kwargs).history]
 
     def _updates(self, *writes: dict, scenario=None):
         return self._changes("mark-duplicate", self.BUG.name, *writes, scenario=scenario)
@@ -468,14 +490,40 @@ class UnchangedWriteTest(unittest.TestCase):
             {"status": "CONFIRMED"}, {"assignee": Reference("actor", "triager")},
             {"assignee": None}), [])
 
-    def test_a_reset_of_an_undeclared_default_assignee_claims_nothing(self) -> None:
+    def test_a_reset_expects_the_default_assignee(self) -> None:
+        # Issue #130. reset_assigned_to in Bugzilla/Bug.pm sets the component's default assignee.
+        releaser, reset = {"assignee": Reference("actor", "releaser")}, {"assignee": None}
+        to_releaser = ("assigned_to", "releaser@example.test")
+        to_default = ("assigned_to", "triager@example.test")
+        for writes, changes in (
+            ([reset], []), ([releaser, reset], [to_releaser, to_default]),
+            ([releaser, reset, reset], [to_releaser, to_default]),
+            ([reset, releaser], [to_releaser]),
+            ([releaser, reset, releaser], [to_releaser, to_default, to_releaser]),
+        ):
+            with self.subTest(writes=writes):
+                bug = self._bug("mark-duplicate", self.BUG.name, *writes)
+                self.assertEqual([(c.field, c.value) for c in bug.history], changes)
+                self.assertEqual(bug.scalars["assigned_to"], (changes or [to_default])[-1][1])
+                self.assertEqual(bug.unverifiable, ())
+
+    def test_a_reset_to_an_undeclared_default_assignee_is_unverifiable(self) -> None:
         scenario = replace(self.scenario, resources=tuple(
             replace(item, data={**item.data, "default_assignee": None})
             if item.kind == "component" else item for item in self.scenario.resources))
-        self.assertEqual(self._updates({"assignee": None}, scenario=scenario), [])
-        self.assertEqual(
-            self._updates({"assignee": Reference("actor", "triager")}, scenario=scenario),
-            [("assigned_to", "triager@example.test")])
+        triager, reset = {"assignee": Reference("actor", "triager")}, {"assignee": None}
+        change = ("assigned_to", "triager@example.test")
+        waiver = (("assigned_to", DEFAULT_ASSIGNEE_UNVERIFIABLE),)
+        for writes, changes, final, unverifiable in (
+            ([triager], [change], change[1], ()), ([reset], [], None, waiver),
+            ([triager, reset, reset], [change], None, waiver),
+            ([triager, reset, triager], [change, change], change[1], waiver),
+        ):
+            with self.subTest(writes=writes):
+                bug = self._bug("mark-duplicate", self.BUG.name, *writes, scenario=scenario)
+                self.assertEqual([(c.field, c.value) for c in bug.history], changes)
+                self.assertEqual(bug.scalars.get("assigned_to"), final)
+                self.assertEqual(bug.unverifiable, unverifiable)
 
     def test_a_value_written_back_claims_every_change(self) -> None:
         triager, releaser = (Reference("actor", name) for name in ("triager", "releaser"))

@@ -15,7 +15,7 @@ from ..scenario import (
     PlannedEvent,
     ValidatedScenario,
 )
-from ..scenario.journal import _ATTEMPT_FILE
+from ..scenario.journal import _ATTEMPT_FILE, _remove_secrets, _secret_list
 from .actions import AMBIGUOUS_HINT, HANDLERS, Invocation, Reconciliation
 from .context import ReplayContext, ReplayError
 
@@ -219,15 +219,25 @@ class ReplayEngine:
             output = self._context.invoke(event.actor, invocation)
             ids = HANDLERS[event.action].resolved_ids(event, output)
         except (ProvisionError, ReplayError) as exc:
-            result = self._settle(event, attempt, invocation=invocation)
+            failure = f"event {event.name!r} failed: {exc}"
+            try:
+                result = self._settle(event, attempt, invocation=invocation)
+            except (ProvisionError, ReplayError) as read_error:
+                raise type(read_error)(self._without_keys(
+                    f"{failure}. The follow-up read failed too: {read_error}")) from None
             if result.next_action == "advance":
+                self._out(self._without_keys(
+                    f"{failure}. A follow-up read shows that it took effect"))
                 return "reconciled"
             # One execution per event per run: the next attempt belongs to `resume`.
-            raise ReplayError(
-                f"event {event.name!r} failed: {exc}. {result.detail}") from None
+            raise ReplayError(self._without_keys(f"{failure}. {result.detail}")) from None
         self._write_completed(event, attempt, invocation, output, 0, ids, "advance")
         self._context.adopt(ids)
         return "executed"
+
+    def _without_keys(self, message: str) -> str:
+        """Boundary errors quote bzr's stderr and Bugzilla's replies, which can hold a key."""
+        return _remove_secrets(message, _secret_list(self._context.known_secrets))
 
     def _settle(self, event: PlannedEvent, attempt: int, *,
                 invocation: Invocation | None = None) -> Reconciliation:
