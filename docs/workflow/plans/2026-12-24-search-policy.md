@@ -35,7 +35,8 @@ Verification:
   `AttributeError: 'BridgeClient' object has no attribute 'set_search_policy'`. Green:
   `uv run --python 3.11 python -m unittest tests.test_provision.BridgeClientTests -v`.
 - Bridge operation. Mode: focused-test. It needs Bugzilla, so Task 2's live script is its test.
-  Red: `unknown operation` against the old image. Green: `make search-policy-smoke`.
+  It also sends the bridge an unknown policy directly, past the adapter's own check. Red:
+  `unknown operation` against the old image. Green: `make search-policy-smoke`.
 
 1. Add the tests, using the class's `_client` helper, and see them fail:
 
@@ -119,7 +120,11 @@ Verification:
 1. Write the script with the header, `ROOT`/`BZR`/`STATE`/`COMPLETED` preamble and `BZ_PORT`
    handling of `tests/smoke_scenario.sh`, and these parts:
    - `bridge ACTION`: a `python -c` that builds `BridgeClient(*_compose_prefix(ROOT))`, prints a
-     new administrator key for `mint-key`, and otherwise calls `set_search_policy(ACTION)`.
+     new administrator key for `mint-key`, expects the bridge to refuse `{"policy": "lax"}` for
+     `reject-unknown`, and otherwise calls `set_search_policy(ACTION)`. The script calls the first
+     two at top level before any `curl`, with the key redirected to a file in `STATE`: inside
+     `$(...)` an early exit would end only the subshell. The permissive control comes after them,
+     so it also shows that the refused policy changed nothing.
    - `cleanup`: saves `$?`, removes `STATE`, runs `(bridge permissive)` in a subshell so that
      nothing in it can end the trap, turns a failed restore into a non-zero status with a message,
      then applies the completion sentinel.
@@ -137,4 +142,5 @@ Verification:
    `make smoke`, `make search-policy-smoke` and `make checkpoint-smoke` in CI order.
 6. Run the guardrails and commit.
 
-Rollback: revert the commits and rebuild; the parameter keeps its default.
+Rollback: set the permissive policy, then revert the commits and rebuild. A fixture left
+restrictive keeps that setting until `make reset`.

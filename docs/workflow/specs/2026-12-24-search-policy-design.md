@@ -15,7 +15,7 @@ Bugzilla `644c66f4`, `bzr` v0.11.0, with the parameter changed on a running fixt
   `Bugzilla->params` reads the file once per request.
 - The parameters file kept owner `www-data` and mode 0660. Restoring the string `"1"` gave back
   the same bytes.
-- Refused with 400 and code 1000: no parameters at all, or only `limit`, `offset`,
+- Refused with 400 and code 1000: no parameters at all, or only `limit` (with or without `offset`),
   `include_fields`, `order`, an unknown field or an empty `product`; also `quicksearch=ALL`.
   Accepted: `/rest/bug/1`, `id=1`, `creation_time`.
 - `bzr bug list` and `bzr bug list --limit 1` exit 4 with `type: api` and `api_code: 1000`. `bzr`
@@ -31,7 +31,8 @@ Bugzilla `644c66f4`, `bzr` v0.11.0, with the parameter changed on a running fixt
   raises if the reply does not name the requested policy.
 - `tests/search_policy_smoke.sh`, run by `make search-policy-smoke`: takes a bug and its product
   from the unfiltered search, so it needs a loaded scenario but does not care which one.
-  1. Permissive, without setting it: the unfiltered search succeeds, raw and through `bzr`.
+  1. The bridge refuses an unknown policy. Then, without any policy having been set, the unfiltered
+     search succeeds, raw and through `bzr`.
   2. Restrictive: it is refused, raw and through `bzr`, and so is one carrying only `limit` and
      `include_fields`. Reading the bug, and searching its product with a limit, work both ways.
   3. Permissive again: the raw unfiltered search succeeds.
