@@ -14,7 +14,7 @@ on:
       - docs/workflow/specs/2026-08-29-complete-checkpoint-save-restore-design.md
       - scripts/lifecycle
       - scripts/checkpoint
-      - src/bzr_live/checkpoint.py
+      - src/bzr_live/**
       - tests/lifecycle_test.sh
       - tests/checkpoint_smoke.sh
       - tests/test_checkpoint.py
@@ -35,7 +35,7 @@ on:
       - docs/workflow/specs/2026-08-29-complete-checkpoint-save-restore-design.md
       - scripts/lifecycle
       - scripts/checkpoint
-      - src/bzr_live/checkpoint.py
+      - src/bzr_live/**
       - tests/lifecycle_test.sh
       - tests/checkpoint_smoke.sh
       - tests/test_checkpoint.py
