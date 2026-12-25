@@ -54,7 +54,8 @@ BUG_ABSENT_CODES = frozenset({100, 101})
 _NO_CONTAINER_MARKERS = ("is not running", "no such service", "no container found")
 
 
-def _api_error_code(stderr: str) -> int | None:
+def _structured_error(stderr: str) -> dict:
+    """bzr's `--json` error object off stderr's last JSON line, or {} without one."""
     for line in reversed(stderr.strip().splitlines()):
         line = line.strip()
         if not line.startswith("{"):
@@ -65,9 +66,8 @@ def _api_error_code(stderr: str) -> int | None:
             continue
         error = parsed.get("error") if isinstance(parsed, dict) else None
         if isinstance(error, dict):
-            code = error.get("api_code")
-            return code if isinstance(code, int) else None
-    return None
+            return error
+    return {}
 
 
 def _payload(raw: bytes, context: str) -> object:
@@ -110,7 +110,11 @@ class BzrClient:
 
     def read(self, args: list[str], positionals: list[str] | None = None, *,
              absent_codes: frozenset[int] = _NOT_FOUND_CODES):
-        """A read exiting 2, or exiting 4 with an `absent_codes` API code, is absent.
+        """A `not_found` exit 2, or an exit 4 with an `absent_codes` API code, is absent.
+
+        Exit status alone does not say not-found: clap also exits 2 for a usage error,
+        with plain text on stderr even under --json. That is an argument this repository
+        built wrong, so it raises with bzr's message (issue #68, measured at v0.11.0).
 
         Live-verified: a missing object is a server-side API error (exit 4)
         whose structured code rides stderr's last line. 51 (object), 105
@@ -122,10 +126,11 @@ class BzrClient:
         done = self._invoke(args, positionals)
         if done.returncode == 0:
             return _payload(done.stdout, f"bzr {' '.join(args)}")
-        if done.returncode == 2:
-            return None
         stderr = done.stderr.decode("utf-8", "replace")
-        if done.returncode == 4 and _api_error_code(stderr) in absent_codes:
+        error = _structured_error(stderr)
+        if done.returncode == 2 and error.get("type") == "not_found":
+            return None
+        if done.returncode == 4 and error.get("api_code") in absent_codes:
             return None
         raise ProvisionError(
             f"bzr boundary failure (exit {done.returncode}) running "

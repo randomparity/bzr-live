@@ -131,11 +131,9 @@ def check_nothing_after(through: str | None, later: tuple[PlannedEvent, ...],
 def check_link_bound(expected: ExpectedScenario) -> None:
     """Both of bzr's link-walk ceilings, against the declared graph, before any read.
 
-    The node bound protects a silent truncation; the depth bound protects a misdiagnosis.
-    An out-of-range `--depth` is a clap usage error exiting 2, which is the same status
-    bzr uses for not-found, so it would reach `_links` as an absent bug and -- on a
-    restricted one -- be reported as finding D12. Refusing here means that argument is
-    never built.
+    The node bound protects a silent truncation. An out-of-range `--depth` is a clap
+    usage error, which would stop the run partway through its reads; refusing here means
+    that argument is never built and the message names the declared bug.
     """
     edges = link_edges(expected.bugs)
     for alias in expected.bugs:
@@ -150,8 +148,7 @@ def check_link_bound(expected: ExpectedScenario) -> None:
         if depth > LINKS_MAX_DEPTH:
             raise VerifyError(
                 f"bug {alias!r} reaches {depth} hops, above bzr's --depth ceiling of "
-                f"{LINKS_MAX_DEPTH}; bzr would reject the walk as a usage error, which "
-                "exits 2 and is indistinguishable from an absent bug")
+                f"{LINKS_MAX_DEPTH}; bzr would reject the walk as a usage error")
 
 
 def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> None:
