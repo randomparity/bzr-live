@@ -72,6 +72,12 @@ class ScenarioTreeIsGated(unittest.TestCase):
             self.assertIn("tests/smoke_scenario.sh", entries, trigger)
         self.assertTrue((ROOT / "tests/smoke_scenario.sh").is_file())
 
+    def test_the_live_workflow_gates_the_package_it_exercises(self) -> None:
+        """ADR 0010's 2026-12-25 amendment (issue #105)."""
+        filters = path_filters(WORKFLOWS / "container-lifecycle.yml")
+        for trigger, entries in filters.items():
+            self.assertIn("src/bzr_live/**", entries, trigger)
+
     def test_the_offline_workflow_gates_the_scenario_generator(self) -> None:
         """A generator-only edit must still run the regeneration test (issue #80)."""
         filters = path_filters(WORKFLOWS / "scenario-contract.yml")
@@ -109,8 +115,8 @@ class ScenarioTreeIsGated(unittest.TestCase):
     def test_the_live_workflow_does_not_gate_the_findings_register(self) -> None:
         """ADR 0010 decision #2's asymmetry is deliberate: the offline job is a
         two-minute Python job, so gating it broadly is nearly free, while the live
-        job costs roughly 20 minutes and compiles a second repository, so a prose-only
-        edit must not trigger it. A `docs/*.md` glob on the live workflow would erase
+        job took 10 to 13 minutes on 2026-12-24 and compiles a second repository, so a
+        prose-only edit must not trigger it. A `docs/*.md` glob on the live workflow would erase
         that asymmetry, so its absence there is asserted, not merely left unstated.
         """
         for trigger, entries in path_filters(

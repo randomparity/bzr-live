@@ -22,7 +22,7 @@ def blocks_graph(scenario):
     Each declaration replaces rather than extends, because that is what replay does:
     `BugUpdateHandler.build` diffs the declared list against the observed one and
     emits `--depends-on-remove` / `--blocks-remove` for the difference
-    (`src/bzr_live/replay/actions.py:397-409`), so a later `set` naming fewer refs
+    (`src/bzr_live/replay/actions.py`), so a later `set` naming fewer refs
     deletes edges on the server. Accumulating instead would make the assertions
     below blind to exactly that: a removal would leave the final graph unchanged
     here while shrinking it on the fixture.
@@ -154,20 +154,28 @@ class ScenarioGuards:
                 "who is not in the insider group")
 
     def test_group_restricted_bugs_are_only_touched_by_members(self):
-        """Guard: from the restriction onward, a non-member's event is refused.
+        """Guard: only a member restricts a bug to a group, or acts on it afterwards.
 
-        `Bugzilla/Bug.pm::add_group` refuses a group the acting user is not a member
-        of, outside a product change; and once the bug carries the group, so is every
-        later event on it -- including the `bug view` `BugUpdateHandler.build` issues
-        to compute its delta. Either way a replay that has already mutated the fixture
-        aborts part-way, and finding D11 renders the refusal as `410 "You must log
-        in"`, which does not name the real cause. This is why the restriction is
-        declared last: nothing after it may reach the bug as another actor.
+        Two ways of restricting a bug reach Bugzilla, and it treats them differently:
 
-        Membership is the only half of `add_group` left to guard. Its other refusal,
-        `group_is_settable` on a group the scenario did not map to the bug's product
-        (ADR 0013), is already a load-time failure: `loader._update_set` raises
-        "group is outside the target product" before an event exists to inspect.
+        - An update goes through `Bugzilla/Bug.pm::add_group`, which refuses a group
+          the acting user is not a member of, outside a product change.
+        - A create goes through `_check_groups`, which asks only `group_is_settable`.
+          The fixture's control values satisfy that for a non-member (ADR 0013), so
+          the server accepts the create and this guard is the stricter of the two.
+
+        Once the bug carries the group, a non-member's later events on it are refused,
+        including the `bug view` that `BugUpdateHandler.build` issues to compute its
+        delta, unless that actor keeps access another way, as the bug's reporter does.
+        The guard makes no such exception. A refusal aborts a replay that has already
+        mutated the fixture, and a `bzr` older than v0.10.0 reports a refused group as
+        `410 "You must log in"`, which does not name the real cause (finding D11).
+
+        `group_is_settable` also refuses a group that is not mapped to the bug's
+        product (ADR 0013). For a group that declares `products`, that is already a
+        load-time failure on both paths, in `loader._create_payload` and
+        `loader._update_set`. A group that declares none passes the loader, and this
+        guard does not check for it.
 
         `attachment.update` is covered through the attachment its `bug.attach`
         registered.

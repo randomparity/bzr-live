@@ -117,7 +117,7 @@ class ReplayEngine:
         blind spot `_require_empty_journal` closes for `replay`. Completion criterion 4
         says `resume` refuses unless the digest matches, unqualified, so the scan
         belongs on both paths. `_ATTEMPT_FILE`'s group 1 is the event name
-        (`src/bzr_live/scenario/journal.py:45`).
+        (`src/bzr_live/scenario/journal.py`).
         """
         known = {event.name for event in self._scenario.events}
         for name in sorted(os.listdir(self._journal_dir)):
