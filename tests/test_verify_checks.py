@@ -520,6 +520,52 @@ class HistoryCheckTest(unittest.TestCase):
         self.assertEqual(self._history(bug, [record]), [])
 
 
+class AssigneeResetTest(unittest.TestCase):
+    """An assignee reset beside a declared assignee, checked against replies (issue #130)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.scenario = load_scenario(str(SMOKE))
+
+    def _divergences(self, assignees, rows, final):
+        """The findings on a bug whose component defaults to triager, updated by developer."""
+        update = next(e for e in self.scenario.events if e.name == "mark-duplicate")
+        events = tuple(replace(
+            update, actor=Reference("actor", "developer"), expected_postcondition={
+                **update.expected_postcondition, "target": Reference("bug", "cart-empty-crash"),
+                "values": {"assignee": name and Reference("actor", name)}})
+            for name in assignees)
+        expected = fold(replace(self.scenario, events=self.scenario.events + events))
+        bug = expected.bugs["cart-empty-crash"]
+        records = [_record(f"2026-12-25T11:00:{second:02}Z", "developer", "assigned_to", old, new)
+                   for second, (old, new) in enumerate(rows)]
+        observed = {**bug.scalars, "assigned_to": final}
+        findings = [*check_fields(bug, observed, ALIAS_OF, expected.actor_emails),
+                    *check_history(bug, records, observed, expected.actor_emails)]
+        self.assertEqual({(f.kind, f.check) for f in findings}
+                         - {("divergence", "assigned_to")}, set())
+        return [f.detail for f in findings]
+
+    def test_the_default_assignee_matches_in_any_order(self) -> None:
+        there, back = (TRIAGER, RELEASER), (RELEASER, TRIAGER)
+        for assignees, rows, final in (
+            ([None], [], TRIAGER), (["releaser", None], [there, back], TRIAGER),
+            ([None, "releaser"], [there], RELEASER),
+            (["releaser", None, "releaser"], [there, back, there], RELEASER),
+        ):
+            with self.subTest(assignees=assignees):
+                self.assertEqual(self._divergences(assignees, rows, final), [])
+
+    def test_a_wrong_assignee_after_a_reset_diverges(self) -> None:
+        self.assertEqual(self._divergences([None], [], RELEASER),
+                         [f"declared {TRIAGER}, observed {RELEASER}"])
+        self.assertEqual(
+            self._divergences(
+                ["releaser", None], [(TRIAGER, RELEASER), (RELEASER, DEVELOPER)], DEVELOPER),
+            [f"declared {TRIAGER}, observed {DEVELOPER}",
+             f"declared {DEVELOPER} | assigned_to | {TRIAGER}, observed 0 of 1 records"])
+
+
 class JoinedHistoryTest(unittest.TestCase):
     """Same-second writes, which Bugzilla returns joined and in no fixed order (issue #103).
 
