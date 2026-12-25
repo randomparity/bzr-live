@@ -333,6 +333,19 @@ workflows now name `scenarios/**`, so a pull request editing only a fixture file
 jobs that prove it. Recovery through `resume` after a killed runner is proven only by a separate
 offline suite (`tests/test_fault_injection.py`).
 
+**A weekly run also tests the tip of `bzr`'s default branch.** `Smoke against current bzr`
+(`.github/workflows/bzr-head-smoke.yml`) runs `make smoke` and then `make search-policy-smoke` on
+Mondays. It never runs for a pull request, so a failure there usually means `bzr` changed, and it
+blocks nothing. The log names both revisions. To reproduce a failure, dispatch it with the `bzr`
+revision from that log:
+
+```bash
+gh workflow run bzr-head-smoke.yml -f bzr_revision=<commit SHA or tag>
+```
+
+Leave out `-f` to test the current tip. GitHub disables the schedule after 60 days without
+repository activity; `gh workflow enable bzr-head-smoke.yml` turns it back on.
+
 The arm64 half stays operator-run, and the runner is named rather than wished for: no
 GitHub-hosted macOS runner can start this fixture. Container operations are Linux-only
 ([actions/runner#1866](https://github.com/actions/runner/issues/1866)), and GitHub's

@@ -167,6 +167,47 @@ class PinnedBzrRevision(unittest.TestCase):
             pins[0].startswith(proven.group(1)),
             f"CI pins {pins[0]}, README proves {proven.group(1)}")
 
+class BzrHeadSmoke(unittest.TestCase):
+    """The scheduled run against current `bzr` (issue #114, ADR 0010 decision 4)."""
+
+    def setUp(self) -> None:
+        self.text = (WORKFLOWS / "bzr-head-smoke.yml").read_text(encoding="utf-8")
+        self.lines = self.text.splitlines()
+
+    def test_it_gates_nothing(self) -> None:
+        start = self.lines.index("on:") + 1
+        triggers = []
+        for line in self.lines[start:]:
+            if re.match(r"\S", line):
+                break
+            triggers += re.findall(r"^  ([^\s#].*)$", line)
+        self.assertEqual(triggers, ["schedule:", "workflow_dispatch:"])
+        self.assertIn("\npermissions:\n  contents: read\n\n", self.text)
+        self.assertEqual(self.text.count("permissions:"), 1)
+
+    def test_both_checks_run_and_can_fail_the_job(self) -> None:
+        commands = ["cargo install --path . --locked", "run: make up", "run: make smoke",
+                    "run: make search-policy-smoke", "make clean"]
+        found = [next((n for n, line in enumerate(self.lines) if command in line), -1)
+                 for command in commands]
+        self.assertNotIn(-1, found, commands)
+        self.assertEqual(found, sorted(found), commands)
+        binary = "          BZR_LIVE_BZR: ${{ runner.temp }}/bzr/bin/bzr"
+        self.assertEqual(self.lines[found[2] - 1], binary)
+        self.assertEqual(self.lines[found[3] - 1], binary)
+        self.assertNotIn("continue-on-error", self.text)
+        self.assertNotIn("||", self.text)
+        conditions = [line.strip() for line in self.lines if re.match(r"\s+(- )?if:", line)]
+        self.assertEqual(conditions, ["if: always()"])
+        self.assertGreater(self.lines.index("        if: always()"), found[3])
+
+    def test_the_revision_input_is_never_inlined(self) -> None:
+        """An expression inside `run:` would let the input be parsed as shell."""
+        expressions = [line for line in self.lines if "${{" in line]
+        self.assertIn("          BZR_REVISION: ${{ inputs.bzr_revision }}", expressions)
+        for line in expressions:
+            self.assertRegex(line, r"^          (BZR_REVISION|BZR_LIVE_BZR): ")
+
 
 if __name__ == "__main__":
     unittest.main()
