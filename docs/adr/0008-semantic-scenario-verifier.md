@@ -68,7 +68,8 @@ unless one of the notes dated 2026-12-24, at `bzr 0.11.0 (5137b98f)`, says so. T
 replies were recorded earlier that day and not repeated: the `--fields` warning under *Context*
 is from the `0.8.2 (ae39fbd8)` build, and the `xmlrpc.cgi` refusal below predates the image fix
 it led to, with no `bzr` revision recorded. An earlier draft measured against the
-`0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and `estimated_hours` under finding D3 — but `a7f6ab70` (`bzr` PR #646, closing `bzr#641`,
+`0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and `estimated_hours` under finding
+D3 — but `a7f6ab70` (`bzr` PR #646, closing `bzr#641`,
 the issue D3 was filed as) adds `Groups`, `EstimatedTime` and `RemainingTime` to
 `BugField` and to the `Bug` serializer, and it is an ancestor of `63abb94e`. `groups` is
 therefore **asserted**. `remaining_hours` stays unverifiable on PR #23's grounds — that
