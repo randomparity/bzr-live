@@ -51,9 +51,8 @@ VIEW_FIELDS = (
 # attachments in both modes, and `attachment download` returns the same bytes. Only the list's
 # `data` differs, at v0.11.0 alone, and nothing here reads it.
 #
-# The package Task 0 added to the image is still required and not redundant with this:
-# `--api hybrid` makes bzr *attempt* XML-RPC, and libxmlrpc-lite-perl makes the fixture
-# *answer* it.
+# The package Task 0 added to the image is not redundant with this: `--api hybrid` makes bzr
+# *attempt* XML-RPC, and libxmlrpc-lite-perl makes the fixture *answer* it.
 HYBRID_API = ("--api", "hybrid")
 
 

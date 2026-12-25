@@ -570,12 +570,13 @@ and the default. The download wrote the uploaded bytes unchanged at each, for a 
 text and for one that starts and ends with whitespace. To an actor outside the insider group the
 same download exits 4 with API code 304.
 
-The three reads that keep the default do so because they were byte-identical across the two
-modes at `63abb94e`, as measured above — the records should not be read as saying every read
-changed. The varying order of `bug history` at v0.11.0 is no reason to move it: two reads in the
+`bug view`, `bug history` and `bug links` keep the default because they were byte-identical
+across the two modes at `63abb94e`, as measured above — the records should not be read as saying
+every read changed. `attachment list` keeps it because the verifier does not read its `data`. The varying order of `bug history` at v0.11.0 is no reason to move it: two reads in the
 same mode show it too.
 
-**The package and the flag are both necessary and neither is sufficient.**
+**On a `bzr` older than v0.10.0 the package and the flag are both necessary and neither is
+sufficient.** From v0.10.0 the default mode returns the full thread, so no read needs them.
 `containers/bugzilla/Dockerfile` installs `libxmlrpc-lite-perl` for the reads that pass the
 flag: `--api hybrid` makes `bzr` *attempt* XML-RPC, and the package makes the fixture
 *answer* it. With the flag and no package, `dispatch_xmlrpc_first`'s hybrid arm falls back

@@ -1280,6 +1280,13 @@ class AttachmentCheckTest(unittest.TestCase):
                     f"{self.bug.attachments[0].sha256}, observed "
                     f"{hashlib.sha256(content).hexdigest()}")
 
+    def test_the_content_compared_is_the_located_entrys_own(self) -> None:
+        other = {**ATTACHMENTS_1[0], "id": 9, "summary": "Not declared"}
+        contents = {1: ATTACHMENT_BYTES, 9: b"other content"}
+        for reply in ([other, ATTACHMENTS_1[0]], [ATTACHMENTS_1[0], other]):
+            self.assertEqual(check_attachments(
+                self.bug, reply, self.emails, contents.__getitem__), [])
+
     def test_empty_and_binary_content_match_their_own_digests(self) -> None:
         for content in (b"", b"\n\xff\xfe\x00\r\n"):
             with self.subTest(content=content):

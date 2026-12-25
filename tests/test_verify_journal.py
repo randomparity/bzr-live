@@ -548,6 +548,15 @@ class VerifierRunTest(_JournalFixture):
             self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 4 unverifiable")
         self.assertEqual(sum("sha256: declared" in line for line in self.out), 1)
 
+    def test_the_insider_downloads_a_declared_attachment(self) -> None:
+        self.keys.store_actor_key("reporter", "SECRET-KEY-reporter")
+        verifier = self._verifier(AGREEING)
+        verifier._expected = replace(self.expected, insider="reporter")
+        self.assertEqual(verifier.run(), 0)
+        download = verifier._context._run.calls[5]
+        self.assertIn("download", download["argv"])
+        self.assertEqual(download["env"][KEY_ENV], "SECRET-KEY-reporter")
+
     def test_a_failed_download_stops_the_run_with_bzrs_message(self) -> None:
         refused = b'{"error": {"api_code": 304, "message": "not authorized"}}'
         with self.assertRaises(VerifyError) as caught:
