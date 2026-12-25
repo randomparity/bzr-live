@@ -357,32 +357,47 @@ def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
     for assignment in values["values"]:
         name = custom_field_name(assignment["field"].name)
         raw = assignment["value"]
-        multiple = isinstance(raw, tuple)
-        bug.custom_fields[name] = frozenset(raw) if multiple else raw
-        bug.history.append(ExpectedChange(
-            event.actor.name, name, ", ".join(sorted(raw)) if multiple else raw, False))
+        value = raw
+        if isinstance(raw, tuple):
+            held = bug.custom_fields.get(name, frozenset())
+            bug.custom_fields[name] = frozenset(raw)
+            if held == bug.custom_fields[name]:
+                continue
+            # Bugzilla records the added members only, in the order the write sent them,
+            # so a write that only removes members has an empty new value.
+            value = ", ".join(member for member in raw if member not in held)
+        else:
+            bug.custom_fields[name] = raw
+        bug.history.append(ExpectedChange(event.actor.name, name, value, False))
 
 
 def _flag(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
           attachments: dict[str, ExpectedAttachment],
           emails: Mapping[str, str]) -> None:
     bug = _bug_of(event, values, bugs, attachments)
+    actor = event.actor.name
     name = values["flag_type"].name
     status = values["status"]
     requestee = values["requestee"]
+    kept = [flag for flag in bug.flags if flag.name != name]
+    cleared = len(kept) < len(bug.flags)
+    bug.flags[:] = kept
+    if status == "X":
+        # Bugzilla records a clear as a removal, and nothing when no flag was set.
+        if cleared:
+            bug.history.append(ExpectedChange(actor, "flagtypes.name", "", False))
+        return
     spec = f"{name}{status}"
-    bug.flags[:] = [flag for flag in bug.flags if flag.name != name]
-    if status != "X":
-        if requestee is not None:
-            spec += f"({emails[requestee.name]})"
-            # Bugzilla puts a requestee on the CC list. Modelled so that a later `cc`
-            # declaration's delta matches the one BugUpdateHandler.build computes against
-            # live server state; PR #23 excludes asserting the postcondition itself, so
-            # this emits no ExpectedChange.
-            bug.names.setdefault("cc", set()).add(emails[requestee.name])
-        bug.flags.append(ExpectedFlag(
-            name, status, None if requestee is None else requestee.name))
-    bug.history.append(ExpectedChange(event.actor.name, "flagtypes.name", spec, False))
+    if requestee is not None:
+        spec += f"({emails[requestee.name]})"
+        # Bugzilla puts a requestee on the CC list. Modelled so that a later `cc`
+        # declaration's delta matches the one BugUpdateHandler.build computes against
+        # live server state; PR #23 excludes asserting the postcondition itself, so
+        # this emits no ExpectedChange.
+        bug.names.setdefault("cc", set()).add(emails[requestee.name])
+    bug.flags.append(ExpectedFlag(
+        name, status, None if requestee is None else requestee.name))
+    bug.history.append(ExpectedChange(actor, "flagtypes.name", spec, False))
 
 
 _HANDLERS = {
