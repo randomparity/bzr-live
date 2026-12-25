@@ -133,9 +133,9 @@ statements here are out of date.**
 - The limit in the amendment above names too little. An anonymous read is exposed by a declared
   estimate, a restricted bug, a private comment, or a private attachment. XML-RPC no longer
   matters, because `comment list` now uses the default transport. A missing private comment is
-  refused, naming finding D8 and `bzr#713`. A missing private attachment is reported as a divergence,
-  because `check_attachments` cannot tell it from one that was never written. A scenario that
-  declares none of the four still passes silently.
+  refused, naming finding D8 and `bzr#713`. A missing private attachment is reported as a divergence:
+  `check_attachments` has no such refusal, and issue #145 did not add one. A scenario that declares
+  none of the four still passes silently.
 - The entry on `--api xmlrpc` below compares it with `observed.py`'s `--api hybrid` selection for
   comments and attachments. That selection is gone, and every read uses the default transport. The
   entry's reason for rejecting `--api xmlrpc` is unchanged.

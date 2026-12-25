@@ -32,13 +32,13 @@ VIEW_FIELDS = (
 )
 
 # Every read below uses bzr's default API mode, which is rest on this fixture (Bugzilla 5.2+), so
-# a run covers the reads bzr makes by default and a defect in one of them shows (issue #145).
-# No other mode returns more of what is checked. Compared over the 20 smoke bugs at v0.11.0
-# (2026-12-24): `bug view` and `bug links` are byte-identical under `--api hybrid`, and
+# a run covers the reads bzr makes by default and can show a defect in one of them (issue #145).
+# The other modes compared return the same checked values. Over the 20 smoke bugs at v0.11.0
+# (2026-12-24), `bug view` and `bug links` are byte-identical under `--api hybrid`, and
 # `bug history` returns the same rows. Its same-second rows come back in no fixed order, even
-# from two identical default reads. Compared at v0.11.0 and at 0381ad21 (2026-12-25) under
-# rest, hybrid and xmlrpc: `comment list` returns the same comments and private marks, apart
-# from two leading newlines in one Bugzilla notice, and the attachment reads return the same
+# from two identical default reads. At v0.11.0 and 0381ad21 (2026-12-25), under rest, hybrid
+# and xmlrpc, `comment list` returns the same comments and private marks, apart from two
+# leading newlines in one Bugzilla notice, and the attachment reads return the same
 # attachments and bytes. Findings D8 and D9 say why an older bzr needed `--api hybrid`.
 
 
