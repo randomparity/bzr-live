@@ -70,6 +70,12 @@ group membership.
 - The scenario schema widens by one optional field on one existing kind. `format_version`
   stays 1: a scenario that omits `products` parses and provisions unchanged, so no existing
   contract is broken.
+
+  *Amended 2026-12-25 (#113):* omitting `products` still parses and provisions, but a bug
+  can no longer be restricted to such a group. The loader refuses any `groups` entry, on
+  `bug.create` and `bug.update`, whose `products` do not include the bug's product. Measured
+  on the pinned fixture with `bzr` v0.11.0: Bugzilla answers error 120 on both paths for a
+  group with no `products`, a group mapped to another product, and `editbugs`.
 - Every scenario's digest moves regardless, including one that declares no `products` at
   all. `loader._resource_json` emits each key of `PlannedResource.data`, so every `group`
   now contributes `"products": []` to the canonical envelope. That is a digest change
