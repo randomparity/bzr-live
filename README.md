@@ -195,9 +195,9 @@ retires it. The smoke scenario declares one of each, so it needs a `bzr` that ca
 v0.11.0, the revision CI builds, does both; a build that does not stops `verify` here.
 
 `verify` can notice an anonymous read only through data the scenario declares: an
-`estimated_hours`, a private comment, a private attachment, or, on a `bzr` older than v0.10.0, a
-restricted bug. A scenario that declares none of these passes silently on a `bzr` that reads
-anonymously.
+`estimated_hours`, a private comment or a private attachment. A restricted bug shows one on some
+`bzr` revisions only. A scenario that declares none of these can pass silently on a `bzr` that
+reads anonymously.
 
 Canonical scenario
 ------------------

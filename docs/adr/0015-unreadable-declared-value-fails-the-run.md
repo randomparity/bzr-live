@@ -131,12 +131,13 @@ neither, and restricts no bug, passes silently on a `bzr` that reads anonymously
 statements here are out of date.**
 
 - The limit in the amendment above is out of date. An anonymous read is exposed by a declared
-  estimate, private comment or private attachment. A restricted bug exposes one only on a `bzr`
-  older than v0.10.0, because a later one gets a 401 for it and retries with the other auth method
-  (read from the source). XML-RPC no longer matters, because `comment list` now uses the default
-  transport. A missing private comment is refused, naming finding D8 and `bzr#713`. A missing
-  private attachment is reported as a divergence: `check_attachments` has no such refusal, and
-  issue #145 did not add one. A scenario that declares none of these still passes silently.
+  estimate, private comment or private attachment. A restricted bug exposes one on a `bzr` older
+  than v0.10.0 (finding D12). On a later one it depends on whether `bzr` retries a header-auth
+  read that gets a 401: v0.11.0 does, which hides it, and `0381ad21` does not (read from the
+  source). XML-RPC no longer matters, because `comment list` now uses the default transport. A
+  missing private comment is refused, naming finding D8 and `bzr#713`. A missing private
+  attachment is reported as a divergence: `check_attachments` has no such refusal, and issue #145
+  did not add one. A scenario that declares none of these can still pass silently.
 - The entry on `--api xmlrpc` below compares it with `observed.py`'s `--api hybrid` selection for
   comments and attachments. That selection is gone, and every read uses the default transport. The
   entry's reason for rejecting `--api xmlrpc` is unchanged.

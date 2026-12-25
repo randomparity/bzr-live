@@ -754,9 +754,10 @@ only when the scenario declares an estimate. `check_comment_transport` stops the
 way when a declared private comment is missing from the insider's read, which uses the default
 mode since 2026-12-25 (issue #145). A declared private attachment is missing from an anonymous
 reply, which `check_attachments` reports as a divergence rather than a refusal (read, not run). A
-restricted bug exposes an anonymous read only on a `bzr` older than v0.10.0 ([D12](#d12)); a later
-one gets a 401 and retries with the other auth method. A scenario that declares none of these
-passes silently.
+restricted bug exposes an anonymous read on a `bzr` older than v0.10.0 ([D12](#d12)). On a later one
+it depends on whether `bzr` retries a header-auth read that gets a 401: v0.11.0 does, which hides
+it, and `0381ad21` does not (read from the source). A scenario that declares none of these can pass
+silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a
 server response that was correct.
