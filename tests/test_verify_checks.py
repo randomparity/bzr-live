@@ -204,7 +204,37 @@ class FieldCheckTest(unittest.TestCase):
         bug = replace(self.bug, flags=(ExpectedFlag("review", "X", None),))
         self.assertEqual(self._divergences(bug=bug), [])
         finding = self._only(bug=bug, flags=[{"name": "review", "status": "?"}])
-        self.assertEqual(finding.detail, "declared reviewX, observed review?")
+        self.assertEqual(finding.detail, "declared no review flag, observed review?")
+
+    def test_an_undeclared_managed_flag_beside_a_matching_one_diverges(self) -> None:
+        # Issue #118, on the folded smoke scenario. The order of the reply does not matter.
+        bugs = fold(load_scenario(str(SMOKE))).bugs
+        review = {"name": "review", "status": "?", "requestee": "releaser@example.test"}
+        signoff = {"name": "signoff", "status": "+"}
+        unmanaged = {"name": "other", "status": "+"}
+
+        def flags(alias, *seen):
+            return [(f.subject, f.detail) for f in self._check(bug=bugs[alias], flags=seen)
+                    if f.check == "flags"]
+
+        self.assertEqual(flags("pay-retry-loop", review), [])
+        self.assertEqual(flags("pay-retry-loop", review, unmanaged), [])
+        self.assertEqual(flags("pay-decline-copy", signoff), [])
+        extra = "declared no signoff flag, observed signoff+"
+        for seen in ((review, signoff), (signoff, review)):
+            self.assertEqual(flags("pay-retry-loop", *seen), [("pay-retry-loop", extra)])
+        # A bug the scenario declares no flag on.
+        self.assertEqual(flags("cart-empty-crash", signoff), [("cart-empty-crash", extra)])
+
+    def test_a_second_flag_of_a_declared_type_diverges(self) -> None:
+        bug = replace(self.bug, flags=(ExpectedFlag("review", "?", "releaser"),))
+        held = {"name": "review", "status": "?", "requestee": "releaser@example.test"}
+        for seen in ([held, {"name": "review", "status": "+"}],
+                     [{"name": "review", "status": "+"}, held]):
+            self.assertEqual(
+                self._only(bug=bug, flags=seen).detail,
+                "declared review?(releaser@example.test), "
+                "observed review+, review?(releaser@example.test)")
 
     def test_a_status_the_fold_left_unasserted_yields_no_finding(self) -> None:
         # Bugzilla drives status and resolution itself on a duplicate marking (finding
