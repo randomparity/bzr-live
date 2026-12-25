@@ -128,8 +128,12 @@ def _unexplained(changes, seconds) -> tuple:
    declared count less the unexplained count. `_ordering` reports `joined` instead of `unlinked`
    when, for some actor, a run is `_joined` in one record whose old value holds all its `removed`
    words, implied ones included.
-5. Correct the comments the issue lists, drop the "limit is accepted" comment in
-   `_attachment_update`, and add the dated ADR 0008 note. Run the green command, then both
+5. Update what this makes untrue: `test_a_cleared_flag_claims_an_empty_value`,
+   `test_clearing_one_flag_type_leaves_the_others`,
+   `test_flag_requestee_is_modelled_in_cc_but_never_asserted` (now: no asserted `cc` change), the
+   `_flag` and `_attachment_update` comments, the `check_history` docstring and the comments the
+   issue lists. Add the dated ADR 0008 note, which also says that every field's declared changes are
+   now matched in declaration order. Run the green command, then both
    guardrails. Commit.
 
 Acceptance: spec Success 1 to 5.

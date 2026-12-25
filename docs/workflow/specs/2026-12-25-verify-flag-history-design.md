@@ -78,8 +78,9 @@ the note on `BUG_VIEW_1` says its `estimated_time` comes from the 2026-12-24 rea
    - For edges, a joined second is checked by id count. The edges are asserted by `bug links`.
    - A value over 254 characters that Bugzilla splits into rows. Existing limit, unchanged.
    - Two bugs' rows never mix, because history is read per bug.
-4. **Covered elsewhere:** fields `verify` does not compare, #104. Repeating an unchanged value of a
-   field other than a flag still expects a row; reported as a follow-up candidate.
+   - Repeating an unchanged value of a field other than a flag still expects a row. Existing limit
+     with no owner; reported as a follow-up candidate.
+4. **Covered elsewhere:** fields `verify` does not compare, #104.
 
 ## Success
 
