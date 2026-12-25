@@ -275,8 +275,8 @@ rewrites that bug's summary to a value the scenario does not declare, reads it b
 the change reached the server, restores the checkpoint, verifies again, and resumes the
 restored journal. The last four stages are what prove a checkpoint restores the state the
 scenario declares rather than merely completing: the re-verify compares every declared summary
-against the server, so a restore that reverted nothing fails it. Because a cold checkpoint stops the stack, `make smoke` now stops and
-restarts Compose twice.
+against the server, so a restore that reverted nothing fails it. Because a cold checkpoint
+stops the stack, `make smoke` now stops and restarts Compose twice.
 
 The replay loses one reply on purpose. A small wrapper forwards every call to `bzr` unchanged,
 but after the update that restricts `pay-refund-rounding` has committed it discards the reply
