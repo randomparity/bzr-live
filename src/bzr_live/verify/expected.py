@@ -338,7 +338,9 @@ def _attachment_update(event: PlannedEvent, values: Mapping[str, object],
     attachments[current.alias] = updated
     bug = bugs[current.bug]
     bug.attachments[bug.attachments.index(current)] = updated
-    # Bugzilla writes one row per column whose value changed, and none for the others.
+    # Bugzilla writes one row per column whose value changed, and none for the others. One
+    # actor reversing it within a second can still read back as one joined record, so that
+    # reversal can report a false divergence; the limit is accepted, not handled.
     if updated.obsolete != current.obsolete:
         bug.history.append(ExpectedChange(
             event.actor.name, "attachments.isobsolete",
