@@ -61,7 +61,7 @@ entry or this repository mentions. *Read from source, except where marked observ
 | Output schema `2.0.0` at `b80303b7`, `2.0.1` at `63abb94e`, `2.1.0`, then `3.0.0` in v0.9.0, `3.0.8` in v0.10.0 and `3.0.10` in v0.11.0 (the last observed). The major bump is the removal of `rep_platform` ([D5](#d5)). | `f6696714`, v0.9.0 | None. Nothing in `src/` or `scripts/` reads the version, and no code reads `rep_platform`. |
 | `component update` removed, then restored for servers that advertise the `RedHat` extension. Against this fixture it is refused with exit 15 (observed). | removed `3abd56b5`, v0.9.0; restored `055f8dc1`, v0.10.0 | None. The provisioner calls only `component view` and `component create`. |
 | The create document tells an omitted `groups` from an empty one: `[]` is now sent, where it used to be dropped (a dry run at v0.11.0 shows the key). | `7c11fd9e`, v0.9.0 | None. Replay writes `groups` only when the scenario declares at least one. |
-| `--field KEY=VALUE` and `--field-json` on `bug create` and `bug update`, checked against the server's field catalogue. | `a668f7f9`, v0.10.0 | Not used yet. They may reach [G1](#g1) to [G4](#g4); issue #85 owns trying them. |
+| `--field KEY=VALUE` and `--field-json` on `bug create` and `bug update`. Names `bzr` models, which include those in [G1](#g1) to [G3](#g3), are accepted without a lookup; others, including `cf_*`, are checked against the server's field catalogue. | `a668f7f9`, v0.10.0 | Not used yet. They may reach [G1](#g1) to [G4](#g4); issue #85 owns trying them. |
 | `bug update --platform`. | `cbf48b93`, v0.9.0 | None. The scenario contract has no platform field. |
 | `bug links` on a missing or unreadable bug exits 4 with API code 101 or 102, not 2 (observed). | `2c138d5a`, v0.10.0 | None. The verifier refuses on either; see [G7](#g7) and [D12](#d12). |
 
@@ -584,8 +584,8 @@ Bugzilla the fixture targets.
 ## D7
 
 **Last reproduced:** v0.11.0, observed on the same bug: its `cf_subsystem` and `cf_risk` rows
-both carry `comment_id` 31, the `worktime-inv-tax` comment. It needs two changes by one actor
-in the same second, so a run without that coincidence does not show it.
+both carry `comment_id` 31, the `worktime-inv-tax` comment. It needs a comment and a separate
+field change by one actor in the same second, so a run without that coincidence does not show it.
 
 **`bug history` attributes a `comment_id` to a change that carried no comment.**
 *Observed against the running fixture, 2026-09-02, with `bzr 0.8.3-dev (63abb94e)` — the
@@ -611,8 +611,8 @@ through a different call — confirmed by `bzr --json comment list 12`, where id
 that posts no comment at all, so the correct `comment_id` for both rows is null. The three
 earlier records on the same bug correlate correctly to null.
 
-The correlation key is `who` plus a second-resolution timestamp, which is not unique: any
-two changes by one actor in the same second collide, and how often that happens is a
+The correlation key is `who` plus a second-resolution timestamp, which is not unique: a
+comment and any other change by one actor in the same second collide, and how often that happens is a
 property of how fast the replay ran rather than of the data.
 
 **Class: defect.** The doc comment states a guarantee the implementation does not provide. Both
