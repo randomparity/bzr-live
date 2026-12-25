@@ -216,7 +216,11 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
                 self.assertLess(resolved[blocker], resolved[blocked], f"{blocker} -> {blocked}")
 
     def test_custom_field_values_survive_the_history_comparison(self):
-        """Bugzilla records only the added members of a multi-select, in catalog order."""
+        """Bugzilla records no change for a write that repeats the held value.
+
+        Verify models that for a multi-select but not for a scalar. The single, sorted
+        write of each multi-select is stricter than verify needs.
+        """
         written = set()
         for event in self.events("bug.custom-field-set"):
             values = event.expected_postcondition["values"]

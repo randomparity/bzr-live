@@ -257,6 +257,81 @@ class GroupsUpdateFoldTest(unittest.TestCase):
         self.assertFalse(added[0].chain)
 
 
+class NetChangeHistoryTest(unittest.TestCase):
+    """The history of a second multi-select write and of a cleared flag (issue #79).
+
+    Bugzilla records only what a write changes. Every expected value here was read back from
+    a live replay at bzr v0.11.0.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.scenario = load_scenario(str(SMOKE))
+
+    def _fold_after(self, template: str, *writes: dict):
+        """The template event's bug once `writes` replay after the smoke scenario."""
+        event = next(e for e in self.scenario.events if e.name == template)
+        post = event.expected_postcondition
+        extra = tuple(
+            replace(event, expected_postcondition={
+                **post, "values": {**post["values"], **values}})
+            for values in writes)
+        return fold(replace(self.scenario, events=self.scenario.events + extra)).bugs[
+            post["target"].name]
+
+    def _select(self, *writes: tuple[str, ...]):
+        """pay-token-leak, which holds no subsystem until `writes` set it."""
+        subsystem = next(
+            item["field"]
+            for e in self.scenario.events if e.name == "custom-double-charge"
+            for item in e.expected_postcondition["values"]["values"]
+            if item["field"].name == "subsystem")
+        bug = self._fold_after("custom-token-leak", *(
+            {"values": ({"field": subsystem, "value": value},)} for value in writes))
+        return bug.custom_fields["cf_subsystem"], [
+            c.value for c in bug.history if c.field == "cf_subsystem"]
+
+    def _flag(self, *writes: dict):
+        """pay-decline-copy, where the smoke scenario leaves `signoff+`."""
+        bug = self._fold_after("flag-signoff-grant", *writes)
+        return bug.flags, [c.value for c in bug.history if c.field == "flagtypes.name"]
+
+    def test_a_multi_select_write_claims_added_members_in_declared_order(self) -> None:
+        held, history = self._select(("cart",), ("payment", "cart", "dunning"))
+        self.assertEqual(held, frozenset({"cart", "dunning", "payment"}))
+        self.assertEqual(history, ["cart", "payment, dunning"])
+
+    def test_a_replaced_member_claims_only_its_replacement(self) -> None:
+        _, history = self._select(("cart", "payment"), ("invoicing", "cart"))
+        self.assertEqual(history, ["cart, payment", "invoicing"])
+
+    def test_a_multi_select_write_that_only_removes_claims_an_empty_value(self) -> None:
+        held, history = self._select(("cart", "payment"), ("payment",), ())
+        self.assertEqual(held, frozenset())
+        self.assertEqual(history, ["cart, payment", "", ""])
+
+    def test_an_unchanged_multi_select_claims_no_history(self) -> None:
+        _, history = self._select((), ("cart", "payment"), ("payment", "cart"))
+        self.assertEqual(history, ["cart, payment"])
+
+    def test_a_cleared_flag_claims_an_empty_value(self) -> None:
+        flags, history = self._flag({"status": "X"})
+        self.assertEqual(flags, ())
+        self.assertEqual(history, ["signoff+", ""])
+
+    def test_clearing_an_absent_flag_claims_no_history(self) -> None:
+        _, history = self._flag({"status": "X"}, {"status": "X"})
+        self.assertEqual(history, ["signoff+", ""])
+
+    def test_clearing_one_flag_type_leaves_the_others(self) -> None:
+        review = next(
+            e.expected_postcondition["values"]["flag_type"]
+            for e in self.scenario.events if e.name == "flag-review-request")
+        flags, history = self._flag({"flag_type": review, "status": "X"})
+        self.assertEqual([flag.name for flag in flags], ["signoff"])
+        self.assertEqual(history, ["signoff+"])
+
+
 class TopologyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
