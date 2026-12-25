@@ -1,6 +1,6 @@
 # Repeated flags, same-second history and failed flag clears (issue #103)
 
-Amends [ADR 0008](../../adr/0008-scenario-verifier-folded-expected-state.md) with a dated note.
+Amends [ADR 0008](../../adr/0008-semantic-scenario-verifier.md) with a dated note.
 
 ## Problem
 
