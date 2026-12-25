@@ -22,7 +22,7 @@ Sites, whether or not they name a revision:
   create/update table, reporter's read, `replay_smoke.sh` run, raw `PUT`;
 - ADR 0008: scope statement, estimate waiver, transport comparison, bug 9 history. The default for
   an unlabelled observation is `63abb94e`, 2026-09-02; the D3 warning is `ae39fbd8` and the
-  `xmlrpc.cgi` refusal is older;
+  `xmlrpc.cgi` refusal is older. ADR 0010 gets one sentence on the retired figures;
 - comments in `actions.py`, `expected.py`, `observed.py`, `test_replay.py`,
   `test_verify_expected.py` and `test_verify_checks.py`, including `HISTORY_9` and `--depth=11`.
 

@@ -163,7 +163,8 @@ in every job that compiles (`randomparity/bzr` `.github/workflows/ci.yml:21-22,5
 - **`make smoke` keeps working on every interpreter**, macOS's bash 3.2 included, and now
   reports a fatal expansion error as a failure there rather than as success. Every figure
   `README.md` reports from this script was produced before that fix, under an interpreter
-  that exits 0 on such an error. The exposure is narrow and should be stated as it is:
+  that exits 0 on such an error. (Those README timing figures were retired on 2026-12-24,
+  issue #52.) The exposure is narrow and should be stated as it is:
   ordinary `set -e` failures always propagated correctly on both interpreters, and issue
   #20's run was proven to bite — a server-side summary edit produced exit 1 and restoring it
   produced exit 0 — so the normal failure path has positive evidence behind it. What could
