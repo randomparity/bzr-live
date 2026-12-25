@@ -162,7 +162,12 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
         return fold(_Prefix(self.scenario, last + 1)).bugs
 
     def test_every_declared_change_moves_state(self):
-        """Verify expects a history record for each declared value, so none may be a no-op."""
+        """No update or flag write repeats a value that earlier events left on its target.
+
+        Verify accepts such a write and expects no history for it, so this rule is the
+        scenario's own. Some checks are stricter: flag clears and attachment description
+        updates are barred.
+        """
         for event, before, values in self._walk():
             if event.action == "bug.update":
                 for key, value in values.items():
@@ -216,10 +221,10 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
                 self.assertLess(resolved[blocker], resolved[blocked], f"{blocker} -> {blocked}")
 
     def test_custom_field_values_survive_the_history_comparison(self):
-        """Bugzilla records no change for a write that repeats the held value.
+        """No custom-field write repeats the value the scenario last declared for that field.
 
-        Verify models that for a multi-select but not for a scalar. The single, sorted
-        write of each multi-select is stricter than verify needs.
+        Verify accepts such a write and expects no history for it, so this rule is the
+        scenario's own. So is the single, sorted write of each multi-select.
         """
         written = set()
         for event in self.events("bug.custom-field-set"):
