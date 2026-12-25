@@ -54,10 +54,11 @@ The assignment that leaves the fewest declared changes unexplained is chosen, an
 divergence with today's message, counting the unexplained ones as not observed.
 
 **Order.** A joined record breaks the `old_value` to `new_value` chain of `status`, `resolution`,
-`assigned_to`, `target_milestone` and `summary`. When the chain does not link and the declared writes
-explain one of its records as a join (rule 2, with every `removed` word of the run in its old
-value), the order is reported `unverifiable` with the reason `joined`. Without such a record it stays a divergence. The values and the actor of
-the joined writes are still asserted.
+`assigned_to`, `target_milestone` and `summary`. When the chain does not link, or links without
+showing every declared actor, and one actor's records of one second are fewer than the writes whose
+words they hold, the order is reported `unverifiable` with the reason `joined`. Every added and
+`removed` word of those writes must be present, the implied ones included. Otherwise it stays a
+divergence. The values and the actor of the joined writes are still asserted.
 
 **Comments.** The two citations of `actions.py:618-621` name `BugFlagHandler.reconcile` instead, and
 the note on `BUG_VIEW_1` says its `estimated_time` comes from the 2026-12-24 read.
@@ -67,7 +68,7 @@ the note on `BUG_VIEW_1` says its `estimated_time` comes from the 2026-12-24 rea
 1. **Actors and deployments:** a local operator or CI job running `verify` against the loopback
    fixture after a replay by the same tool, one event at a time in declaration order.
 2. **Invariants:** a history row that is missing, credited to another actor, or holds a value the
-   declared writes do not explain fails the run. A run with no joined record gives the same answer as
+   declared writes do not explain fails the run. A run with no joined record answers as
    before, except for the repeated flag and the failed clear. When a row is missing from a second
    that holds other writes of the same actor and field, those may be named beside it.
 3. **Accepted:**
@@ -93,4 +94,4 @@ the note on `BUG_VIEW_1` says its `estimated_time` comes from the 2026-12-24 rea
    diverges.
 5. A declared clear with the flag still on the bug is a divergence.
 6. Live: a throwaway scenario covering the three cases reports wrong results on the base and right
-   ones on the branch, a clear undone behind the verifier's back is reported, and `make smoke` passes.
+   ones on the branch, a clear undone behind the verifier is reported, and `make smoke` passes.

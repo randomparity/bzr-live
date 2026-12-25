@@ -101,10 +101,16 @@ class ExpectedChange:
     actor: str                      # actor alias
     field: str                      # bzr history field name
     # A frozenset for a _NAME_SETS field (the added members, compared as a set against the
-    # observed value split on ", "), a string for a scalar, None for a generated id: skip
-    # it. The representation follows the field, never the rule that produced the change.
-    value: str | frozenset[str] | None
+    # observed value split on ", "), a string for a scalar, the number of ids added for an
+    # _EDGE_SETS field, whose ids are generated, and None for a value the scenario leaves open.
+    value: str | frozenset[str] | int | None
     chain: bool
+    # The text a flag or multi-select write, or a cleared resolution, took away. An empty added
+    # value can vanish when Bugzilla joins two rows, and then only the old value shows the write.
+    removed: str = ""
+    # A row Bugzilla may write beside a declared one. It can explain part of a joined record; it
+    # is never asserted and may be absent.
+    implied: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,15 +207,18 @@ def _create(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
     bug.comments.append(ExpectedComment(None, bug.creator, False, bug.description))
 
 
-def _link(bug: _Bug, key: str, declared: set[str], bugs: dict[str, _Bug]) -> bool:
-    """Replace one edge set, maintaining the inverse Bugzilla writes on each endpoint."""
+def _link(bug: _Bug, key: str, declared: set[str], bugs: dict[str, _Bug]) -> int:
+    """Replace one edge set, maintaining the inverse Bugzilla writes on each endpoint.
+
+    Returns the number of edges added.
+    """
     current = bug.edges.get(key, set())
     for other in current - declared:
         bugs[other].edges.get(_INVERSE[key], set()).discard(bug.alias)
     for other in declared - current:
         bugs[other].edges.setdefault(_INVERSE[key], set()).add(bug.alias)
     bug.edges[key] = declared
-    return bool(declared - current)
+    return len(declared - current)
 
 
 def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
@@ -223,20 +232,22 @@ def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
 def _update_names(bug: _Bug, actor: str, key: str, raw: object,
                   emails: Mapping[str, str]) -> None:
     declared = {_project(ref, emails) for ref in raw}
-    added = declared - bug.names.get(key, set())
+    held = bug.names.get(key, set())
+    added = declared - held
     bug.names[key] = declared
     # One record per field per event, not one per member: Bugzilla comma-joins the added
     # members into a single bugs_activity row, and nothing establishes the join order.
-    if added:
-        bug.history.append(ExpectedChange(actor, key, frozenset(added), False))
+    if declared != held:
+        bug.history.append(ExpectedChange(
+            actor, key, frozenset(added), False, implied=not added))
 
 
 def _update_edges(bug: _Bug, actor: str, key: str, raw: object,
                   bugs: dict[str, _Bug]) -> None:
-    if _link(bug, key, {ref.name for ref in raw}, bugs):
+    if added := _link(bug, key, {ref.name for ref in raw}, bugs):
         # The history value is a comma-joined list of generated bug ids, so no assertion
-        # can rest on it; check_links proves the edge itself.
-        bug.history.append(ExpectedChange(actor, key, None, False))
+        # can rest on more than how many there are; check_links proves the edge itself.
+        bug.history.append(ExpectedChange(actor, key, added, False))
 
 
 def _unverifiable(bug: _Bug, key: str) -> None:
@@ -245,8 +256,23 @@ def _unverifiable(bug: _Bug, key: str) -> None:
         bug.unverifiable.append(row)
 
 
-def _update_other(bug: _Bug, key: str, raw: object,
-                  declared: Mapping[str, object]) -> None:
+def _mark_duplicate(bug: _Bug, actor: str, target: _Bug, emails: Mapping[str, str]) -> None:
+    bug.duplicate_of = target.alias
+    # Bugzilla drives both itself on a duplicate (finding G5), and writes no dupe_of
+    # activity row, so neither is the scenario's to claim. bzr refuses a declared status or
+    # resolution beside dupe_of, so replay never sends one.
+    bug.unasserted.update({"status", "resolution"})
+    bug.scalars["resolution"] = "DUPLICATE"
+    bug.history += [
+        ExpectedChange(actor, "status", "RESOLVED", False, implied=True),
+        ExpectedChange(actor, "resolution", "DUPLICATE", False, implied=True)]
+    # It also puts the duplicate's reporter on the other bug's CC list, if they can see it.
+    if bug.creator != target.creator:
+        target.history.append(ExpectedChange(
+            actor, "cc", frozenset({emails[bug.creator]}), False, implied=True))
+
+
+def _update_other(bug: _Bug, key: str, raw: object) -> None:
     """The declared update keys that are neither a scalar, a name set, nor an edge set.
 
     Silently ignoring anything else is safe ONLY because
@@ -256,13 +282,7 @@ def _update_other(bug: _Bug, key: str, raw: object,
     that refusal table needs an arm here too, or the verifier will quietly stop asserting
     it -- confirming a bug on a field it never checked.
     """
-    if key == "duplicate_of":
-        bug.duplicate_of = raw.name
-        # Bugzilla drives both itself on a duplicate (finding G5), and writes no dupe_of
-        # activity row, so neither is the scenario's to claim.
-        if "status" not in declared:
-            bug.unasserted.update({"status", "resolution"})
-    elif key == "estimated_hours":
+    if key == "estimated_hours":
         # Not in _SCALARS, because that also claims a history row, and none is asserted.
         # Bugzilla does write one: at bzr v0.11.0 (2026-12-24, issue #52) a declared 8 read
         # back as estimated_time "0.00" -> "8".
@@ -283,11 +303,15 @@ def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             _update_names(bug, actor, key, raw, emails)
         elif key in _EDGE_SETS:
             _update_edges(bug, actor, key, raw, bugs)
+        elif key == "duplicate_of":
+            _mark_duplicate(bug, actor, bugs[raw.name], emails)
         else:
-            _update_other(bug, key, raw, values)
+            _update_other(bug, key, raw)
     if "status" in values and "resolution" not in values:
         # Bugzilla clears the resolution on a transition to an open status.
-        bug.scalars.pop("resolution", None)
+        if cleared := bug.scalars.pop("resolution", None):
+            bug.history.append(ExpectedChange(
+                actor, "resolution", "", False, removed=cleared, implied=True))
 
 
 def _comment(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
@@ -341,9 +365,7 @@ def _attachment_update(event: PlannedEvent, values: Mapping[str, object],
     attachments[current.alias] = updated
     bug = bugs[current.bug]
     bug.attachments[bug.attachments.index(current)] = updated
-    # Bugzilla writes one row per column whose value changed, and none for the others. One
-    # actor reversing it within a second can still read back as one joined record, so that
-    # reversal can report a false divergence; the limit is accepted, not handled.
+    # Bugzilla writes one row per column whose value changed, and none for the others.
     if updated.obsolete != current.obsolete:
         bug.history.append(ExpectedChange(
             event.actor.name, "attachments.isobsolete",
@@ -360,7 +382,7 @@ def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
     for assignment in values["values"]:
         name = custom_field_name(assignment["field"].name)
         raw = assignment["value"]
-        value = raw
+        value, removed = raw, ""
         if isinstance(raw, tuple):
             held = bug.custom_fields.get(name, frozenset())
             bug.custom_fields[name] = frozenset(raw)
@@ -369,9 +391,16 @@ def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             # Bugzilla records the added members only, in the order the write sent them,
             # so a write that only removes members has an empty new value.
             value = ", ".join(member for member in raw if member not in held)
+            removed = ", ".join(sorted(held - bug.custom_fields[name]))
         else:
             bug.custom_fields[name] = raw
-        bug.history.append(ExpectedChange(event.actor.name, name, value, False))
+        bug.history.append(ExpectedChange(
+            event.actor.name, name, value, False, removed))
+
+
+def _flag_text(flag: ExpectedFlag, emails: Mapping[str, str]) -> str:
+    requestee = "" if flag.requestee is None else f"({emails[flag.requestee]})"
+    return f"{flag.name}{flag.status}{requestee}"
 
 
 def _flag(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
@@ -381,26 +410,32 @@ def _flag(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bu
     actor = event.actor.name
     name = values["flag_type"].name
     status = values["status"]
-    requestee = values["requestee"]
-    kept = [flag for flag in bug.flags if flag.name != name]
-    cleared = len(kept) < len(bug.flags)
-    bug.flags[:] = kept
+    requestee = None if values["requestee"] is None else values["requestee"].name
+    declared = ExpectedFlag(name, status, requestee)
+    held = next((f for f in bug.flags if f.name == name and f.status != "X"), None)
+    if declared == held:
+        # Bugzilla writes nothing when neither the status nor the requestee changes.
+        return
+    # A clear stays as an "X" entry, so that check_fields asserts the flag is gone.
+    bug.flags[:] = [flag for flag in bug.flags if flag.name != name] + [declared]
+    removed = "" if held is None else _flag_text(held, emails)
     if status == "X":
         # Bugzilla records a clear as a removal, and nothing when no flag was set.
-        if cleared:
-            bug.history.append(ExpectedChange(actor, "flagtypes.name", "", False))
+        if held is not None:
+            bug.history.append(ExpectedChange(actor, "flagtypes.name", "", False, removed))
         return
-    spec = f"{name}{status}"
+    bug.history.append(ExpectedChange(
+        actor, "flagtypes.name", _flag_text(declared, emails), False, removed))
     if requestee is not None:
-        spec += f"({emails[requestee.name]})"
         # Bugzilla puts a requestee on the CC list. Modelled so that a later `cc`
         # declaration's delta matches the one BugUpdateHandler.build computes against
         # live server state; PR #23 excludes asserting the postcondition itself, so
-        # this emits no ExpectedChange.
-        bug.names.setdefault("cc", set()).add(emails[requestee.name])
-    bug.flags.append(ExpectedFlag(
-        name, status, None if requestee is None else requestee.name))
-    bug.history.append(ExpectedChange(actor, "flagtypes.name", spec, False))
+        # its history row is implied.
+        cc = bug.names.setdefault("cc", set())
+        if emails[requestee] not in cc:
+            cc.add(emails[requestee])
+            bug.history.append(ExpectedChange(
+                actor, "cc", frozenset({emails[requestee]}), False, implied=True))
 
 
 _HANDLERS = {
@@ -433,7 +468,8 @@ def _freeze(bug: _Bug) -> ExpectedBug:
         flags=tuple(bug.flags),
         comments=tuple(bug.comments),
         attachments=tuple(bug.attachments),
-        history=tuple(bug.history),
+        # A history that asserts nothing is not worth a read.
+        history=() if all(change.implied for change in bug.history) else tuple(bug.history),
         unverifiable=tuple(bug.unverifiable),
         unasserted=frozenset(bug.unasserted))
 

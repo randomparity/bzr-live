@@ -112,6 +112,17 @@ the insider on a replayed `scenarios/smoke/`:
 - The replies quoted below for `bug history 5`, `bug history 18` and `bug view 9` came back the
   same, and `verify` again found one order for bug 9's `status` and `resolution`.
 
+**Amended 2026-12-25 (issue #103): one history record may stand for several declared writes.**
+Bugzilla joins one actor's same-second rows for one field into one record, in no fixed order, and
+an empty value can vanish. So for each actor and field the declared changes are now matched to the
+records in declaration order, one second at a time, and a second whose records hold the same words
+as several consecutive writes explains them. `when` orders and groups the records; it is still never
+compared to a value. A joined record breaks the `old_value` to `new_value` chain, so the order of
+that field is reported `unverifiable` as `joined`. The rows Bugzilla writes beside a declared change
+(the requestee's CC entry, a cleared resolution and what a duplicate marking drives) are folded as
+`implied`: they can explain part of a joined record and are never asserted. A cleared flag is now
+folded as a declared absence, and setting a flag to what it already holds expects no record.
+
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
 and both drop a chartered assertion. So a waiver carries the revision it was observed at,

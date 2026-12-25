@@ -4,8 +4,9 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from bzr_live.scenario import load_scenario
-from bzr_live.verify.expected import INSIDER_GROUP, fold, link_edges, reachable
+from bzr_live.scenario import Reference, load_scenario
+from bzr_live.verify.expected import (
+    INSIDER_GROUP, ExpectedFlag, fold, link_edges, reachable)
 
 ROOT = Path(__file__).resolve().parents[1]
 SMOKE = ROOT / "scenarios" / "smoke"
@@ -166,11 +167,12 @@ class FoldSmokeScenarioTest(unittest.TestCase):
 
     def test_flag_requestee_is_modelled_in_cc_but_never_asserted(self) -> None:
         # The running set exists to make a later cc delta correct, not to assert the
-        # postcondition PR #23 excluded. So it holds the requestee, and no ExpectedChange
-        # and no equality assertion rests on it.
+        # postcondition PR #23 excluded. So it holds the requestee, and no equality assertion
+        # rests on it. Its history row only explains a joined record, so it is implied.
         bug = self.expected.bugs["pay-retry-loop"]
         self.assertEqual(bug.names["cc"], frozenset({"releaser@example.test"}))
-        self.assertEqual([c for c in bug.history if c.field == "cc"], [])
+        self.assertEqual(
+            [c.implied for c in bug.history if c.field == "cc"], [True])
 
     def test_flags_fold_with_their_requestee(self) -> None:
         bug = self.expected.bugs["pay-retry-loop"]
@@ -317,19 +319,45 @@ class NetChangeHistoryTest(unittest.TestCase):
 
     def test_a_cleared_flag_claims_an_empty_value(self) -> None:
         flags, history = self._flag({"status": "X"})
-        self.assertEqual(flags, ())
+        self.assertEqual(flags, (ExpectedFlag("signoff", "X", None),))
         self.assertEqual(history, ["signoff+", ""])
 
     def test_clearing_an_absent_flag_claims_no_history(self) -> None:
-        _, history = self._flag({"status": "X"}, {"status": "X"})
+        flags, history = self._flag({"status": "X"}, {"status": "X"})
+        self.assertEqual(flags, (ExpectedFlag("signoff", "X", None),))
         self.assertEqual(history, ["signoff+", ""])
+
+    def test_a_later_set_replaces_a_clear(self) -> None:
+        flags, history = self._flag({"status": "X"}, {"status": "-"})
+        self.assertEqual(flags, (ExpectedFlag("signoff", "-", None),))
+        self.assertEqual(history, ["signoff+", "", "signoff-"])
+
+    def test_repeating_a_held_flag_claims_no_history(self) -> None:
+        flags, history = self._flag({"status": "+"})
+        self.assertEqual(flags, (ExpectedFlag("signoff", "+", None),))
+        self.assertEqual(history, ["signoff+"])
+
+    def test_a_changed_requestee_claims_a_change(self) -> None:
+        first, second = Reference("actor", "releaser"), Reference("actor", "triager")
+        _, history = self._flag(
+            {"status": "?", "requestee": first}, {"status": "?", "requestee": first},
+            {"status": "?", "requestee": second})
+        self.assertEqual(history, [
+            "signoff+", "signoff?(releaser@example.test)", "signoff?(triager@example.test)"])
+
+    def test_a_flag_change_names_the_text_it_replaced(self) -> None:
+        bug = self._fold_after("flag-signoff-grant", {"status": "-"}, {"status": "X"})
+        self.assertEqual(
+            [c.removed for c in bug.history if c.field == "flagtypes.name"],
+            ["", "signoff+", "signoff-"])
 
     def test_clearing_one_flag_type_leaves_the_others(self) -> None:
         review = next(
             e.expected_postcondition["values"]["flag_type"]
             for e in self.scenario.events if e.name == "flag-review-request")
         flags, history = self._flag({"flag_type": review, "status": "X"})
-        self.assertEqual([flag.name for flag in flags], ["signoff"])
+        self.assertEqual(
+            {(flag.name, flag.status) for flag in flags}, {("signoff", "+"), ("review", "X")})
         self.assertEqual(history, ["signoff+"])
 
 

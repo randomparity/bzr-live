@@ -125,9 +125,9 @@ def _unexplained(changes, seconds) -> tuple:
 ```
 
    `_declared(run)` drops the implied changes. `_attribution` keeps its message, with `seen` as the
-   declared count less the unexplained count. `_ordering` reports `joined` instead of `unlinked`
-   when, for some actor, a run is `_joined` in one record whose old value holds all its `removed`
-   words, implied ones included.
+   declared count less the unexplained count. `_ordering` reports `joined` instead of a
+   divergence when `_holds_a_join` finds, for some actor and second, fewer records than the `_joined`
+   run has changes, with all of the run's words present, implied ones included.
 5. Update what this makes untrue: `test_a_cleared_flag_claims_an_empty_value`,
    `test_clearing_one_flag_type_leaves_the_others`,
    `test_flag_requestee_is_modelled_in_cc_but_never_asserted` (now: no asserted `cc` change), the
