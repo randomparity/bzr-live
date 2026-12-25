@@ -300,9 +300,9 @@ requirements bear on the revision, and only one of them is a measurement:
 
 So `5fb99362` is where the D6 defect stops, not a floor this repository has evidence for. Use
 `b80303b7` or later, and treat anything below `63abb94e` as untested. The restricted bug
-and the estimate raise that: the scenario now needs v0.11.0 or later, as noted above. The script prints the
-`bzr` revision as its first line for this reason — the same scenario passes or fails on that
-revision alone.
+and the estimate raise that: the scenario now needs v0.11.0 or later, as noted above. The
+script prints the `bzr` revision as its first line for this reason — the same scenario passes
+or fails on that revision alone.
 
 Observed, on the scenario before it restricted a bug: **47 events replayed in 72.80s**, then
 **69 checks verified in 56.94s**, and after the checkpoint round trip the same **69 checks
