@@ -42,6 +42,18 @@ assert_not_contains() {
   fi
 }
 
+# The stack is named on one line, ahead of the command that destroys it.
+assert_named_before_down() {
+  local file=$1 command=$2 port=$3 project named down
+  project=$(sed -n 's/.*--project-name \([^ ]*\).*/\1/p' "$STUB_LOG" | tail -1)
+  [[ -n $project ]] || fail "no Compose project recorded for $command"
+  named=$(grep -n -x -F -- "$command: destroying Compose project $project (port $port)" "$file" |
+    cut -d: -f1) || fail "expected $file to name project $project and port $port"
+  down=$(grep -n -x -F -- 'stub: compose down' "$file" | cut -d: -f1) ||
+    fail "expected $file to record compose down"
+  [[ $named -lt $down ]] || fail "$command named the stack only after compose down"
+}
+
 assert_mode_600() {
   local file=$1 mode
   mode=$(stat -c '%a' "$file" 2>/dev/null || stat -f '%Lp' "$file")
@@ -78,7 +90,10 @@ if [[ ${1:-} == volume && ${2:-} == ls ]]; then
   exit 0
 fi
 if [[ " $* " == *" port bugzilla 80 "* ]]; then
-  printf '127.0.0.1:8080\n'
+  printf '%s\n' "${STUB_PORT_ENDPOINT:-127.0.0.1:8080}"
+fi
+if [[ " $* " == *" down "* ]]; then
+  printf 'stub: compose down\n'
 fi
 if [[ -n ${STUB_FAIL_MATCH:-} && " $* " == *" $STUB_FAIL_MATCH "* ]]; then
   exit 23
@@ -194,8 +209,10 @@ if run_lifecycle "$root" reset "$TEST_TMP/reset-refuse.out"; then
   fail 'reset succeeded without CONFIRM_RESET=1'
 fi
 assert_contains "$TEST_TMP/reset-refuse.out" 'CONFIRM_RESET=1'
+assert_not_contains "$TEST_TMP/reset-refuse.out" 'destroying Compose project'
 : >"$STUB_LOG"
-run_lifecycle "$root" reset "$TEST_TMP/reset.out" CONFIRM_RESET=1
+run_lifecycle "$root" reset "$TEST_TMP/reset.out" CONFIRM_RESET=1 STUB_PORT_ENDPOINT=127.0.0.1:18099
+assert_named_before_down "$TEST_TMP/reset.out" reset 18099
 assert_contains "$STUB_LOG" 'down --volumes --remove-orphans'
 [[ -f $root/.env ]] || fail 'reset removed .env'
 
@@ -204,6 +221,7 @@ printf 'BZ_ADMIN_PASSWORD=a\nBZ_DB_PASSWORD=b\nMARIADB_ROOT_PASSWORD=c\n' >"$roo
 if run_lifecycle "$root" clean "$TEST_TMP/clean-refuse.out"; then
   fail 'clean succeeded without CONFIRM_CLEAN=1'
 fi
+assert_not_contains "$TEST_TMP/clean-refuse.out" 'destroying Compose project'
 : >"$STUB_LOG"
 if run_lifecycle "$root" clean "$TEST_TMP/clean-fail.out" CONFIRM_CLEAN=1 STUB_FAIL_MATCH=down; then
   fail 'clean succeeded when Compose teardown failed'
@@ -211,13 +229,22 @@ fi
 [[ -f $root/.env ]] || fail 'clean removed .env after failed teardown'
 : >"$STUB_LOG"
 run_lifecycle "$root" clean "$TEST_TMP/clean.out" CONFIRM_CLEAN=1
+assert_named_before_down "$TEST_TMP/clean.out" clean 8080
 assert_contains "$STUB_LOG" 'down --volumes --remove-orphans --rmi local'
 [[ ! -e $root/.env ]] || fail 'clean kept .env after successful teardown'
 
 root=$(new_root clean-without-env)
 : >"$STUB_LOG"
-run_lifecycle "$root" clean "$TEST_TMP/clean-no-env.out" CONFIRM_CLEAN=1
+run_lifecycle "$root" clean "$TEST_TMP/clean-no-env.out" CONFIRM_CLEAN=1 \
+  STUB_FAIL_MATCH='port bugzilla 80'
 assert_contains "$STUB_LOG" 'down --volumes --remove-orphans --rmi local'
+assert_named_before_down "$TEST_TMP/clean-no-env.out" clean unknown
+
+# Some Compose releases answer 0 with exit 0 for a port that is not published.
+root=$(new_root reset-unpublished)
+: >"$STUB_LOG"
+run_lifecycle "$root" reset "$TEST_TMP/reset-unpublished.out" CONFIRM_RESET=1 STUB_PORT_ENDPOINT=:0
+assert_named_before_down "$TEST_TMP/reset-unpublished.out" reset unknown
 
 root=$(new_root lock)
 canonical_root=$(cd "$root" && pwd -P)
@@ -229,6 +256,13 @@ if run_lifecycle "$root" init "$TEST_TMP/lock.out"; then
 fi
 assert_contains "$TEST_TMP/lock.out" "$lock_path"
 assert_contains "$TEST_TMP/lock.out" 'verify no lifecycle process is running'
+# A refused run destroys nothing, so it must not announce that it is about to.
+for locked in reset clean; do
+  if run_lifecycle "$root" "$locked" "$TEST_TMP/lock-$locked.out" CONFIRM_RESET=1 CONFIRM_CLEAN=1; then
+    fail "$locked ignored the held lock"
+  fi
+  assert_not_contains "$TEST_TMP/lock-$locked.out" 'destroying Compose project'
+done
 rmdir "$lock_path"
 
 root=$(new_root lock-identity)
