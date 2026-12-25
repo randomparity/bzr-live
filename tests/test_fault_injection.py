@@ -205,7 +205,8 @@ class FakeBugzilla:
 
         Switches count: `--private` (`BugCommentHandler.build`, `BugAttachHandler.build`) and
         `--reset-assigned-to` (`BugUpdateHandler.build`) carry no `=`, so a check
-        reading command.flags alone would accept them on a default reply -- the silence this method exists to prevent.
+        reading command.flags alone would accept them on a default reply -- the
+        silence this method exists to prevent.
         """
         unknown = (set(command.flags) | set(command.switches)) - set(names)
         if unknown:

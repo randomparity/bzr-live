@@ -198,12 +198,12 @@ scripts/checkpoint save smoke --store "$STORE" --runner-state "$STATE/state"
 # The mutation target is read from the scenario rather than pasted, for the same reason the
 # counts above are: the first bug.create's SERVER alias, the actor that files it, and that
 # actor's address. The server alias is not the declared one -- `_validate_events` in
-# loader.py drops `alias` from the postcondition and substitutes `bzr-live-<hash>`, which is what the bug
-# actually carries; `verify` still reports its findings under the declared name. Bugzilla
+# loader.py drops `alias` from the postcondition and substitutes `bzr-live-<hash>`, which is
+# what the bug actually carries; `verify` still reports its findings under the declared name. Bugzilla
 # validates an API key against its own address, so key and address must belong to one actor
 # (tests/replay_smoke.sh, above TRIAGER_EMAIL). Assign first and split second --
-# `read ... <<<"$(...)"` would take its status from `read`, and a scenario that failed to load would leave three
-# empty values behind.
+# `read ... <<<"$(...)"` would take its status from `read`, and a scenario that failed to
+# load would leave three empty values behind.
 PROBE=$(uv run --python 3.11 python -c '
 import sys
 from bzr_live.scenario import load_scenario
