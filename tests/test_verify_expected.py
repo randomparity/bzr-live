@@ -27,10 +27,6 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         self.assertEqual(bug.scalars["resolution"], "FIXED")
         self.assertEqual(bug.scalars["assigned_to"], "releaser@example.test")
 
-    def test_flag_requestee_joins_expected_cc(self) -> None:
-        bug = self.expected.bugs["pay-retry-loop"]
-        self.assertEqual(bug.names["cc"], frozenset({"releaser@example.test"}))
-
     def test_set_fields_fold_as_the_union_of_declarations(self) -> None:
         bug = self.expected.bugs["cart-double-charge"]
         self.assertEqual(bug.names["keywords"], frozenset({"regression", "perf"}))
@@ -165,12 +161,10 @@ class FoldSmokeScenarioTest(unittest.TestCase):
             {name for name, _ in bug.unverifiable} - {n for n, _ in before.unverifiable},
             {"attachments.description"})
 
-    def test_flag_requestee_is_modelled_in_cc_but_never_asserted(self) -> None:
-        # The running set exists to make a later cc delta correct, not to assert the
-        # postcondition PR #23 excluded. So it holds the requestee, and no ExpectedChange
-        # and no equality assertion rests on it.
+    def test_flag_requestee_is_never_asserted_in_cc(self) -> None:
+        # ADR 0008 excludes the entry. CcOrderingTest covers its effect on a later cc delta.
         bug = self.expected.bugs["pay-retry-loop"]
-        self.assertEqual(bug.names["cc"], frozenset({"releaser@example.test"}))
+        self.assertNotIn("cc", bug.names)
         self.assertEqual([c for c in bug.history if c.field == "cc"], [])
 
     def test_flags_fold_with_their_requestee(self) -> None:
@@ -217,8 +211,40 @@ class CcOrderingTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.expected = fold(load_scenario(
-            str(ROOT / "tests" / "fixtures" / "verify-cc-order")))
+        cls.scenario = load_scenario(str(ROOT / "tests" / "fixtures" / "verify-cc-order"))
+        cls.expected = fold(cls.scenario)
+
+    def _cc_after(self, last_event: str) -> frozenset[str]:
+        """The asserted CC members once the events up to and including `last_event` ran."""
+        names = [event.name for event in self.scenario.events]
+        events = self.scenario.events[:names.index(last_event) + 1]
+        return fold(replace(self.scenario, events=events)).bugs["ordered"].names["cc"]
+
+    def test_a_flag_leaves_the_declared_cc_members_asserted(self) -> None:
+        self.assertEqual(self._cc_after("request-review"), {"developer@example.test"})
+
+    def test_a_requestee_declared_in_cc_is_asserted(self) -> None:
+        self.assertEqual(
+            self._cc_after("replace-cc"), {"triager@example.test", "releaser@example.test"})
+        # The other order: the last declaration names releaser, then a request does.
+        request = next(e for e in self.scenario.events if e.name == "request-review")
+        request = replace(request, expected_postcondition={
+            **request.expected_postcondition,
+            "values": {**request.expected_postcondition["values"],
+                       "requestee": Reference("actor", "releaser")}})
+        bug = fold(replace(
+            self.scenario, events=(*self.scenario.events, request))).bugs["ordered"]
+        self.assertIn(ExpectedFlag("review", "?", "releaser"), bug.flags)
+        self.assertEqual(
+            bug.names["cc"], {"triager@example.test", "releaser@example.test"})
+
+    def test_a_later_cc_declaration_does_not_add_the_requestee_again(self) -> None:
+        # Event replace-cc names triager, whom the review request already put on the list.
+        changes = [c.value for c in self.expected.bugs["ordered"].history if c.field == "cc"]
+        self.assertEqual(changes, [
+            {"releaser@example.test"},
+            {"developer@example.test"},
+            {"triager@example.test", "releaser@example.test"}])
 
     def test_a_later_cc_declaration_drops_the_requestee(self) -> None:
         bug = self.expected.bugs["ordered"]
