@@ -44,11 +44,11 @@ from .observed import LINKS_MAX_DEPTH, LINKS_MAX_NODES, VIEW_FIELDS, ServerReade
 LINKS_RESTRICTED = (
     "bug {alias!r} is declared restricted to {groups} and `bzr bug links` reports it not "
     "found, which is finding D12 (bzr#719), fixed in bzr v0.10.0. An older bzr reads links "
-    "through Bugzilla's search endpoint, which filters a bug the caller cannot see into an empty 200 rather than "
-    "faulting, so no status fires the alternate-auth retry -- the retry that recovered this "
-    "same bug for the `bug view` this run issued moments earlier. The fixture and the "
-    "scenario are both correct; the read is not available. Verify with bzr v0.11.0 or later, "
-    "the revision this repository has checked")
+    "through Bugzilla's search endpoint, which filters a bug the caller cannot see into an "
+    "empty 200 rather than faulting, so no status fires the alternate-auth retry -- the retry "
+    "that recovered this same bug for the `bug view` this run issued moments earlier. The "
+    "fixture and the scenario are both correct; the read is not available. Verify with bzr "
+    "v0.11.0 or later, the revision this repository has checked")
 
 
 def check_reader_keys(expected: ExpectedScenario, keys: KeyStore) -> None:
