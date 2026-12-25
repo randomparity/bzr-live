@@ -281,6 +281,9 @@ class CommentTransportTest(unittest.TestCase):
         self.assertIn("XMLRPC::Lite", message)
         self.assertIn("libxmlrpc-lite-perl", message)
         self.assertIn("make up", message)
+        # The other cause: a bzr too old to authenticate its reads (issue #59).
+        self.assertIn("finding D8, bzr#713", message)
+        self.assertIn("v0.11.0", message)
 
     def test_a_missing_public_marker_is_not_a_transport_gap(self) -> None:
         # A public comment the insider cannot see is check 4's divergence to report;
@@ -588,6 +591,42 @@ class VerifierRunTest(_JournalFixture):
             run=_FakeRun(replies))
         return Verifier(self.scenario, context, self.store, str(FIXTURE), self.keys,
                         out=self.out.append)
+
+    def _estimate_verifier(self, view) -> Verifier:
+        """A Verifier whose fold declares a 4-hour estimate this fixture does not."""
+        verifier = self._verifier(self._swap(AGREEING, 0, view))
+        bug = self.expected.bugs["checkout-race"]
+        verifier._expected = replace(self.expected, bugs={"checkout-race": replace(
+            bug, scalars={**bug.scalars, "estimated_time": "4"})})
+        return verifier
+
+    def test_a_declared_estimate_the_reply_carries_is_compared(self) -> None:
+        self.assertEqual(self._estimate_verifier(BUG_VIEW_41).run(), 0)
+        self.assertEqual(
+            self._estimate_verifier(dict(BUG_VIEW_41, estimated_time=6.0)).run(), 1)
+        self.assertIn(
+            f"verify: {FIXTURE}: checkout-race: estimated_time: declared 4, observed 6.0",
+            self.out)
+
+    def test_a_declared_estimate_absent_from_the_reply_is_refused(self) -> None:
+        withheld = {key: value for key, value in BUG_VIEW_41.items()
+                    if key != "estimated_time"}
+        for view in (withheld, dict(BUG_VIEW_41, estimated_time=None)):
+            with self.subTest(view=view), self.assertRaises(VerifyError) as caught:
+                self._estimate_verifier(view).run()
+            message = str(caught.exception)
+            self.assertIn("'checkout-race'", message)
+            self.assertIn("estimated_time", message)
+            self.assertIn("finding D8, bzr#713", message)
+            self.assertIn("without authenticating", message)
+            self.assertIn("v0.11.0", message)
+
+    def test_an_absent_estimate_nobody_declared_is_not_refused(self) -> None:
+        self.assertNotIn(
+            "estimated_time", self.expected.bugs["checkout-race"].scalars)
+        withheld = {key: value for key, value in BUG_VIEW_41.items()
+                    if key != "estimated_time"}
+        self.assertEqual(self._run(self._swap(AGREEING, 0, withheld))[0], 0)
 
     # `bug view` and `bug history` answer, then the `bug links` read exits 2 -- which is
     # what bzr returns for the search reply that came back empty (finding D12).

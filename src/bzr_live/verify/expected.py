@@ -33,29 +33,6 @@ UNVERIFIABLE_FIELDS: Mapping[str, str] = {
     "remaining_hours":
         "Bugzilla decrements remaining_time by logged work, so the declared value is not "
         "the fixture's final state; PR #23 excludes asserting against it",
-    # a7f6ab70 is necessary but not sufficient, which the first live run of this stage is
-    # what established. bzr serializes estimated_time, but Bugzilla gates the
-    # time-tracking fields on timetrackinggroup -- 'editbugs' on this image -- and finding
-    # D8 makes every bzr REST read anonymous, so the field is withheld. Measured at
-    # 63abb94e with the insider's own valid key on a freshly replayed fixture: the default
-    # transport and --api hybrid both return a bug view with no estimated_time, while
-    # `--api xmlrpc` returns 8.0 and `GET /rest/bug/1?Bugzilla_api_key=...` returns 8.
-    #
-    # A GROUP-RESTRICTED bug is the exception, and the entry is worded as a floor because
-    # of it: there the 401 is raised for the whole read, so the same alternate-auth retry
-    # that recovers groups authenticates, and the time fields return with the rest of the
-    # bug. Measured at 63abb94e as an insider on a restricted bug: bug view carries
-    # estimated_time and remaining_time alongside groups. Three bugs in this repository
-    # are restricted -- scenarios/smoke's pay-refund-rounding (issue #42) and one in each
-    # of the verify-cc-order and verify-groups-update fixtures -- and none of the three
-    # declares a time field, so every bug this entry is reached for is anonymously
-    # readable and the general case is the one it states. A scenario that restricts a bug
-    # AND declares a time field on it would need this entry reworded.
-    "estimated_hours":
-        "Bugzilla gates estimated_time on timetrackinggroup ('editbugs' here) and finding "
-        "D8 leaves bzr's REST reads unauthenticated, so bug view returns no "
-        "estimated_time for a bug this reader could have read anonymously; --api xmlrpc "
-        "reads it back, as does any read of a bug whose restriction forces authentication",
 }
 WORKTIME_UNVERIFIABLE = (
     "Bugzilla gates time-tracking fields on timetrackinggroup (issue #22), so logged "
@@ -69,6 +46,8 @@ _SCALARS: Mapping[str, tuple[str, str]] = {
     "assignee": ("assigned_to", "assigned_to"),
     "milestone": ("target_milestone", "target_milestone"),
 }
+# The bzr bug view key a declared `estimated_hours` lands in.
+ESTIMATE_KEY = "estimated_time"
 # Set-valued declared fields that compare by name or email.
 _NAME_SETS = ("cc", "keywords", "groups")
 # Set-valued declared fields whose members are bug aliases.
@@ -199,7 +178,7 @@ def _create(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
         if values[key] is not None:
             bug.scalars[view_key] = _project(values[key], emails)
     if values["estimated_hours"] is not None:
-        _unverifiable(bug, "estimated_hours")
+        bug.scalars[ESTIMATE_KEY] = values["estimated_hours"]
     for key in _NAME_SETS:
         if values[key]:
             bug.names[key] = {_project(ref, emails) for ref in values[key]}
@@ -273,7 +252,11 @@ def _update_other(bug: _Bug, key: str, raw: object,
         # activity row, so neither is the scenario's to claim.
         if "status" not in declared:
             bug.unasserted.update({"status", "resolution"})
-    elif key in ("estimated_hours", "remaining_hours"):
+    elif key == "estimated_hours":
+        # Not in _SCALARS, because that also claims a history row, and how Bugzilla
+        # renders an estimate there has not been measured.
+        bug.scalars[ESTIMATE_KEY] = raw
+    elif key == "remaining_hours":
         _unverifiable(bug, key)
 
 
