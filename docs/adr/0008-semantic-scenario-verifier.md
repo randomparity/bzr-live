@@ -64,11 +64,11 @@ unverifiable claims separately; the exit status follows divergences alone.
 **Which `bzr` a claim is measured against is part of the claim.** No single revision covers
 this record. An observation that names no revision was taken on 2026-09-02 at `bzr 0.8.3-dev
 (63abb94e)`, then the revision `README.md` proved `make smoke` at, and has not been repeated
-unless a note dated 2026-12-24, at `bzr 0.11.0 (5137b98f)`, says so beside it. Two quoted
+unless one of the notes dated 2026-12-24, at `bzr 0.11.0 (5137b98f)`, says so. Two quoted
 replies were recorded earlier that day and not repeated: the `--fields` warning under *Context*
 is from the `0.8.2 (ae39fbd8)` build, and the `xmlrpc.cgi` refusal below predates the image fix
-it led to, with no `bzr` revision recorded. An earlier draft measured against the `0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and
-`estimated_hours` under finding D3 — but `a7f6ab70` (`bzr` PR #646, closing `bzr#641`,
+it led to, with no `bzr` revision recorded. An earlier draft measured against the
+`0.8.2 (ae39fbd8)` build on `PATH` and waived `groups` and `estimated_hours` under finding D3 — but `a7f6ab70` (`bzr` PR #646, closing `bzr#641`,
 the issue D3 was filed as) adds `Groups`, `EstimatedTime` and `RemainingTime` to
 `BugField` and to the `Bug` serializer, and it is an ancestor of `63abb94e`. `groups` is
 therefore **asserted**. `remaining_hours` stays unverifiable on PR #23's grounds — that
@@ -108,6 +108,8 @@ the insider on a replayed `scenarios/smoke/`:
   `unverifiable` because no check compares those rows, and the printed reason now says that.
 - `remaining_time` reads back as `3.5` on bug 1, which declares 6 and logs 2.5, so the ground for
   waiving `remaining_hours` holds.
+- The replies quoted below for `bug history 5`, `bug history 18` and `bug view 9` came back the
+  same, and `verify` again found one order for bug 9's `status` and `resolution`.
 
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
