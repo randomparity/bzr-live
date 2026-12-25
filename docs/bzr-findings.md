@@ -439,7 +439,7 @@ the asymmetry is invisible from either command's help alone: a caller who learns
 `bug view` that aliases work has no reason to expect `bug update` to differ.
 
 **What the fixture does.** The replay engine never met this, because
-`BugUpdateHandler.build` (`src/bzr_live/replay/actions.py:368-370`) already resolves the
+`BugUpdateHandler.build` (`src/bzr_live/replay/actions.py`) already resolves the
 target to a numeric id from the journal. `tests/smoke_scenario.sh`'s checkpoint probe reads
 the id back from a `bug view` addressed by the declared alias and then mutates by that id,
 rather than addressing `bug update` by alias.
