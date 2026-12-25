@@ -311,8 +311,9 @@ class _FakeRun:
 
     def __init__(self, replies=None):
         self.calls: list[dict] = []
-        # Each reply is (exit_code, stdout_payload_or_None, api_code_or_None). The third
-        # slot builds the stderr JSON line BzrClient.read reads the api_code out of.
+        # Each reply is (exit_code, stdout_payload_or_None, api_code_or_raw_stderr_or_None).
+        # An int third slot builds the stderr JSON line BzrClient.read reads the api_code
+        # out of; bytes are the stderr itself.
         self.replies = list(replies or [])
 
     def __call__(self, argv, capture_output=False, env=None, shell=False, input=None):
@@ -320,8 +321,11 @@ class _FakeRun:
         code, payload, api_code = (
             self.replies.pop(0) if self.replies else (0, {}, None))
         stdout = json.dumps(payload).encode("utf-8") if payload is not None else b""
-        stderr = b"" if api_code is None else json.dumps(
-            {"error": {"api_code": api_code}}).encode("utf-8")
+        if isinstance(api_code, bytes):
+            stderr = api_code
+        else:
+            stderr = b"" if api_code is None else json.dumps(
+                {"error": {"api_code": api_code}}).encode("utf-8")
         return subprocess.CompletedProcess(argv, code, stdout, stderr)
 
 
@@ -630,7 +634,7 @@ class ReconcileTest(unittest.TestCase):
         # An unanswered read is not proof of absence. It used to collapse into the empty
         # list, which retries -- re-sending the comment, upload or --work-time whose
         # marker rides it, on the one class that must never be blindly repeated.
-        run = _FakeRun([(2, None, None)])
+        run = _FakeRun([(2, None, b'{"error": {"type": "not_found", "exit_code": 2}}')])
         result = HANDLERS["bug.comment"].reconcile(self._context(run), self._comment_event())
         self.assertEqual(result.next_action, "stop")
         self.assertIn("did not answer", result.detail)

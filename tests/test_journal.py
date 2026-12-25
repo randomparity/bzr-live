@@ -87,6 +87,7 @@ class JournalTests(unittest.TestCase):
 
     def test_existing_wrong_modes_and_symlinks_fail_without_repair(self) -> None:
         self.state.mkdir(mode=0o755)
+        self.state.chmod(0o755)
         with self.assertRaises(ScenarioValidationError):
             JournalStore(self.state)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o755)
