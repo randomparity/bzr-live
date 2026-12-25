@@ -231,6 +231,31 @@ class BzrClientTests(unittest.TestCase):
                     client, _ = self._client([(0, json.dumps(envelope).encode(), b"")])
                     self.assertEqual(getattr(client, method)(["bug", "links"]), rows)
 
+    def test_raw_bytes_come_back_exactly_as_bzr_wrote_them(self) -> None:
+        for content in (b"", b"\n\n  \xff\xfe\x00 x \r\n\n", b'{"data": 1}\n'):
+            with self.subTest(content=content):
+                client, fake = self._client([(0, content, b"WARN noise\n")])
+                self.assertEqual(client.read_bytes(
+                    ["attachment", "download", "--out=-"], positionals=["7"]), content)
+                self.assertEqual(
+                    fake.calls[0][0][8:],
+                    ["attachment", "download", "--out=-", "--", "7"])
+
+    def test_a_failed_raw_read_raises_bzrs_message_even_when_not_found(self) -> None:
+        # Trimmed from bzr v0.11.0's stderr for a private attachment read by an outsider,
+        # and for an id that does not exist.
+        for code, error in (
+                (4, {"api_code": 304, "type": "api", "message": "not authorized"}),
+                (2, {"type": "not_found", "message": "attachment not found: 7"})):
+            with self.subTest(code=code):
+                client, _ = self._client(
+                    [(code, b"", json.dumps({"error": error}).encode())])
+                with self.assertRaises(ProvisionError) as ctx:
+                    client.read_bytes(["attachment", "download", "--out=-"],
+                                      positionals=["7"])
+                self.assertIn(f"exit {code}", str(ctx.exception))
+                self.assertIn(error["message"], str(ctx.exception))
+
     def test_missing_binary_is_actionable_not_a_traceback(self) -> None:
         def missing_run(argv, **kwargs):
             raise FileNotFoundError(2, "No such file or directory", argv[0])

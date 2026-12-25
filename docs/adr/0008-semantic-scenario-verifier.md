@@ -211,6 +211,20 @@ makes both criteria reachable, but taking it is the operator's call, because it 
 premise four design reviews read and it changes what every check family reads through.
 Until that decision is recorded, this ADR states the constraint rather than resolving it.
 
+**Amended on 2026-12-25 (issue #129): attachment bytes come from `bzr attachment download`.** This
+reverses the rejection of that command under *Considered & rejected*. The rejection rested on the
+list reply already carrying the bytes. `bzr` `26982e74` removed `data` from the XML-RPC reply, the
+only one that carried it, so the bytes are no longer in hand: at `bzr 0.11.1-dev (0381ad21)` the
+smoke run reported both declared checksums `unverifiable` and passed. `verify` now runs
+`attachment download <id> --out -` for each declared attachment and hashes its output. It needs no
+temporary directory, because the bytes go to standard output. A failed download stops the run; it
+is never reported `unverifiable`.
+
+The two attachment reads use the default transport. On 2026-12-25, at `bzr 0.11.0 (5137b98f)` and
+at `0381ad21`, the insider's `attachment list` returned a private attachment, and one both private
+and obsolete, at the default, `rest`, `hybrid` and `xmlrpc` settings. The download returned the
+same bytes at each. Only `comment list` still asks for `--api hybrid`.
+
 The two modelled behaviours are premises, and they now fail differently from each other. If
 a future Bugzilla stops materialising the `blocks` inverse, `verify` fails loudly and names
 the bug and field — the intended failure, diagnosable because the premise is recorded here
@@ -272,7 +286,8 @@ supported `bzr` revision turned `groups` into an assertion, and the first live r
   postconditions PR #23 told this issue not to assert against. Containment honours the
   exclusion; the fold keeps modelling the addition, because that model is what makes a
   later `cc` declaration's delta match the replay engine's.
-- **Fetch attachment bytes with `bzr attachment download`.** verified: `bzr attachment
+- **Fetch attachment bytes with `bzr attachment download`.** Reversed on 2026-12-25; see the
+  amendment under *Consequences*. The original ground was: verified: `bzr attachment
   list 1` already carries the body base64-encoded in `data` against this fixture, so the
   download adds a subprocess, a temporary directory, and a cleanup path for bytes already
   in hand. That holds on the XML-RPC arm only, which is why it depends on the package

@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-import base64
-import binascii
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from itertools import permutations
 
 from . import Finding
 from .expected import (
     CHAIN_FIELDS,
     INSIDER_GROUP,
-    ExpectedAttachment,
     ExpectedBug,
     ExpectedChange,
     ExpectedComment,
@@ -630,38 +627,12 @@ def check_visibility(bug: ExpectedBug, comments: list) -> list[Finding]:
     return findings
 
 
-def _checksum(bug: ExpectedBug, declared: ExpectedAttachment,
-              entry: Mapping[str, object]) -> list[Finding]:
-    subject = f"attachment {declared.alias!r}"
-    encoded = entry.get("data")
-    # An absent key and a null one are the same claim, and both must take this arm: a
-    # null stringifies to "None", which is four base64 characters and decodes without
-    # error, so falling through would report a digest mismatch for a reply that carried
-    # no content at all. An empty string is not this case -- a zero-byte attachment has
-    # a well-defined digest and is compared.
-    if not isinstance(encoded, str):
-        return [Finding(
-            "unverifiable", bug.alias, "attachments",
-            f"{subject}: the reply carries no data, so the stored bytes cannot be "
-            "hashed; bzr requests data only on the XML-RPC arm (finding D9)")]
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError):
-        return [Finding("divergence", bug.alias, "attachments",
-                        f"{subject}: the reply's data is not valid base64")]
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest == declared.sha256:
-        return []
-    return [Finding("divergence", bug.alias, "attachments",
-                    f"{subject} sha256: {_detail(declared.sha256, digest)}")]
+def check_attachments(bug: ExpectedBug, attachments: list, emails: Mapping[str, str],
+                      download: Callable[[object], bytes]) -> list[Finding]:
+    """One bug's declared attachments against one `attachment list` reply and their content.
 
-
-def check_attachments(bug: ExpectedBug, attachments: list,
-                      emails: Mapping[str, str]) -> list[Finding]:
-    """One bug's declared attachments against one `attachment list` reply.
-
-    The summary carries the marker and the declared digest, so metadata and content are
-    both anchored to the scenario rather than to an id the server generated.
+    The summary carries the marker, so each entry is anchored to the scenario rather than to
+    an id the server generated. That entry's id is what `download` reads the content by.
     """
     findings = []
     for declared in bug.attachments:
@@ -679,5 +650,10 @@ def check_attachments(bug: ExpectedBug, attachments: list,
                 "is_private": declared.private,
                 "is_obsolete": declared.obsolete,
             })
-        findings += _checksum(bug, declared, entries[0])
+        digest = hashlib.sha256(download(entries[0].get("id"))).hexdigest()
+        if digest != declared.sha256:
+            findings.append(Finding(
+                "divergence", bug.alias, "attachments",
+                f"attachment {declared.alias!r} sha256: "
+                f"{_detail(declared.sha256, digest)}"))
     return findings

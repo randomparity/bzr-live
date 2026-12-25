@@ -163,6 +163,18 @@ class BzrClient:
             f"bzr boundary failure (exit {done.returncode}) running "
             f"{' '.join(args)}: {stderr.strip()}")
 
+    def read_bytes(self, args: list[str], positionals: list[str] | None = None) -> bytes:
+        """The stdout of a command that writes file content, exactly as bzr wrote it.
+
+        Every nonzero exit raises, not-found included, so an empty result is empty content.
+        """
+        done = self._invoke(args, positionals)
+        if done.returncode != 0:
+            raise ProvisionError(
+                f"bzr boundary failure (exit {done.returncode}) running "
+                f"{' '.join(args)}: {done.stderr.decode('utf-8', 'replace').strip()}")
+        return done.stdout
+
     def write(self, args: list[str], positionals: list[str] | None = None):
         done = self._invoke(args, positionals)
         if done.returncode != 0:
