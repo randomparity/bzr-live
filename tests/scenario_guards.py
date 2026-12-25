@@ -172,10 +172,9 @@ class ScenarioGuards:
         `410 "You must log in"`, which does not name the real cause (finding D11).
 
         `group_is_settable` also refuses a group that is not mapped to the bug's
-        product (ADR 0013). For a group that declares `products`, that is already a
+        product (ADR 0013), a group declaring no `products` included. That is already a
         load-time failure on both paths, in `loader._create_payload` and
-        `loader._update_set`. A group that declares none passes the loader, and this
-        guard does not check for it.
+        `loader._update_set`, so this guard does not check for it.
 
         `attachment.update` is covered through the attachment its `bug.attach`
         registered.
