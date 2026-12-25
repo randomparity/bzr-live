@@ -127,7 +127,8 @@ class BzrClientTests(unittest.TestCase):
         return client, fake
 
     def test_read_builds_stateless_argv_and_passes_key_via_env(self) -> None:
-        client, fake = self._client([(0, b'{"data": {"name": "q4-devs"}}', b"")])
+        client, fake = self._client(
+            [(0, b'{"schema_version": "3.0.10", "data": {"name": "q4-devs"}}', b"")])
         payload = client.read(["group", "view"], positionals=["q4-devs"])
         argv, kwargs = fake.calls[0]
         self.assertEqual(
@@ -201,6 +202,34 @@ class BzrClientTests(unittest.TestCase):
         client, _ = self._client([(2, b"", b"bad args")])
         with self.assertRaises(ProvisionError):
             client.write(["group", "create", "--name=q4-devs"])
+
+    def test_a_success_reply_without_the_envelope_is_refused(self) -> None:
+        cases = {
+            '{"data": {"name": "q4-devs"}}': "missing schema_version",
+            '{"schema_version": "3.0.10"}': "missing data",
+            '{"name": "q4-devs"}': "missing schema_version and data",
+            '[{"name": "q4-devs"}]': "missing schema_version and data",
+            "": "reply was not JSON",
+        }
+        for reply, problem in cases.items():
+            for method in ("read", "write"):
+                with self.subTest(reply=reply, method=method):
+                    client, _ = self._client([(0, reply.encode(), b"")])
+                    with self.assertRaisesRegex(
+                            ProvisionError, f"^bzr group view: .*{problem}$"):
+                        getattr(client, method)(["group", "view"], positionals=["q4-devs"])
+
+    def test_envelopes_of_both_client_revisions_yield_their_data(self) -> None:
+        # bzr v0.11.0 sends two fields; main at 41d552e8 may add `meta`.
+        rows = [{"id": 1}]
+        for envelope in (
+                {"schema_version": "3.0.10", "data": rows},
+                {"schema_version": "4.0.15", "data": rows,
+                 "meta": {"truncated": False, "offset": 0}}):
+            for method in ("read", "write"):
+                with self.subTest(envelope=envelope, method=method):
+                    client, _ = self._client([(0, json.dumps(envelope).encode(), b"")])
+                    self.assertEqual(getattr(client, method)(["bug", "links"]), rows)
 
     def test_missing_binary_is_actionable_not_a_traceback(self) -> None:
         def missing_run(argv, **kwargs):
@@ -552,6 +581,33 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(bzr.writes, [])
         self.assertEqual(
             [op for op, _ in bridge.calls if op.startswith("create-")], [])
+
+    def test_a_malformed_classifying_read_stops_before_any_mutation(self) -> None:
+        absent = json.dumps({"error": {"api_code": 51}}).encode()
+        sent = []
+
+        def run(argv, **kwargs):
+            operation = argv[8:10]
+            sent.append(operation)
+            if operation[0] == "whoami":
+                reply = {"schema_version": "3.0.10", "data": {"name": "admin@bugzilla.test"}}
+            elif operation == ["group", "view"]:
+                reply = {"name": "q4-devs", "description": "Q4 developers"}  # no envelope
+            elif operation[1] in ("view", "search"):
+                return subprocess.CompletedProcess(argv, 4, b"", absent)
+            else:
+                reply = {"schema_version": "3.0.10", "data": {}}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(reply).encode(), b"")
+
+        bridge = _FakeBridge(_FakeBzr())
+        client = BzrClient("bzr", "http://127.0.0.1:8080/", "k3y",
+                           admin_email="admin@bugzilla.test", run=run)
+        with self.assertRaisesRegex(
+                ProvisionError, "group view: .*missing schema_version and data"):
+            self._provisioner(client, bridge).run()
+        self.assertEqual(sent[-1], ["group", "view"])
+        self.assertEqual(
+            [op for op, _ in bridge.calls if not op.startswith("get-")], [])
 
     def test_partial_run_rerun_creates_only_missing_suffix(self) -> None:
         state = _declared_bzr_state()

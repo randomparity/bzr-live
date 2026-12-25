@@ -231,9 +231,8 @@ PROBE_KEY=$(cat "$STATE/state/actor-keys/$PROBE_ACTOR.key")
 # declares `pub ids: Vec<u64>` (src/cli/bug/update.rs) where ViewArgs declares
 # `Vec<String>` and documents "Bug ID(s) or alias(es)" (src/cli/bug/view.rs). That asymmetry is
 # finding G10 in docs/bzr-findings.md; the id is resolved here rather than worked around.
-# `bzr --json` wraps its result in a schema envelope; unwrap "data" exactly as
-# `_payload` does (src/bzr_live/provision/adapters.py), including its
-# tolerance of a reply that carries no envelope.
+# `bzr --json` wraps its result in a schema envelope; unwrap "data", refusing a reply
+# without the envelope, as `_payload` does (src/bzr_live/provision/adapters.py).
 probe_view() {
   BZR_LIVE_API_KEY=$PROBE_KEY "$BZR" --json \
     --server-url "$BASE_URL" \
@@ -242,8 +241,14 @@ probe_view() {
     bug view -- "$PROBE_ALIAS"
 }
 probe_field() {
-  uv run --python 3.11 python -c \
-    "import json, sys; d = json.load(sys.stdin); print(d.get('data', d)[sys.argv[1]])" "$1"
+  uv run --python 3.11 python -c '
+import json, sys
+reply = json.load(sys.stdin)
+missing = [field for field in ("schema_version", "data") if field not in reply]
+if missing:
+    sys.exit("smoke scenario: bzr bug view: success reply is missing " + " and ".join(missing))
+print(reply["data"][sys.argv[1]])
+' "$1"
 }
 PROBE_ID=$(probe_view | probe_field id)
 
