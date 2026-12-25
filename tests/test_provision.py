@@ -524,6 +524,17 @@ def _declared_bridge_state():
     }
 
 
+# bzr v0.11.0's message for a wrong or malformed key, measured on the live fixture.
+_REJECTED = (
+    "Authentication error: auth detection failed: rest/valid_login did not confirm your "
+    "credentials. Check your API key and email address.")
+
+
+def _auth_error(message: str) -> bytes:
+    return json.dumps({"schema_version": "3.0.10", "error": {
+        "type": "auth", "message": message, "exit_code": 9}}).encode()
+
+
 class ExecutorTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -581,6 +592,60 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(bzr.writes, [])
         self.assertEqual(
             [op for op, _ in bridge.calls if op.startswith("create-")], [])
+
+    def _admin_check_failure(self, run) -> str:
+        client = BzrClient("bzr", "http://127.0.0.1:8080/", "k3y",
+                           admin_email="admin@bugzilla.test", run=run)
+        bridge = _FakeBridge(_FakeBzr())
+        with self.assertRaises(ProvisionError) as ctx:
+            self._provisioner(client, bridge).run()
+        self.assertEqual(bridge.calls, [])
+        return str(ctx.exception)
+
+    def test_a_rejected_admin_key_advises_removing_the_key_file(self) -> None:
+        message = self._admin_check_failure(_FakeRun([(9, b"", _auth_error(_REJECTED))]))
+        path = self.store.admin_key_path()
+        self.assertIn(f"remove {path} and rerun", message)
+        self.assertIn(f"remove the whole state root ({path.parent}) instead", message)
+        self.assertIn("did not confirm your credentials", message)
+        self.assertIn("--base-url", message)
+        self.assertIn("BZ_ADMIN_EMAIL", message)
+
+    def test_other_admin_check_failures_keep_their_message(self) -> None:
+        def missing_binary(argv, **kwargs):
+            raise FileNotFoundError(2, "No such file or directory", argv[0])
+
+        unreachable = json.dumps({"schema_version": "3.0.10", "error": {
+            "type": "http", "message": "HTTP request failed: Connection refused",
+            "exit_code": 5}}).encode()
+        # The auth errors are bzr v0.11.0's own, measured against a stopped database and
+        # a server answering 500: exit 9 does not say that the key was refused.
+        cases = {
+            "missing binary": (missing_binary, "cannot run bzr binary"),
+            "unreachable server": (
+                _FakeRun([(5, b"", unreachable)]), "Connection refused"),
+            "database down": (
+                _FakeRun([(9, b"", _auth_error(
+                    f"{_REJECTED} Last malformed auth probe: valid_login query_param "
+                    "probe returned malformed 200 response: EOF while parsing a value "
+                    "at line 1 column 0."))]),
+                "EOF while parsing"),
+            "server error": (
+                _FakeRun([(9, b"", _auth_error(
+                    "Authentication error: auth detection failed: could not authenticate "
+                    "with the server. Check your API key and server URL."))]),
+                "could not authenticate with the server"),
+            "reply not JSON": (_FakeRun([(0, b"<html>", b"")]), "reply was not JSON"),
+            "reply without a login": (
+                _FakeRun([(0, b'{"schema_version": "3.0.10", "data": {}}', b"")]),
+                "carried no login"),
+        }
+        for name, (run, expected) in cases.items():
+            with self.subTest(name):
+                message = self._admin_check_failure(run)
+                self.assertIn(expected, message)
+                self.assertNotIn("admin key", message)
+                self.assertNotIn(str(self.store.admin_key_path()), message)
 
     def test_a_malformed_classifying_read_stops_before_any_mutation(self) -> None:
         absent = json.dumps({"error": {"api_code": 51}}).encode()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from .adapters import ProvisionError
+from .adapters import KeyRejectedError, ProvisionError
 
 # Bugzilla's checksetup pre-creates these groups (Install.pm SYSTEM_GROUPS at the
 # pinned SHA); each is a legal scenario slug, so a declared group with one of these
@@ -137,11 +137,14 @@ class Provisioner:
         self._bzr = self._bzr_factory(key)
         try:
             self._admin_login = self._bzr.whoami()
-        except ProvisionError as exc:
+        except KeyRejectedError as exc:
+            path = self._keys.admin_key_path()
             raise ProvisionError(
-                f"stored admin key was rejected ({exc}). The fixture and the state "
-                f"root disagree: remove {self._keys.admin_key_path()} to re-mint, or "
-                "reset the fixture (CONFIRM_RESET=1 make reset)") from None
+                f"Bugzilla did not accept the admin key ({exc}). Check that --base-url "
+                "and BZ_ADMIN_EMAIL match this fixture and that make doctor passes. If "
+                f"so, the key is probably stale: remove {path} and rerun to mint a new "
+                "one. If the fixture was reset or recreated, the actor keys are stale "
+                f"too: remove the whole state root ({path.parent}) instead") from None
 
     def _ensure_actor_key(self, resource) -> None:
         if self._keys.actor_key(resource.name) is not None:
