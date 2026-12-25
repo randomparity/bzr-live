@@ -23,8 +23,8 @@ Sites, whether or not they name a revision:
 - ADR 0008: scope statement, estimate waiver, transport comparison, bug 9 history. The default for
   an unlabelled observation is `63abb94e`, 2026-09-02; the D3 warning is `ae39fbd8` and the
   `xmlrpc.cgi` refusal is older;
-- comments in `actions.py`, `expected.py`, `observed.py`, `test_replay.py` and
-  `test_verify_checks.py`, including `HISTORY_9` and `--depth=11`.
+- comments in `actions.py`, `expected.py`, `observed.py`, `test_replay.py`,
+  `test_verify_expected.py` and `test_verify_checks.py`, including `HISTORY_9` and `--depth=11`.
 
 Statements v0.11.0 contradicts, corrected here:
 
@@ -35,8 +35,7 @@ Statements v0.11.0 contradicts, corrected here:
 - a refused `groups` write reports 410: it reports 120;
 - an estimate's history row is unmeasured.
 
-Excluded: `docs/bzr-findings.md` (#53), any change to what the code asserts or retries, and the
-comment at `tests/test_verify_expected.py:75`, which the PR lists as a leftover.
+Excluded: `docs/bzr-findings.md` (#53) and any change to what the code asserts or retries.
 
 ### Failure model
 
