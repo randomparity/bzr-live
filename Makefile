@@ -1,5 +1,5 @@
 .PHONY: init up down doctor reset clean checkpoint-test checkpoint-smoke replay-smoke smoke \
-	test check build-multiarch
+	search-policy-smoke test check build-multiarch
 
 init:
 	@./scripts/lifecycle init
@@ -31,6 +31,9 @@ replay-smoke:
 smoke:
 	@bash tests/smoke_scenario.sh
 
+search-policy-smoke:
+	@bash tests/search_policy_smoke.sh
+
 test:
 	@bash tests/lifecycle_test.sh
 	@uv run --python 3.11 python -m unittest discover -s tests -v
@@ -43,6 +46,7 @@ check:
 		tests/checkpoint_smoke.sh \
 		tests/provision_smoke.sh \
 		tests/replay_smoke.sh \
+		tests/search_policy_smoke.sh \
 		tests/smoke_scenario.sh
 	@shellcheck \
 		scripts/lifecycle \
@@ -51,6 +55,7 @@ check:
 		tests/checkpoint_smoke.sh \
 		tests/provision_smoke.sh \
 		tests/replay_smoke.sh \
+		tests/search_policy_smoke.sh \
 		tests/smoke_scenario.sh
 	@uv run --python 3.11 python -m compileall -q src tests
 	@BZ_ADMIN_PASSWORD=check BZ_DB_PASSWORD=check MARIADB_ROOT_PASSWORD=check \
