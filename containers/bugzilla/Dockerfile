@@ -63,6 +63,8 @@ RUN apt-get update \
       libtheschwartz-perl \
       libxml-perl \
       libxml-twig-perl \
+      # xmlrpc.cgi needs this for bzr's --api xmlrpc and hybrid modes, which docs/bzr-findings.md
+      # measures. No verify read uses them. libsoap-lite-perl only recommends it.
       libxmlrpc-lite-perl \
       mariadb-client \
       patchutils \

@@ -225,6 +225,19 @@ at `0381ad21`, the insider's `attachment list` returned a private attachment, an
 and obsolete, at the default, `rest`, `hybrid` and `xmlrpc` settings. The download returned the
 same bytes at each. Only `comment list` still asks for `--api hybrid`.
 
+**Amended on 2026-12-25 (issue #145): `comment list` uses the default transport too.** No read
+passes `--api hybrid` now. At `0.11.0 (5137b98f)` and `0381ad21`, over all 20 smoke bugs, the
+default, `rest`, `hybrid` and `xmlrpc` settings returned the same comments and private marks to the
+insider, and withheld the same ones from the outsider. The two extra newlines on bug 5 are still
+there at the default and `rest`; `verify` finds comments by marker, so they change nothing. The
+setting also hid an anonymous comment read, which
+[ADR 0015](0015-unreadable-declared-value-fails-the-run.md) covers.
+
+This changes three statements above. The verifier no longer depends on XML-RPC. An image without
+`XMLRPC::Lite` no longer causes a refusal: `verify` passed with the module hidden. And both criteria
+are now reachable at the auto-detected transport. The image keeps `libxmlrpc-lite-perl` because
+`docs/bzr-findings.md` is measured by running `bzr` at `xmlrpc` and `hybrid` against it.
+
 The two modelled behaviours are premises, and they now fail differently from each other. If
 a future Bugzilla stops materialising the `blocks` inverse, `verify` fails loudly and names
 the bug and field — the intended failure, diagnosable because the premise is recorded here

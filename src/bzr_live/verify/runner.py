@@ -158,10 +158,11 @@ def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) ->
     `resolve_ids` has already established that the write completed, and Bugzilla never
     leaves the field out for a caller it recognises as a member of timetrackinggroup, so
     its absence describes the read and not the bug (ADR 0015). The check reaches only a
-    bug that declares an estimate, so an anonymous read of a scenario declaring none passes
-    silently, with three exceptions. check_attachments reports a declared private attachment
-    as a divergence, check_comment_transport catches a declared private comment if XML-RPC is
-    also down, and `Verifier._links` refuses a restricted bug's links read.
+    bug that declares an estimate, so an anonymous read of a scenario declaring none can pass
+    silently. Three other checks notice one through other data: check_attachments reports a
+    declared private attachment as a divergence, check_comment_transport refuses a missing
+    declared private comment, and `Verifier._links` refuses a restricted bug's links read on
+    a bzr older than v0.10.0.
     """
     if ESTIMATE_KEY in bug.scalars and observed.get(ESTIMATE_KEY) is None:
         raise VerifyError(
@@ -175,15 +176,12 @@ def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) ->
 
 
 def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> None:
-    """A declared private comment the insider cannot see is a fixture gap, not a divergence.
+    """A declared private comment missing from the insider's read is a refusal, not a divergence.
 
     `resolve_ids` has already established that the bug.comment event holds a completed
     record, so the comment is on the server. An insider read that does not carry its
-    marker therefore says the read path cannot reach it. `ServerReader.comments` asks for
-    `--api hybrid`, so bzr does attempt XML-RPC Bug.comments
-    (get_comments_since, src/client/resources/comment.rs at v0.11.0); what remains is the
-    fixture failing to answer it and bzr falling back to REST, which returns the public
-    comments alone to a bzr whose REST reads are anonymous (finding D8). Reporting that as a
+    marker therefore says the read path cannot reach it, as when bzr reads anonymously
+    (finding D8) and Bugzilla returns the public comments alone. Reporting that as a
     divergence would claim the replay wrote the wrong thing against a correctly replayed
     fixture.
     """
@@ -191,17 +189,13 @@ def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> Non
     for comment in bug.comments:
         if comment.private and comment.marker and f"[{comment.marker}]" not in text:
             raise VerifyError(
-                f"bug {alias!r}: the read did not return a full comment thread: the "
-                f"private comment [{comment.marker}] is journalled as written but absent "
-                "from the insider read, which asked for --api hybrid. Two causes combine "
-                "here. The fixture did not answer XML-RPC, which needs XMLRPC::Lite, and "
-                "libsoap-lite-perl does not bring that in "
-                "(Bugzilla/Install/Requirements.pm:303-310 requires them separately): "
-                "check that containers/bugzilla/Dockerfile installs libxmlrpc-lite-perl "
-                "and that the running image was built from it (make up). And bzr's REST "
-                "fallback was served the anonymous view, as it is for a bzr without the "
-                "bzr#713 fix, whose REST reads do not authenticate (finding D8): check "
-                "that bzr is v0.11.0 or later, the revision this repository has checked")
+                f"bug {alias!r} declares private comment [{comment.marker}], journalled as "
+                "written, but `bzr comment list` did not return it to the insider. Bugzilla "
+                "withholds a private comment, while still answering 200, from a caller "
+                f"outside the {INSIDER_GROUP!r} group. A bzr without the bzr#713 fix reads "
+                "without authenticating, so the reader's own key is not applied (finding "
+                "D8). Verify with bzr v0.11.0 or later, the revision this repository has "
+                "checked")
 
 
 class Verifier:
@@ -296,9 +290,9 @@ class Verifier:
         With no insider declared, the widest reader is the outsider, who cannot see a
         private comment by construction. Asserting one against their reply would report
         the scenario's own configuration as a divergence, and `check_comment_transport`
-        would send the operator to the image's XML-RPC package for a thread the reader
-        was never entitled to read. `check_roles` has already reported the missing role,
-        once for the scenario rather than once per bug.
+        would blame an anonymous read for a thread the reader was never entitled to
+        read. `check_roles` has already reported the missing role, once for the scenario
+        rather than once per bug.
         """
         if self._expected.insider is None:
             bug = replace(bug, comments=tuple(
