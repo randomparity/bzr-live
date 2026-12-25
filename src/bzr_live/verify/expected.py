@@ -518,11 +518,17 @@ def fold(scenario: ValidatedScenario) -> ExpectedScenario:
     owners = {
         resource.name: resource.data["default_assignee"]
         for resource in scenario.resources if resource.kind == "component"}
+    # Every bug starts with each declared bug flag type absent, so check_fields reports one the
+    # scenario never sets there (issue #118). `bzr bug view` returns no attachment flags.
+    unset = [
+        ExpectedFlag(resource.name, "X", None) for resource in scenario.resources
+        if resource.kind == "flag-type" and resource.data["target"] == "bug"]
     bugs: dict[str, _Bug] = {}
     attachments: dict[str, ExpectedAttachment] = {}
     for event in scenario.events:
         _apply(event, bugs, attachments, emails)
         if event.action == "bug.create":
+            bugs[event.creates.name].flags.extend(unset)
             owner = owners[event.expected_postcondition["values"]["component"].name]
             if owner is not None:
                 bugs[event.creates.name].defaults["assigned_to"] = emails[owner.name]

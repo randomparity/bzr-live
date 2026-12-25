@@ -748,7 +748,9 @@ class VerifyThroughTest(_JournalFixture):
 
     def test_later_events_are_neither_required_nor_expected(self) -> None:
         self._journal("create-checkout-race", "update-triage")
-        view, _history, links, comments, _attachments = AGREEING
+        _, _history, links, comments, _attachments = AGREEING
+        # The flag is declared after the cut.
+        view = (0, {**BUG_VIEW_41, "flags": []}, None)
         verifier, run = self._through("update-triage", [view, links, comments])
         self.assertEqual(verifier.run(), 0)
         # view, links, comments: the update changes no value, so no history is read, and the
