@@ -41,6 +41,16 @@ in every job that compiles (`randomparity/bzr` `.github/workflows/ci.yml:21-22,5
    Its existing ADR-0005 entries stay — removing them would reduce gating and they are not
    this change's to remove.
 
+   **Amended 2026-12-25 (issue #105): the `src/**` exclusion is reversed for
+   `src/bzr_live/**`.** `container-lifecycle.yml` now lists that glob on both triggers, in
+   place of the `src/bzr_live/checkpoint.py` entry it covers. The live job exercises this
+   code, so leaving it out let a change merge on offline tests alone and break against real
+   Bugzilla on a later, unrelated change. The cost that justified the exclusion is also
+   lower than assumed: the runs on 2026-12-24 took 10 to 13 minutes, not the roughly 20
+   this record estimates. The repository owner accepted a run of that length on each such
+   pull request and on the push to `main` after it merges. The exclusion of this record,
+   its spec and its plan stands.
+
 2. **Replace `scenario-contract.yml`'s per-record enumeration with `docs/adr/**` and
    `docs/workflow/**`.** That list names every earlier record individually and had already,
    silently, missed all three of issue #20's — masked because `src/**` and `tests/**` kept
@@ -136,7 +146,9 @@ in every job that compiles (`randomparity/bzr` `.github/workflows/ci.yml:21-22,5
   would put a ~20-minute live job on nearly every pull request, which issue #25 does not ask
   for; adding the design documents would charge the same run to a wording fix. Both
   residuals are real and left to the operator. This departs from the ADR-0005 precedent in
-  the same file deliberately.
+  the same file deliberately. (Since 2026-12-25, issue #105, changes under `src/bzr_live/`
+  do run the live job; see the amendment under decision 1. Edits to these documents still
+  do not.)
 - `make smoke` now stops and restarts the Compose stack twice, because a cold checkpoint
   does. Operators pay that on every local run, and a failed restore leaves the fixture in
   whatever state the restore reached — recoverable by `CONFIRM_RESET=1 make reset`, which
