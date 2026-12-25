@@ -179,8 +179,8 @@ class FakeBugzilla:
         except _Absent as absent:
             stderr = json.dumps({"error": {"api_code": absent.api_code}})
             return subprocess.CompletedProcess(argv, 4, b"", stderr.encode("utf-8"))
-        return subprocess.CompletedProcess(
-            argv, 0, json.dumps(payload).encode("utf-8"), b"")
+        reply = json.dumps({"schema_version": "3.0.10", "data": payload})
+        return subprocess.CompletedProcess(argv, 0, reply.encode("utf-8"), b"")
 
     # --- what the tests read ----------------------------------------------
 

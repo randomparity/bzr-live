@@ -311,7 +311,8 @@ class _FakeRun:
         self.calls.append({"argv": list(argv), "env": dict(env or {}), "input": input})
         code, payload, api_code = (
             self.replies.pop(0) if self.replies else (0, {}, None))
-        stdout = json.dumps(payload).encode("utf-8") if payload is not None else b""
+        stdout = b"" if payload is None else json.dumps(
+            {"schema_version": "3.0.10", "data": payload}).encode("utf-8")
         if isinstance(api_code, bytes):
             stderr = api_code
         else:

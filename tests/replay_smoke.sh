@@ -103,11 +103,16 @@ view=$(BZR_LIVE_API_KEY=$TRIAGER_KEY "$BZR" --json \
   --server-api-key-env BZR_LIVE_API_KEY \
   --server-email "$TRIAGER_EMAIL" \
   bug view -- "$ALIAS")
-# bzr --json wraps its result in a schema envelope; unwrap "data" exactly as
-# `_payload` does (src/bzr_live/provision/adapters.py), including its
-# tolerance of a reply that carries no envelope.
-VIEWED_ID=$(printf '%s\n' "$view" | uv run --python 3.11 python -c \
-  "import json, sys; d = json.load(sys.stdin); print(d.get('data', d)['id'])")
+# bzr --json wraps its result in a schema envelope; unwrap "data", refusing a reply
+# without the envelope, as `_payload` does (src/bzr_live/provision/adapters.py).
+VIEWED_ID=$(printf '%s\n' "$view" | uv run --python 3.11 python -c '
+import json, sys
+reply = json.load(sys.stdin)
+missing = [field for field in ("schema_version", "data") if field not in reply]
+if missing:
+    sys.exit("smoke failed: bzr bug view: success reply is missing " + " and ".join(missing))
+print(reply["data"]["id"])
+')
 if [[ "$VIEWED_ID" != "$CREATE_BUG_ID" ]]; then
   echo "smoke failed: alias $ALIAS resolved to bug $VIEWED_ID," \
     "not the created bug $CREATE_BUG_ID" >&2
