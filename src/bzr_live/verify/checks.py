@@ -138,14 +138,13 @@ def _flag_spec(name: object, status: object, requestee: object) -> str:
 def _matches(flag: ExpectedFlag, named: Sequence[Mapping[str, object]],
              requestee: str | None) -> bool:
     if flag.status == "X":
-        # A clear leaves no entry with this type name behind; requiring a present X
-        # entry would make a declared clear impossible to satisfy. Mirrors the replay
-        # reconciler, BugFlagHandler.reconcile in src/bzr_live/replay/actions.py.
+        # A clear, or a type never set here, leaves no entry with this type name; requiring
+        # a present X entry would make a declared clear impossible to satisfy. Mirrors the
+        # replay reconciler, BugFlagHandler.reconcile in src/bzr_live/replay/actions.py.
         return not named
-    return any(
-        entry.get("status") == flag.status
-        and (requestee is None or entry.get("requestee") == requestee)
-        for entry in named)
+    # A replay updates the one flag of a type, so a second one was not declared.
+    return (len(named) == 1 and named[0].get("status") == flag.status
+            and (requestee is None or named[0].get("requestee") == requestee))
 
 
 def _flags(bug: ExpectedBug, observed: Mapping[str, object],
@@ -164,9 +163,10 @@ def _flags(bug: ExpectedBug, observed: Mapping[str, object],
         seen = ", ".join(sorted(
             _flag_spec(entry.get("name"), entry.get("status"), entry.get("requestee"))
             for entry in named)) or None
+        declared = (f"no {flag.name} flag" if flag.status == "X"
+                    else _flag_spec(flag.name, flag.status, requestee))
         findings.append(Finding(
-            "divergence", bug.alias, "flags",
-            _detail(_flag_spec(flag.name, flag.status, requestee), seen)))
+            "divergence", bug.alias, "flags", _detail(declared, seen)))
     return findings
 
 
