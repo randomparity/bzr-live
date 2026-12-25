@@ -8,7 +8,7 @@ only through a reconciliation's read-back, so its admission there
 
 ## Scope
 
-`tests/smoke_scenario.sh` passes `replay` a small generated wrapper as `--bzr`. The wrapper runs
+`tests/smoke_scenario.sh` passes `replay` a generated wrapper as `--bzr`. The wrapper runs
 the real `bzr` with the arguments it was given. When they include `--groups-add=restricted`
 and `bzr` succeeded, it discards the reply and exits non-zero; otherwise it passes the reply and
 status through. One smoke event sends that argument, so one reply is lost. The engine then settles
@@ -20,7 +20,8 @@ was settled by reconciliation, that its output shows the bug in `restricted`, an
 All later stages use the real `bzr`.
 
 The README smoke section describes the new stage. ADR 0009 gets a dated note answering its two
-grounds against a live proof: this script gates PRs, and it interrupts no process.
+grounds against a live proof: this script gates PRs that touch its
+workflow's paths, and it interrupts no process.
 
 Excluded: a live resume after a killed runner, a changed scenario digest, and a report of each
 read's auth mode. Nothing under `src/` or `scenarios/` changes.
@@ -34,7 +35,7 @@ read's auth mode. Nothing under `src/` or `scenarios/` changes.
 3. **Accepted:** the float values are Bugzilla's `0.0` defaults, because the restricted bug
    declares no estimate; the type is what the journal admits. An unrelated `bzr` failure that
    happens to reconcile on another event fails the check, which is a loud stop.
-4. **Covered elsewhere:** recovery through `resume`, for all actions, in
+4. **Covered elsewhere:** recovery through `resume`, for the five actions ADR 0009 names, in
    `tests/test_fault_injection.py`.
 
 ## Success
