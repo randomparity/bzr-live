@@ -123,20 +123,26 @@ cat > "$DUP_JSON" <<JSON
  "summary": "Duplicate alias probe",
  "description": "Probing Bugzilla's alias uniqueness constraint.", "version": "v1"}
 JSON
-set +e
-dup_out=$(BZR_LIVE_API_KEY=$REPORTER_KEY "$BZR" --json \
+# Only the duplicate-alias refusal proves uniqueness: a usage, authentication or
+# unrelated server failure is also nonzero. bzr writes warnings to stderr ahead of
+# its structured error, so only the last line is the error document.
+dup_status=0
+BZR_LIVE_API_KEY=$REPORTER_KEY "$BZR" --json \
   --server-url "$BASE_URL" \
   --server-api-key-env BZR_LIVE_API_KEY \
   --server-email "$REPORTER_EMAIL" \
-  bug create "--from-json=$DUP_JSON" 2>&1)
-dup_status=$?
-set -e
-if [[ $dup_status -eq 0 ]]; then
-  echo "smoke failed: a second bug.create declaring alias $ALIAS succeeded" >&2
-  echo "$dup_out" >&2
+  bug create "--from-json=$DUP_JSON" \
+  >"$STATE/duplicate.out" 2>"$STATE/duplicate.err" || dup_status=$?
+if [[ $dup_status -ne 4 ]] || ! tail -n 1 "$STATE/duplicate.err" |
+  uv run --python 3.11 python -c 'import json, sys
+e = json.load(sys.stdin)["error"]
+sys.exit(not (e["type"] == "api" and e["api_code"] == 103))'; then
+  echo "smoke failed: a second bug.create declaring alias $ALIAS exited $dup_status," \
+    "expected exit 4 with api_code 103" >&2
+  cat "$STATE/duplicate.out" "$STATE/duplicate.err" >&2
   exit 1
 fi
-echo "replay smoke: a second create declaring alias $ALIAS failed as expected (exit $dup_status)"
+echo "replay smoke: a second create declaring alias $ALIAS was refused (exit 4, api_code 103)"
 
 echo "replay smoke: attachment summary TINYTEXT ceiling against the running server"
 SUMMARY_256=$(printf 'x%.0s' {1..256})

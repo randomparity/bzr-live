@@ -101,10 +101,14 @@ class ExpectedChange:
     actor: str                      # actor alias
     field: str                      # bzr history field name
     # A frozenset for a _NAME_SETS field (the added members, compared as a set against the
-    # observed value split on ", "), a string for a scalar, None for a generated id: skip
-    # it. The representation follows the field, never the rule that produced the change.
-    value: str | frozenset[str] | None
+    # observed value split on ", "), a string for a scalar, the number of ids added for an
+    # _EDGE_SETS field, whose ids are generated, and None for an assignee reset to its default.
+    # Apart from that reset, the representation follows the field, never the rule behind it.
+    value: str | frozenset[str] | int | None
     chain: bool
+    # What a flag or custom field write took away: the only trace a write that added nothing
+    # leaves when Bugzilla joins it to another.
+    removed: str | frozenset[str] = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,15 +205,18 @@ def _create(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
     bug.comments.append(ExpectedComment(None, bug.creator, False, bug.description))
 
 
-def _link(bug: _Bug, key: str, declared: set[str], bugs: dict[str, _Bug]) -> bool:
-    """Replace one edge set, maintaining the inverse Bugzilla writes on each endpoint."""
+def _link(bug: _Bug, key: str, declared: set[str], bugs: dict[str, _Bug]) -> int:
+    """Replace one edge set, maintaining the inverse Bugzilla writes on each endpoint.
+
+    Returns the number of edges added.
+    """
     current = bug.edges.get(key, set())
     for other in current - declared:
         bugs[other].edges.get(_INVERSE[key], set()).discard(bug.alias)
     for other in declared - current:
         bugs[other].edges.setdefault(_INVERSE[key], set()).add(bug.alias)
     bug.edges[key] = declared
-    return bool(declared - current)
+    return len(declared - current)
 
 
 def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
@@ -233,10 +240,10 @@ def _update_names(bug: _Bug, actor: str, key: str, raw: object,
 
 def _update_edges(bug: _Bug, actor: str, key: str, raw: object,
                   bugs: dict[str, _Bug]) -> None:
-    if _link(bug, key, {ref.name for ref in raw}, bugs):
+    if added := _link(bug, key, {ref.name for ref in raw}, bugs):
         # The history value is a comma-joined list of generated bug ids, so no assertion
-        # can rest on it; check_links proves the edge itself.
-        bug.history.append(ExpectedChange(actor, key, None, False))
+        # can rest on more than their number; check_links proves the edge itself.
+        bug.history.append(ExpectedChange(actor, key, added, False))
 
 
 def _unverifiable(bug: _Bug, key: str) -> None:
@@ -341,9 +348,7 @@ def _attachment_update(event: PlannedEvent, values: Mapping[str, object],
     attachments[current.alias] = updated
     bug = bugs[current.bug]
     bug.attachments[bug.attachments.index(current)] = updated
-    # Bugzilla writes one row per column whose value changed, and none for the others. One
-    # actor reversing it within a second can still read back as one joined record, so that
-    # reversal can report a false divergence; the limit is accepted, not handled.
+    # Bugzilla writes one row per column whose value changed, and none for the others.
     if updated.obsolete != current.obsolete:
         bug.history.append(ExpectedChange(
             event.actor.name, "attachments.isobsolete",
@@ -369,9 +374,16 @@ def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             # Bugzilla records the added members only, in the order the write sent them,
             # so a write that only removes members has an empty new value.
             value = ", ".join(member for member in raw if member not in held)
+            removed = held - bug.custom_fields[name]
         else:
+            removed = bug.custom_fields.get(name, "")
             bug.custom_fields[name] = raw
-        bug.history.append(ExpectedChange(event.actor.name, name, value, False))
+        bug.history.append(ExpectedChange(event.actor.name, name, value, False, removed))
+
+
+def _flag_text(flag: ExpectedFlag, emails: Mapping[str, str]) -> str:
+    requestee = "" if flag.requestee is None else f"({emails[flag.requestee]})"
+    return f"{flag.name}{flag.status}{requestee}"
 
 
 def _flag(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
@@ -381,26 +393,28 @@ def _flag(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bu
     actor = event.actor.name
     name = values["flag_type"].name
     status = values["status"]
-    requestee = values["requestee"]
-    kept = [flag for flag in bug.flags if flag.name != name]
-    cleared = len(kept) < len(bug.flags)
-    bug.flags[:] = kept
+    requestee = None if values["requestee"] is None else values["requestee"].name
+    declared = ExpectedFlag(name, status, requestee)
+    held = next((flag for flag in bug.flags if flag.name == name and flag.status != "X"), None)
+    if declared == held:
+        # Bugzilla writes nothing when neither the status nor the requestee changes.
+        return
+    # A clear stays as an "X" entry, so that check_fields asserts the flag is gone.
+    bug.flags[:] = [flag for flag in bug.flags if flag.name != name] + [declared]
+    removed = "" if held is None else _flag_text(held, emails)
     if status == "X":
         # Bugzilla records a clear as a removal, and nothing when no flag was set.
-        if cleared:
-            bug.history.append(ExpectedChange(actor, "flagtypes.name", "", False))
+        if held is not None:
+            bug.history.append(ExpectedChange(actor, "flagtypes.name", "", False, removed))
         return
-    spec = f"{name}{status}"
     if requestee is not None:
-        spec += f"({emails[requestee.name]})"
         # Bugzilla puts a requestee on the CC list. Modelled so that a later `cc`
         # declaration's delta matches the one BugUpdateHandler.build computes against
         # live server state; PR #23 excludes asserting the postcondition itself, so
         # this emits no ExpectedChange.
-        bug.names.setdefault("cc", set()).add(emails[requestee.name])
-    bug.flags.append(ExpectedFlag(
-        name, status, None if requestee is None else requestee.name))
-    bug.history.append(ExpectedChange(actor, "flagtypes.name", spec, False))
+        bug.names.setdefault("cc", set()).add(emails[requestee])
+    bug.history.append(ExpectedChange(
+        actor, "flagtypes.name", _flag_text(declared, emails), False, removed))
 
 
 _HANDLERS = {

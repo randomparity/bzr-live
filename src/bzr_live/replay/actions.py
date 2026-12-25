@@ -92,7 +92,7 @@ _UPDATE_COMPARE_SETS = {
     # product's mandatory or default bug groups, and every group_control_map row this
     # fixture writes carries CONTROLMAPSHOWN in both control columns -- neither
     # CONTROLMAPMANDATORY nor CONTROLMAPDEFAULT (ADR 0006, ADR 0013). The containment
-    # comparison cc carries in verify/checks.py:84 is that module's alone and answers an
+    # comparison cc carries in _names in verify/checks.py is that module's alone and answers an
     # unrelated question; there is no containment mode here to reach for.
     "groups": ("groups", lambda context, ref: ref.name),
     "cc": ("cc", lambda context, ref: context.actor_email(ref)),

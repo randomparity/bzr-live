@@ -122,12 +122,16 @@ elapsed_since() {
 # forwards every call unaltered; after the one update that restricts a bug has committed, it
 # discards the reply and exits non-zero, so the engine must settle that event from an
 # authenticated read of the restricted bug. A real bzr failure keeps its status and stderr.
+# The engine settles that failure the same way when the write committed, so the wrapper marks
+# the replies it discards itself, and only after bzr succeeded (issue #115).
 LOSSY_BZR="$STATE/lossy-bzr"
+REPLY_DISCARDED="$STATE/reply-discarded"
 cat >"$LOSSY_BZR" <<'WRAPPER'
 #!/usr/bin/env bash
 for arg in "$@"; do
   if [ "$arg" = --groups-add=restricted ]; then
     "$SMOKE_REAL_BZR" "$@" >/dev/null || exit
+    : >"$SMOKE_REPLY_DISCARDED" || exit
     echo "smoke scenario: reply discarded after the update committed" >&2
     exit 1
   fi
@@ -138,16 +142,23 @@ chmod 700 "$LOSSY_BZR"
 
 REPLAY_START=$(date +%s%N)
 echo "smoke scenario: replaying $EVENT_COUNT events as $ACTOR_COUNT actors, losing one reply"
-SMOKE_REAL_BZR=$BZR uv run --python 3.11 python -m bzr_live.replay replay "$SCENARIO" \
+SMOKE_REAL_BZR=$BZR SMOKE_REPLY_DISCARDED=$REPLY_DISCARDED \
+  uv run --python 3.11 python -m bzr_live.replay replay "$SCENARIO" \
   --state-root "$STATE/state" --bzr "$LOSSY_BZR" --base-url "$BASE_URL"
 ELAPSED=$(elapsed_since "$REPLAY_START")
 echo "smoke scenario: replayed $EVENT_COUNT events in ${ELAPSED}s (replay only,"
 echo "  excluding provisioning and make up)"
 
 # Reopen the journal, so the floats are read back by the decoder and not just accepted by the
-# writer. This is also what fails the run if the reply was never lost. Exit status -1 is how
-# the engine records an event settled by reconciliation (src/bzr_live/replay/engine.py:24).
+# writer. Exit status -1 is how the engine records an event settled by reconciliation
+# (src/bzr_live/replay/engine.py:24), whatever made its reply unusable; the marker is what
+# says the wrapper did it.
 echo "smoke scenario: checking the reconciled event"
+if [ ! -e "$REPLY_DISCARDED" ]; then
+  echo "smoke scenario: the wrapper never discarded a reply, so any event reported as" \
+    "reconciled above is a bzr failure the replay recovered from" >&2
+  exit 1
+fi
 uv run --python 3.11 python -c '
 import sys
 from bzr_live.scenario import JournalStore, load_scenario
@@ -155,9 +166,9 @@ s = load_scenario(sys.argv[1])
 with JournalStore(f"{sys.argv[2]}/journal/{s.name}") as store:
     records = [store.read(event.name) for event in s.events]
 settled = [r for r in records if r.exit_status == -1]
-if len(settled) != 1:
-    sys.exit("smoke scenario: expected 1 reconciled event, the one whose reply was "
-             f"discarded; found {[r.event for r in settled]}")
+if [r.event for r in settled] != ["restrict-refund-rounding"]:
+    sys.exit("smoke scenario: expected restrict-refund-rounding, whose reply was "
+             f"discarded, as the 1 reconciled event; found {[r.event for r in settled]}")
 name, bug = settled[0].event, settled[0].handler_output
 if "restricted" not in bug.get("groups", ()):
     sys.exit(f"smoke scenario: {name} was reconciled from a read that does not show the "
@@ -239,7 +250,7 @@ PROBE_ID=$(probe_view | probe_field id)
 # A summary the scenario does not declare, written only after the scenario's own
 # verification has passed and reverted by the restore below. `summary` is the field because
 # every declared summary is one of the scalars compared against `bug view`
-# (src/bzr_live/verify/checks.py:70-73); ADR 0010 decision 6 records why, and which
+# (_scalars in src/bzr_live/verify/checks.py); ADR 0010 decision 6 records why, and which
 # alternatives verify would not have caught.
 PROBE_SUMMARY="checkpoint probe: not the summary $PROBE_ALIAS declares"
 echo "smoke scenario: mutating $PROBE_ALIAS (bug $PROBE_ID) as $PROBE_ACTOR"

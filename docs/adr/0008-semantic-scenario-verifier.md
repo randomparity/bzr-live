@@ -112,6 +112,15 @@ the insider on a replayed `scenarios/smoke/`:
 - The replies quoted below for `bug history 5`, `bug history 18` and `bug view 9` came back the
   same, and `verify` again found one order for bug 9's `status` and `resolution`.
 
+**Amended 2026-12-25 (issue #103): a declared change can be found only inside a joined record.**
+Bugzilla joins one actor's same-second rows for one field into one record, in no fixed order. A
+declared change with no record of its own is reported `unverifiable`, with the reason `joined`, when
+a record of its actor and field holds its value beside other text, and stays a divergence when none
+does. `verify` does not work out which writes a joined record holds. A chain that does not link is
+`unverifiable` for the same reason when one of its records holds a declared value, or the current
+one, beside other text. A cleared flag is now folded as a declared absence, and setting a flag to
+what it already holds expects no record.
+
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
 and both drop a chartered assertion. So a waiver carries the revision it was observed at,
