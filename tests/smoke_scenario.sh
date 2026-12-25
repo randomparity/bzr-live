@@ -4,7 +4,8 @@
 # bzr binary, then verifies the replayed state against the scenario, reporting both
 # durations. It proves that provisioning, actor switching, symbolic references and every
 # supported action compose on a real Bugzilla, and that the state they leave behind is the
-# one the scenario declares.
+# one the scenario declares. The replay loses one reply on purpose, so one event is settled
+# by reconciliation (issue #60).
 #
 # Requires: a healthy `make up` (start from CONFIRM_RESET=1 make reset for a fresh
 # fixture -- Bugzilla reads containers/bugzilla/checksetup_answers.txt only at install,
@@ -116,13 +117,58 @@ elapsed_since() {
   fi
 }
 
+# Lose one reply on purpose. Without this no live run reconciles anything, and a float
+# reaches the journal only through a reconciliation's read-back (issue #60). The wrapper
+# forwards every call unaltered; after the one update that restricts a bug has committed, it
+# discards the reply and exits non-zero, so the engine must settle that event from an
+# authenticated read of the restricted bug. A real bzr failure keeps its status and stderr.
+LOSSY_BZR="$STATE/lossy-bzr"
+cat >"$LOSSY_BZR" <<'WRAPPER'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = --groups-add=restricted ]; then
+    "$SMOKE_REAL_BZR" "$@" >/dev/null || exit
+    echo "smoke scenario: reply discarded after the update committed" >&2
+    exit 1
+  fi
+done
+exec "$SMOKE_REAL_BZR" "$@"
+WRAPPER
+chmod 700 "$LOSSY_BZR"
+
 REPLAY_START=$(date +%s%N)
-echo "smoke scenario: replaying $EVENT_COUNT events as $ACTOR_COUNT actors"
-uv run --python 3.11 python -m bzr_live.replay replay "$SCENARIO" \
-  --state-root "$STATE/state" --bzr "$BZR" --base-url "$BASE_URL"
+echo "smoke scenario: replaying $EVENT_COUNT events as $ACTOR_COUNT actors, losing one reply"
+SMOKE_REAL_BZR=$BZR uv run --python 3.11 python -m bzr_live.replay replay "$SCENARIO" \
+  --state-root "$STATE/state" --bzr "$LOSSY_BZR" --base-url "$BASE_URL"
 ELAPSED=$(elapsed_since "$REPLAY_START")
 echo "smoke scenario: replayed $EVENT_COUNT events in ${ELAPSED}s (replay only,"
 echo "  excluding provisioning and make up)"
+
+# Reopen the journal, so the floats are read back by the decoder and not just accepted by the
+# writer. This is also what fails the run if the reply was never lost. Exit status -1 is how
+# the engine records an event settled by reconciliation (src/bzr_live/replay/engine.py:24).
+echo "smoke scenario: checking the reconciled event"
+uv run --python 3.11 python -c '
+import sys
+from bzr_live.scenario import JournalStore, load_scenario
+s = load_scenario(sys.argv[1])
+with JournalStore(f"{sys.argv[2]}/journal/{s.name}") as store:
+    records = [store.read(event.name) for event in s.events]
+settled = [r for r in records if r.exit_status == -1]
+if len(settled) != 1:
+    sys.exit("smoke scenario: expected 1 reconciled event, the one whose reply was "
+             f"discarded; found {[r.event for r in settled]}")
+name, bug = settled[0].event, settled[0].handler_output
+if "restricted" not in bug.get("groups", ()):
+    sys.exit(f"smoke scenario: {name} was reconciled from a read that does not show the "
+             "bug in group restricted")
+for field in ("estimated_time", "remaining_time"):
+    value = bug.get(field)
+    if type(value) is not float:
+        sys.exit(f"smoke scenario: {name}: {field} is {value!r} "
+                 f"({type(value).__name__}) in the journal, expected a float")
+    print(f"  {name}: {field} = {value!r} ({type(value).__name__})")
+' "$SCENARIO" "$STATE/state"
 
 # The verifier runs in the same state root as the replay: it reads the journal that run
 # wrote for every server identity, and the actor API keys provisioning minted. No pipe and

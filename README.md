@@ -264,19 +264,26 @@ substitution Bugzilla makes silently, and on this image even that is unreachable
 stock Bugzilla grants `editbugs` to every account by regexp. The offline tier's value is
 speed and no Docker, not extra reach.
 
-The live tier runs ten stages against the running fixture:
+The live tier runs eleven stages against the running fixture:
 
     CONFIRM_RESET=1 make reset && make up
     BZR_LIVE_BZR=/path/to/bzr make smoke
 
-It provisions, replays and verifies the scenario; then saves a checkpoint over the verified
-fixture, reads one bug's numeric id, rewrites that bug's summary to a value the scenario does
-not declare, reads it back to prove the change reached the server, restores the checkpoint,
-verifies again, and resumes the restored journal. The last four stages are what prove a
-checkpoint restores the state the scenario declares rather than merely completing: the
-re-verify compares every declared summary against the server, so a restore that reverted
-nothing fails it. Because a cold checkpoint stops the stack, `make smoke` now stops and
-restarts Compose twice.
+It provisions and replays the scenario, checks the one event it made the replay reconcile, and
+verifies; then saves a checkpoint over the verified fixture, reads one bug's numeric id,
+rewrites that bug's summary to a value the scenario does not declare, reads it back to prove
+the change reached the server, restores the checkpoint, verifies again, and resumes the
+restored journal. The last four stages are what prove a checkpoint restores the state the
+scenario declares rather than merely completing: the re-verify compares every declared summary
+against the server, so a restore that reverted nothing fails it. Because a cold checkpoint
+stops the stack, `make smoke` now stops and restarts Compose twice.
+
+The replay loses one reply on purpose. A small wrapper forwards every call to `bzr` unchanged,
+but after the update that restricts `pay-refund-rounding` has committed it discards the reply
+and exits non-zero, so the replay must settle that event from an authenticated read of the
+restricted bug. The replay therefore reports 47 executed and 1 reconciled. The check that
+follows reopens the journal and fails unless exactly one event was reconciled and its
+`estimated_time` and `remaining_time` came back as floats.
 
 Start from a fresh fixture: Bugzilla reads `containers/bugzilla/checksetup_answers.txt` only
 at install, and an existing fixture may already hold conflicting definitions of the products
@@ -336,8 +343,8 @@ pinned revision above and runs this same `make smoke` on every pull request touc
 `scenarios/`, the containers, the compose file, the lifecycle or checkpoint scripts,
 `tests/smoke_scenario.sh`, or this file. The offline tier gained the same reach: both
 workflows now name `scenarios/**`, so a pull request editing only a fixture file runs the
-jobs that prove it. Response-loss fault injection is a separate offline suite
-(`tests/test_fault_injection.py`).
+jobs that prove it. Recovery through `resume` after a killed runner is proven only by a separate
+offline suite (`tests/test_fault_injection.py`).
 
 The arm64 half stays operator-run, and the runner is named rather than wished for: no
 GitHub-hosted macOS runner can start this fixture. Container operations are Linux-only
