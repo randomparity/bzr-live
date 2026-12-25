@@ -226,6 +226,12 @@ class CcOrderingTest(unittest.TestCase):
     def test_a_requestee_declared_in_cc_is_asserted(self) -> None:
         self.assertEqual(
             self._cc_after("replace-cc"), {"triager@example.test", "releaser@example.test"})
+        # The other order: the last declaration names triager, then the same request runs.
+        request = next(e for e in self.scenario.events if e.name == "request-review")
+        bug = fold(replace(
+            self.scenario, events=(*self.scenario.events, request))).bugs["ordered"]
+        self.assertEqual(
+            bug.names["cc"], {"triager@example.test", "releaser@example.test"})
 
     def test_a_later_cc_declaration_does_not_add_the_requestee_again(self) -> None:
         # Event replace-cc names triager, whom the review request already put on the list.
