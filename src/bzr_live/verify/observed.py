@@ -31,29 +31,15 @@ VIEW_FIELDS = (
     "target_milestone", "flags", "groups", "estimated_time",
 )
 
-# The transport the comment read asks for. bzr picks its default from the server's version --
-# version_to_api_mode maps >= 5.1 to rest (src/client/version.rs at v0.11.0) and
-# dispatch_xmlrpc_first then returns rest() without attempting XML-RPC at all
-# (src/client/mod.rs) -- and this fixture answers 5.2+, so the XML-RPC arm is unreachable by
-# default. That is finding D9. Only a bzr without the bzr#713 fix (first in v0.10.0) needs the
-# setting: that bzr's REST reads are anonymous and drop a private comment the insider may read
-# (finding D8).
-#
-# `--api hybrid` is bzr's own documented setting for this read: at v0.11.0 `bzr --help` states
-# that under hybrid "comments and attachments use XML-RPC first because it carries the API key
-# in the request body", and that the auto-detected default is "hybrid for 5.0.x, rest for
-# >= 5.1". It configures the client for the data being read; it substitutes no declared value
-# and swaps no command. The other reads keep the default, because the transport does not change
-# what they return. Compared over the 20 smoke bugs at v0.11.0 (2026-12-24): `bug view` and
-# `bug links` are byte-identical, and `bug history` returns the same rows. Its same-second rows
-# come back in no fixed order, even from two identical default reads. Compared at v0.11.0 and
-# at 0381ad21 (2026-12-25): the insider's `attachment list` returns public, private and obsolete
-# attachments in both modes, and `attachment download` returns the same bytes. Only the list's
-# `data` differs, at v0.11.0 alone, and nothing here reads it.
-#
-# The package Task 0 added to the image is not redundant with this: `--api hybrid` makes bzr
-# *attempt* XML-RPC, and libxmlrpc-lite-perl makes the fixture *answer* it.
-HYBRID_API = ("--api", "hybrid")
+# Every read below uses bzr's default API mode, which is rest on this fixture (Bugzilla 5.2+), so
+# a run covers the reads bzr makes by default and a defect in one of them shows (issue #145).
+# No other mode returns more of what is checked. Compared over the 20 smoke bugs at v0.11.0
+# (2026-12-24): `bug view` and `bug links` are byte-identical under `--api hybrid`, and
+# `bug history` returns the same rows. Its same-second rows come back in no fixed order, even
+# from two identical default reads. Compared at v0.11.0 and at 0381ad21 (2026-12-25) under
+# rest, hybrid and xmlrpc: `comment list` returns the same comments and private marks, apart
+# from two leading newlines in one Bugzilla notice, and the attachment reads return the same
+# attachments and bytes. Findings D8 and D9 say why an older bzr needed `--api hybrid`.
 
 
 class ServerReader:
@@ -101,7 +87,7 @@ class ServerReader:
         return self._list(args, bug_id)
 
     def comments(self, bug_id: int) -> list:
-        return self._list([*HYBRID_API, "comment", "list"], bug_id)
+        return self._list(["comment", "list"], bug_id)
 
     def attachments(self, bug_id: int) -> list:
         return self._list(["attachment", "list"], bug_id)

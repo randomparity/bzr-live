@@ -273,7 +273,7 @@ class CommentTransportTest(unittest.TestCase):
         self.assertIsNone(check_comment_transport(
             self.ALIAS, self._bug_with_private_comment(), reply))
 
-    def test_a_missing_private_marker_names_the_missing_package(self) -> None:
+    def test_a_missing_private_marker_names_the_anonymous_read(self) -> None:
         with self.assertRaises(VerifyError) as caught:
             check_comment_transport(
                 self.ALIAS, self._bug_with_private_comment(),
@@ -281,12 +281,9 @@ class CommentTransportTest(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn(f"'{self.ALIAS}'", message)
         self.assertIn(f"[{self.MARKER}]", message)
-        # The whole value of this precondition is that the operator is sent to the
-        # image's missing package, not to debug the replay.
-        self.assertIn("XMLRPC::Lite", message)
-        self.assertIn("libxmlrpc-lite-perl", message)
-        self.assertIn("make up", message)
-        # The cause it combines with: a bzr too old to authenticate its reads (issue #59).
+        # The operator is sent to a bzr that does not authenticate its reads, not to debug
+        # the replay or the image, which no longer affects this read (issue #145).
+        self.assertNotIn("libxmlrpc-lite-perl", message)
         self.assertIn("finding D8", message)
         self.assertIn("bzr#713", message)
         self.assertIn("v0.11.0", message)
@@ -520,7 +517,7 @@ class VerifierRunTest(_JournalFixture):
         self.assertTrue(issued[0].startswith("bug view"), issued)
         self.assertEqual(issued[1], f"bug history -- {BUG_ID}")
         self.assertEqual(issued[2], f"bug links -- {BUG_ID}")
-        self.assertEqual(issued[3], f"--api hybrid comment list -- {BUG_ID}")
+        self.assertEqual(issued[3], f"comment list -- {BUG_ID}")
         self.assertEqual(issued[4], f"attachment list -- {BUG_ID}")
         self.assertEqual(issued[5], "attachment download --out=- -- 7")
 
@@ -579,7 +576,7 @@ class VerifierRunTest(_JournalFixture):
         # No committed scenario declares a private comment with no actor in the insider
         # group, and building one would change a shared fixture's digest, so the fold is
         # substituted here instead. Reading such a thread as the outsider must not raise
-        # the "add libxmlrpc-lite-perl" refusal -- the reader was never entitled to the
+        # check_comment_transport's refusal -- the reader was never entitled to the
         # comment -- and must not report it missing. check_roles says so once already.
         run = _FakeRun([
             (0, BUG_VIEW_41, None),
@@ -602,7 +599,6 @@ class VerifierRunTest(_JournalFixture):
             bugs={"checkout-race": replace(bug, comments=(
                 *bug.comments, ExpectedComment(marker, "triager", True, None)))})
         self.assertEqual(verifier.run(), 0)
-        self.assertEqual([line for line in self.out if "libxmlrpc-lite-perl" in line], [])
         self.assertEqual([line for line in self.out if marker in line], [])
         # The visibility family still runs and still proves the outsider cannot see it.
         self.assertEqual(self.out[-1], "verify: 6 checks, 0 divergences, 4 unverifiable")

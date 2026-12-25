@@ -971,7 +971,8 @@ class LinkCheckTest(unittest.TestCase):
 
 # `bzr --json --server-url http://127.0.0.1:8080 --api hybrid comment list 1` for
 # `cart-double-charge` on a replayed scenarios/smoke/, read live at 63abb94e on 2026-09-02, and
-# again at v0.11.0 on 2026-12-24 with the same values apart from the times.
+# again at v0.11.0 on 2026-12-24 with the same values apart from the times. The default mode,
+# which verify uses, returned the same values at v0.11.0 on 2026-12-25.
 # The keys are the ones bzr emitted there and no others (v0.11.0 adds `tags`): an entry carries
 # `creation_time` and no `time` key at all, while the unauthenticated stock-REST reply
 # carries both -- a fixture written from the REST shape would not match the command under
@@ -1013,7 +1014,8 @@ COMMENTS_1 = [
 
 # `... --api hybrid comment list 7` for `pay-token-leak`, read with no API key -- the
 # shape an actor outside the insider group sees (2026-09-02, and unchanged at v0.11.0 on
-# 2026-12-24 apart from the time and `tags`). The declared private comment is absent,
+# 2026-12-24 apart from the time and `tags`). `triager`, reading with a key at the default mode,
+# got the same on 2026-12-25. The declared private comment is absent,
 # which is what check_visibility asserts; comment 0 is public and remains readable.
 COMMENTS_7_OUTSIDER = [
     {"id": 7, "bug_id": 7,
