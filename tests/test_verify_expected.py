@@ -423,6 +423,104 @@ class ClosedStatusFoldTest(unittest.TestCase):
             self._state(self.FIXED, self.VERIFIED, self.REOPENED), (None, "CONFIRMED", None))
 
 
+class ImpliedCcFoldTest(unittest.TestCase):
+    """What a duplicate marking does to a later CC declaration on its target (issue #110).
+
+    The rules are _check_dup_id, set_dup_id and add_cc in Bugzilla/Bug.pm at 644c66f4. The
+    target, cart-double-charge, is filed by reporter and ends the smoke scenario in no group
+    with reporter and triager on its CC list.
+    """
+
+    TARGET = Reference("bug", "cart-double-charge")
+    OTHER = Reference("bug", "cart-empty-crash")
+    DUPLICATE = Reference("bug", "pay-decline-copy")
+    RESTRICT = (TARGET, {"groups": (Reference("group", "restricted"),)})
+    MARK = (DUPLICATE, {"duplicate_of": TARGET})
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.scenario = load_scenario(str(SMOKE))
+
+    @staticmethod
+    def _cc(*actors: str):
+        return (ImpliedCcFoldTest.TARGET,
+                {"cc": tuple(Reference("actor", actor) for actor in actors)})
+
+    def _fold(self, *writes, filed_by: str = "developer"):
+        """The target after `writes`, the added members of each cc change, and any waiver."""
+        update = next(e for e in self.scenario.events if e.name == "mark-duplicate")
+        events = tuple(
+            replace(e, actor=Reference("actor", filed_by))
+            if e.creates == self.DUPLICATE else e for e in self.scenario.events)
+        events += tuple(replace(update, expected_postcondition={
+            **update.expected_postcondition, "target": target, "values": values})
+            for target, values in writes)
+        bug = fold(replace(self.scenario, events=events)).bugs[self.TARGET.name]
+        changes = [{email.split("@")[0] for email in c.value}
+                   for c in bug.history if c.field == "cc"]
+        return bug, changes, "cc" in {name for name, _ in bug.unverifiable}
+
+    def _changes(self, *writes, **kwargs):
+        # The empty declaration first leaves only what the marking implies.
+        before = len(self._fold(self._cc())[1])
+        _, changes, waived = self._fold(self._cc(), *writes, **kwargs)
+        self.assertFalse(waived)
+        return changes[before:]
+
+    def test_the_reporter_is_not_expected_as_a_later_addition(self) -> None:
+        self.assertEqual(
+            self._changes(self.MARK, self._cc("developer", "releaser")), [{"releaser"}])
+        self.assertEqual(self._changes(self.MARK, self._cc("developer")), [])
+        self.assertEqual(self._changes(self.MARK, self._cc("releaser")), [{"releaser"}])
+
+    def test_a_declaration_without_the_reporter_removes_them(self) -> None:
+        self.assertEqual(
+            self._changes(self.MARK, self._cc("releaser"), self._cc("developer")),
+            [{"releaser"}, {"developer"}])
+
+    def test_the_implied_entry_is_never_asserted(self) -> None:
+        before, *_ = self._fold()
+        bug, changes, waived = self._fold(self.MARK)
+        self.assertEqual(bug.names["cc"], before.names["cc"])
+        self.assertEqual(bug.history, before.history)
+        self.assertFalse(waived)
+
+    def test_a_reporter_who_filed_the_target_is_not_added(self) -> None:
+        self.assertEqual(
+            self._changes(self.MARK, self._cc("reporter"), filed_by="reporter"),
+            [{"reporter"}])
+
+    def test_only_a_new_marking_adds_the_reporter(self) -> None:
+        dropped = (self.MARK, self._cc())
+        later = self._cc("developer")
+        reopened = (self.DUPLICATE, {"status": "CONFIRMED"})
+        self.assertEqual(self._changes(*dropped, self.MARK, later), [{"developer"}])
+        self.assertEqual(self._changes(*dropped, reopened, self.MARK, later), [])
+
+    def test_the_old_target_keeps_the_reporter_of_a_redirected_duplicate(self) -> None:
+        redirect = (self.DUPLICATE, {"duplicate_of": self.OTHER})
+        self.assertEqual(self._changes(self.MARK, redirect, self._cc("developer")), [])
+
+    def test_a_restricted_target_waives_a_change_that_names_the_reporter(self) -> None:
+        bug, changes, waived = self._fold(
+            self._cc(), self.RESTRICT, self.MARK, self._cc("developer", "releaser"))
+        self.assertNotIn({"releaser"}, changes)
+        self.assertNotIn({"developer", "releaser"}, changes)
+        self.assertTrue(waived)
+        self.assertEqual(
+            bug.names["cc"], frozenset({"developer@example.test", "releaser@example.test"}))
+        # A list without the reporter has the same record either way.
+        self.assertEqual(
+            self._changes(self.RESTRICT, self.MARK, self._cc("releaser")), [{"releaser"}])
+
+    def test_restricting_the_target_later_changes_nothing(self) -> None:
+        marked_again = ((self.DUPLICATE, {"status": "CONFIRMED"}), self.MARK)
+        for again in ((), marked_again):
+            with self.subTest(again=again):
+                self.assertEqual(self._changes(
+                    self.MARK, self.RESTRICT, *again, self._cc("developer")), [])
+
+
 class TopologyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
