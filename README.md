@@ -194,9 +194,9 @@ authenticates its reads. v0.11.0, the revision CI builds, does both; a build tha
 stops `verify` here.
 
 `verify` can notice an anonymous read only through data the scenario declares: a restricted bug,
-an `estimated_hours`, or a private comment or private attachment. The last two show it only when
-the fixture is also not answering XML-RPC, which those reads try first. A scenario that declares
-none of these passes silently on a `bzr` that reads anonymously.
+an `estimated_hours`, or a private comment or private attachment. The comment and attachment
+reads show it only when the fixture is also not answering XML-RPC, which they try first. A
+scenario that declares none of these passes silently on a `bzr` that reads anonymously.
 
 Canonical scenario
 ------------------
