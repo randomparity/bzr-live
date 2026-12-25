@@ -188,7 +188,9 @@ class BzrHeadSmoke(unittest.TestCase):
     def test_both_checks_run_and_can_fail_the_job(self) -> None:
         commands = ["cargo install --path . --locked", "run: make up", "run: make smoke",
                     "run: make search-policy-smoke", "make clean"]
-        found = [next((n for n, line in enumerate(self.lines) if command in line), -1)
+        # The end of the line matters: `make smoke | tee log` would hide a failure.
+        found = [next((n for n, line in enumerate(self.lines)
+                       if re.search(re.escape(command) + r"( --root .*)?$", line)), -1)
                  for command in commands]
         self.assertNotIn(-1, found, commands)
         self.assertEqual(found, sorted(found), commands)
