@@ -102,7 +102,10 @@ r, a = json.load(open(sys.argv[1], encoding="utf-8")), sys.argv[3:]
 sys.exit(not eval(sys.argv[2]))
 ' "$STATE/$file" "$@"; then
     echo "search policy smoke: FAILED: $label (status $actual, expected $wanted):" >&2
-    head -c 600 "$STATE/$file" >&2
+    case $file in
+      bzr*) head -c 600 "$STATE/bzr.json" "$STATE/bzr-error.json" >&2 ;;
+      *) head -c 600 "$STATE/$file" >&2 ;;
+    esac
     echo >&2
     exit 1
   fi
