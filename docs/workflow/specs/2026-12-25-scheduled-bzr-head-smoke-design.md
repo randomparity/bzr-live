@@ -23,8 +23,8 @@ read-only token.
   always runs.
 
 The checkout, uv, apt and cleanup steps are copied from `container-lifecycle.yml`, which is not
-edited. A failed run is the only signal: a value `bzr` stops returning counts as unverifiable and
-stays green. Weekly suits a check nobody waits for. The README says all this. No owner changes.
+edited. A failed run is the only signal: attachment data `bzr` stops returning only counts as
+unverifiable. Weekly suits a check nobody waits for. The README says all this. No owner changes.
 
 ### Failure model
 

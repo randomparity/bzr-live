@@ -346,10 +346,11 @@ gh workflow run bzr-head-smoke.yml -f bzr_revision=<commit SHA or tag>
 Leave out `-f` to test the current tip. The dispatch uses this repository's current `main`; if that
 has moved, push a branch at the logged revision and name it with `--ref`.
 
-A green run can still hide a loss: a declared value that `bzr` no longer returns is reported as
-unverifiable, not as a failure, so compare that count with the three above. GitHub disables the
-schedule after 60 days without repository activity; `gh workflow enable bzr-head-smoke.yml` turns
-it back on.
+A green run can still hide a loss: if `bzr` stops returning attachment data, `verify` reports the
+checksum as unverifiable, not as a failure, so compare that count with the three above.
+
+GitHub disables the schedule after 60 days without repository activity.
+`gh workflow enable bzr-head-smoke.yml` turns it back on.
 
 The arm64 half stays operator-run, and the runner is named rather than wished for: no
 GitHub-hosted macOS runner can start this fixture. Container operations are Linux-only
