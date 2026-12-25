@@ -39,8 +39,8 @@ from .observed import LINKS_MAX_DEPTH, LINKS_MAX_NODES, VIEW_FIELDS, ServerReade
 # Worded so a reader learns the cause and which bzr fixes it, because ServerReader's own
 # message blames the journal for naming a bug the fixture does not hold -- the opposite of
 # what happened. No waiver and no transport swap: `--api xmlrpc` would make this read
-# succeed, and adopting it would leave `make smoke` green over a read bzr cannot perform on
-# its default transport, which is the compensation AGENTS.md forbids.
+# succeed, and adopting it would leave `make smoke` green over a read that bzr older than
+# v0.10.0 cannot perform on its default transport, which is the compensation AGENTS.md forbids.
 LINKS_RESTRICTED = (
     "bug {alias!r} is declared restricted to {groups} and `bzr bug links` reports it not "
     "found, which is finding D12 (bzr#719), fixed in bzr v0.10.0. An older bzr reads links "
@@ -181,10 +181,11 @@ def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> Non
     record, so the comment is on the server. An insider read that does not carry its
     marker therefore says the read path cannot reach it. `ServerReader.comments` asks for
     `--api hybrid`, so bzr does attempt XML-RPC Bug.comments
-    (src/client/resources/comment.rs:62); what remains is the fixture failing to answer it
-    and bzr falling back to REST, which returns the public comments alone to a bzr whose
-    REST reads are anonymous (finding D8). Reporting that as a divergence would claim the
-    replay wrote the wrong thing against a correctly replayed fixture.
+    (get_comments_since, src/client/resources/comment.rs at v0.11.0); what remains is the
+    fixture failing to answer it and bzr falling back to REST, which returns the public
+    comments alone to a bzr whose REST reads are anonymous (finding D8). Reporting that as a
+    divergence would claim the replay wrote the wrong thing against a correctly replayed
+    fixture.
     """
     text = "".join(str(entry.get("text", "")) for entry in comments)
     for comment in bug.comments:

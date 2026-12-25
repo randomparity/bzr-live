@@ -18,7 +18,8 @@ authorizes adopting a result the server already holds, and what happens to a pay
 authorized boundary cannot express in one mutation.
 
 Seven facts about the boundary constrain the answer, and they are not all of one kind.
-Four are bzr limitations read at `b80303b7`, each recorded with its class in
+The `bzr` line numbers in this list are at `b80303b7`.
+Four are bzr limitations read there, each recorded with its class in
 `docs/bzr-findings.md`. A fifth is read from bzr but is a capability rather than a
 limitation, so it earns no register entry. The last two rest on this repository's own
 `containers/bugzilla/checksetup_answers.txt` — a fixture-configuration gap and a fixture
@@ -57,7 +58,7 @@ parameter — and neither is a bzr limitation either:
   bzr's functional suite asserts exit 4 with `api_code` 101 for a missing numeric ID and
   exit 4 with `api_code` 102 for a group-restricted bug, both against a live Bugzilla
   (`tests/functional/phases/08e-bugs-restricted-access.sh:289-292` and `:169,180,262`
-  respectively, in the bzr checkout); the matching alias code is 100, per
+  respectively, in bzr at `b80303b7`); the matching alias code is 100, per
   `src/client/response.rs:549-550`. `BzrClient.read` reports absent only for
   `api_code` 51, 105 or 106 — the product and component codes issue #4 needed — so as it
   stands it raises on all three.
@@ -464,7 +465,7 @@ defaults to reset *to*, and `resolution` and `dupe_of` are cleared by a status t
   multi-hundred-event scenario replayable at all.
 - **Treat any failed bug read as absent.** verified: a group-restricted bug answers exit 4
   with `api_code` 102, asserted against a live Bugzilla at
-  `tests/functional/phases/08e-bugs-restricted-access.sh:169,180,262` in the bzr checkout
+  `tests/functional/phases/08e-bugs-restricted-access.sh:169,180,262` in bzr at `b80303b7`
   (the file's header comment at `:24-25` states the same three directions in prose); collapsing
   it into absence would let the pristine sweep pass and the create then duplicate.
 - **Persist `next_safe_action: reconcile` and let `resume` resolve it.** verified: ADR 0002's

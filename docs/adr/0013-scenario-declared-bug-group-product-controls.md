@@ -19,13 +19,15 @@ fixture never creates them. Bugzilla's own `checksetup` made those 14 rows as sy
 `644c66f4`) refuses anything that is not an active bug group listed as mandatory or
 available for the product — both sourced from `group_control_map`.
 
-`bzr` cannot close this. At the documented floor `0.8.3-dev (63abb94e)`, `bzr product
-update` takes `--description`, `--default-milestone` and `--is-open` and nothing else
+`bzr` cannot close this. At `0.8.3-dev (63abb94e)`, the documented floor when this was
+written, `bzr product update` takes `--description`, `--default-milestone` and `--is-open` and
+nothing else
 (`src/cli/product.rs:118-133`), and `bzr group` has no product-facing subcommand
 (`src/cli/group.rs`). This is recorded as [G11](../bzr-findings.md#g11).
 
 Upstream `bzr` solves the same problem in its own functional fixture
-(`tests/functional/phases/07-groups.sh:52-67`) by seeding `group_control_map` with a raw
+(`tests/functional/phases/07-groups.sh:52-67` at `63abb94e`) by seeding `group_control_map`
+with a raw
 `INSERT`. `containers/bugzilla/bridge.pl:5` forbids that here: *"Bugzilla object layer only
 — never raw SQL."* Upstream's statement is taken as the specification of the required end
 state, not as the method.

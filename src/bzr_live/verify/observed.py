@@ -7,13 +7,13 @@ from ..replay.context import ReplayContext
 from ..scenario import Reference
 from . import ReadNotFound, VerifyError
 
-# bzr's own ceiling on a recursive link walk (src/types/bug/links.rs:13). Above it the
+# bzr's own ceiling on a recursive link walk (src/types/bug/links.rs at v0.11.0). Above it the
 # walk truncates and warns on stderr, which BzrClient.read discards on exit 0, so the
 # bound is checked against the declared graph rather than trusted at read time.
 LINKS_MAX_NODES = 1000
 
 # bzr's ceiling on --depth, declared by clap as `value_parser!(u32).range(1..=10)` on
-# LinksArgs::depth (src/cli/bug/links.rs:30-38 at 63abb94e). Above it bzr rejects the
+# LinksArgs::depth (src/cli/bug/links.rs at v0.11.0). Above it bzr rejects the
 # argument as a usage error, which BzrClient.read raises rather than reading as absent.
 # Bounded against the declared graph before any read, so the refusal names the bug whose
 # graph is too deep; measured: `bug links --recursive --depth=11 -- 1` exits 2 with "11 is
@@ -23,8 +23,8 @@ LINKS_MAX_DEPTH = 10
 # The explicit field list every bug read requests. Without it `bzr bug view` omits every
 # cf_* field; with it, `bug view 1 --fields id,summary,cf_risk` returns them. Requesting
 # a field bzr does not know costs only a stderr warning, so the list stays declarative.
-# groups and estimated_time need bzr a7f6ab70 or later (PR #646, closing bzr#641); below
-# that they warn and are dropped, which is finding D3 and the reason README pins 63abb94e.
+# groups and estimated_time need bzr a7f6ab70 or later (PR #646, closing bzr#641; first
+# released in v0.9.0); below that they warn and are dropped, which is finding D3.
 VIEW_FIELDS = (
     "id", "summary", "status", "resolution", "dupe_of", "product", "component",
     "version", "assigned_to", "keywords", "blocks", "depends_on", "cc",
@@ -32,27 +32,27 @@ VIEW_FIELDS = (
 )
 
 # The transport the comment and attachment reads ask for. bzr picks its default from the
-# server's version -- version_to_api_mode maps >= 5.1 to rest (bzr src/client/version.rs)
-# and dispatch_xmlrpc_first then returns rest() without attempting XML-RPC at all
-# (src/client/mod.rs:262-280) -- and this fixture answers 5.2+, so the XML-RPC arm both
-# reads document as their only source is unreachable by default. That is finding D9, and
-# it costs two of this issue's criteria: `attachment list` requests the attachment body
-# only on that arm (src/xmlrpc/resources/attachment.rs:12-27, against exclude_fields=data
-# on the REST arm at src/client/resources/attachment.rs:163), and `comment list` only
-# authenticates the caller there, so REST drops a private comment the insider may read
-# (finding D8 compounding D9).
+# server's version -- version_to_api_mode maps >= 5.1 to rest (src/client/version.rs at
+# v0.11.0) and dispatch_xmlrpc_first then returns rest() without attempting XML-RPC at all
+# (src/client/mod.rs) -- and this fixture answers 5.2+, so the XML-RPC arm is unreachable by
+# default. That is finding D9. `attachment list` requests the attachment body only on that
+# arm (ATTACHMENT_LIST_FIELDS in src/xmlrpc/resources/attachment.rs, against
+# exclude_fields=data in get_attachments_rest, src/client/resources/attachment.rs), so the
+# checksum check needs it. `comment list` asks for it too, though only a bzr without the
+# bzr#713 fix (v0.10.0) needs it there: that bzr's REST reads are anonymous and drop a
+# private comment the insider may read (finding D8).
 #
-# `--api hybrid` is bzr's own documented setting for exactly this: `bzr --help` states
-# that under hybrid "comments and attachments use XML-RPC first to preserve private-data
-# behavior", and that the auto-detected default is "hybrid for 5.0.x, rest for >= 5.1".
-# It configures the client for the data being read; it substitutes no declared value and
-# swaps no command. The reads that do not need it keep the default, because `comment
+# `--api hybrid` is bzr's own documented setting for these two reads: at v0.11.0 `bzr --help`
+# states that under hybrid "comments and attachments use XML-RPC first because it carries the
+# API key in the request body", and that the auto-detected default is "hybrid for 5.0.x, rest
+# for >= 5.1". It configures the client for the data being read; it substitutes no declared
+# value and swaps no command. The other reads keep the default, because `comment
 # list`, `bug view`, `bug history` and `bug links` are byte-identical across the two
 # transports on a thread with no private comment -- verified live at 63abb94e.
 #
 # The package Task 0 added to the image is still required and not redundant with this:
 # `--api hybrid` makes bzr *attempt* XML-RPC, and libxmlrpc-lite-perl makes the fixture
-# *answer* it. Neither alone reaches the data.
+# *answer* it. Neither alone reaches the attachment data.
 HYBRID_API = ("--api", "hybrid")
 
 

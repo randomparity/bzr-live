@@ -143,16 +143,6 @@ class LiveJobSteps(unittest.TestCase):
                         names.index("Exercise checkpoint round trip"))
 
 
-# Issue #50 moved CI's pin to bzr v0.11.0; restamping README is issue #51. This exact
-# (CI pin, README revision) pair is the one permitted divergence. Delete it, and its
-# branch in _pin_is_proven, when README names the new revision.
-_AWAITING_RESTAMP = ("5137b98f34f5222d001e8fa9fc6d5a507602c4c8", "63abb94e")
-
-
-def _pin_is_proven(pin: str, proven: str) -> bool:
-    return pin.startswith(proven) or (pin, proven) == _AWAITING_RESTAMP
-
-
 class PinnedBzrRevision(unittest.TestCase):
     """CI's pin and the revision README claims the scenario is proven at are one fact.
 
@@ -168,14 +158,8 @@ class PinnedBzrRevision(unittest.TestCase):
         proven = re.search(r"proven at `bzr` `([0-9a-f]{8,40})`", readme)
         self.assertIsNotNone(proven, "README no longer states a proven bzr revision")
         self.assertTrue(
-            _pin_is_proven(pins[0], proven.group(1)),
+            pins[0].startswith(proven.group(1)),
             f"CI pins {pins[0]}, README proves {proven.group(1)}")
-
-    def test_the_restamp_exception_admits_only_its_own_pair(self) -> None:
-        pin, stale = _AWAITING_RESTAMP
-        self.assertTrue(_pin_is_proven(pin, stale))
-        self.assertFalse(_pin_is_proven("0" * 40, stale))
-        self.assertFalse(_pin_is_proven(pin, "b80303b7"))
 
 
 if __name__ == "__main__":

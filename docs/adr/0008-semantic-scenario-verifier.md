@@ -102,7 +102,7 @@ and a revision below the supported floor is not evidence for one.
 **Where the fixture cannot answer a `bzr` read, the fixture is fixed — not the
 assertion.** The comment-visibility criterion was unsatisfiable because `bzr` reads a
 thread through XML-RPC `Bug.comments` first (`src/client/resources/comment.rs:51-56`
-documents it as the only path returning the full thread) and this image answered
+at `63abb94e` documents it as the only path returning the full thread) and this image answered
 `xmlrpc.cgi` with "The XML-RPC Interface feature is not available in this Bugzilla".
 `containers/bugzilla/Dockerfile` installed `libsoap-lite-perl` but not `XMLRPC::Lite`,
 which Bugzilla's `Bugzilla/Install/Requirements.pm:303-310` requires separately since
@@ -141,7 +141,8 @@ read path cannot see it, which is a fixture gap. Reporting that as a replay defe
 silent-substitution failure inverted — it would file a `bzr` finding that does not exist.
 
 **The package is necessary but not sufficient, and this ADR previously said otherwise.**
-Task 6 established the correction against source and live reply. `get_comments_since`
+Task 6 established the correction against source and live reply; the line numbers in this
+paragraph are at `63abb94e`. `get_comments_since`
 (`src/client/resources/comment.rs:62`), `get_attachments` (`attachment.rs:151`) and
 `get_attachment` (`attachment.rs:180`) do call `dispatch_xmlrpc_first` — but that helper
 (`src/client/mod.rs:262-280`) branches on the **detected `api_mode`** and never consults
@@ -204,7 +205,7 @@ supported `bzr` revision turned `groups` into an assertion, and the first live r
   records sharing a `bug_when` come back in an order Bugzilla does not define, not that
   any particular number of them collide.
 - **Assert the discovering relation for every node in a recursive link walk.** verified:
-  `bzr`'s frontier is sorted by bug id (`src/commands/bug/links.rs:42`), so for a node
+  `bzr`'s frontier is sorted by bug id (`src/commands/bug/links.rs:42` at `63abb94e`), so for a node
   reachable by two paths the credited relation depends on generated identifiers, which
   issue #20 forbids an assertion from depending on. Depth is asserted instead.
 - **Model `remaining_hours` as the declared value minus logged work.** judgment: derivable,
@@ -215,7 +216,7 @@ supported `bzr` revision turned `groups` into an assertion, and the first live r
   for gaps already recorded, and a gate that is always red is a gate nobody reads.
 - **Keep waiving `groups` and `estimated_hours` under finding D3.** verified: D3's upstream
   issue `bzr#641` is closed by `a7f6ab70`, an ancestor of the `63abb94e` revision
-  `README.md` proves `make smoke` at. Waiving them *under D3* would record a `bzr` gap that
+  `README.md` proved `make smoke` at when this was written. Waiving them *under D3* would record a `bzr` gap that
   no longer exists. `estimated_hours` is waived under D8 and `timetrackinggroup` instead,
   which is a different claim with its own live evidence; `groups` stays asserted.
 - **Assert `cc` by set equality.** verified: `pay-retry-loop` declares no `cc`, so its

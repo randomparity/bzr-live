@@ -181,7 +181,8 @@ repository has filed. Two reads are in it today, and `verify` stops on either, n
 defect and its upstream issue rather than reporting an unverifiable claim:
 
 - a group-restricted bug's `bug links` read, which finding
-  [D12](docs/bzr-findings.md#d12) makes report the bug as absent;
+  [D12](docs/bzr-findings.md#d12) makes report the bug as absent on a `bzr` older than
+  v0.10.0;
 - a bug that declares `estimated_hours` and reads back with no `estimated_time`, which
   finding [D8](docs/bzr-findings.md#d8) causes by reading anonymously. A `bzr` of v0.11.0 or
   later returns the field, and `verify` compares it.
@@ -297,23 +298,25 @@ fatal expansion error into exit 0, and capturing `$?` in the handler does not he
 is already 0 by then. So the handler instead reports a run that never reached the end of the
 script as a named failure on stderr, whatever status bash handed it.
 
-**`make smoke` has been proven at `bzr` `63abb94e` and nowhere else.** Two separate
-requirements bear on the revision, and only one of them is a measurement:
+**`make smoke` is proven at `bzr` `5137b98f`**, which is v0.11.0. CI builds that revision and
+runs `make smoke` with it on x86_64 Linux. No arm64 run at that revision is recorded.
 
-- Before `5fb99362`, `bzr` reports a component's `default_assignee` as null even when Bugzilla
-  has stored one, so provisioning cannot confirm what it wrote and refuses. That is finding
-  [D6](docs/bzr-findings.md); the scenario keeps declaring the field rather than dropping it.
-- `src/bzr_live/replay/actions.py` is written against `b80303b7` and refuses a reply shape it
-  does not recognise rather than absorbing it. `b80303b7` declares output schema `2.0.0`;
-  `5fb99362` declares `0.6.1`, the same major as the `0.8.2` release D6 was found on. Whether
-  the engine accepts `bug view`, `comment list`, and `attachment list` at `0.6.1` is not known
-  here, because no run has established it.
+Use v0.11.0 or later, and treat anything older as untested. The scenario needs these `bzr`
+fixes, and v0.10.0 is the first release that has them all:
 
-So `5fb99362` is where the D6 defect stops, not a floor this repository has evidence for. Use
-`b80303b7` or later, and treat anything below `63abb94e` as untested. The restricted bug
-and the estimate raise that: the scenario now needs both fixes noted above, and v0.11.0 is the
-revision checked to have them. The script prints the `bzr` revision as its first line for this
-reason — the same scenario passes or fails on that revision alone.
+- a component's `default_assignee` reads back as Bugzilla stored it, so provisioning can confirm
+  what it wrote. Finding [D6](docs/bzr-findings.md#d6), fixed in v0.9.0;
+- `bug view` returns `groups` and `estimated_time`. Finding [D3](docs/bzr-findings.md#d3),
+  fixed in v0.9.0;
+- reads authenticate, so Bugzilla does not withhold the declared estimate. Finding
+  [D8](docs/bzr-findings.md#d8), fixed in v0.10.0;
+- `bug links` reads a group-restricted bug. Finding [D12](docs/bzr-findings.md#d12), fixed in
+  v0.10.0.
+
+v0.11.0 declares output schema `3.0.10`. Nothing here reads that number.
+`src/bzr_live/replay/actions.py` refuses a reply shape it does not recognise rather than
+absorbing it. The script prints the `bzr` revision as its first line because the same scenario
+can pass or fail on that revision alone.
 
 Observed, on the scenario before it restricted a bug: **47 events replayed in 72.80s**, then
 **69 checks verified in 56.94s**, and after the checkpoint round trip the same **69 checks

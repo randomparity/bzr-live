@@ -28,7 +28,8 @@ root on an `EXIT` trap; decision 8 below settles what that trap must do to stay 
 a failure.) No published `bzr` release reaches the revision floor `README.md:193-208` states —
 the newest is `v0.8.2`, which carries the D6 defect — so CI cannot install a release.
 `libdbus-1-dev` is not preinstalled on GitHub's Ubuntu images: `bzr`'s own CI installs it
-in every job that compiles (`randomparity/bzr` `.github/workflows/ci.yml:21-22,55-56`).
+in every job that compiles (`randomparity/bzr` `.github/workflows/ci.yml:21-22,55-56` at
+`63abb94e`, as are this record's other `bzr` line numbers).
 
 ## Decision
 
@@ -79,8 +80,8 @@ in every job that compiles (`randomparity/bzr` `.github/workflows/ci.yml:21-22,5
    `src/bzr_live/verify/checks.py:70-73` compares against `bug view`, so a restore that
    silently did nothing leaves a divergence the re-verify must report. The bug is
    **addressed by the numeric id a `bug view` on its server alias returns**, not by the
-   alias: `bug update` declares `pub ids: Vec<u64>` (`src/cli/bug/update.rs:79` at the
-   pinned revision) where `bug view` declares `Vec<String>` and documents aliases
+   alias: `bug update` declares `pub ids: Vec<u64>` (`src/cli/bug/update.rs:79` at
+   `63abb94e`) where `bug view` declares `Vec<String>` and documents aliases
    (`view.rs:60-62`). That asymmetry is recorded as finding G10.
 
 7. **Name GitHub-hosted macOS runners as unavailable** for the arm64 live proof, and keep

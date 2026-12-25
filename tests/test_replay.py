@@ -368,7 +368,7 @@ class BuildTest(unittest.TestCase):
 
     def test_create_json_carries_only_declared_fields(self) -> None:
         # The regression guard for the rework AGENTS.md ("Purpose: prove bzr") forced: an
-        # earlier draft injected a fixed op_sys/rep_platform pair the scenario never
+        # earlier draft injected a fixed op_sys/platform pair the scenario never
         # declared, so the run would appear to succeed. The fixture's checksetup answers
         # supply those defaults now, and the document carries only what was declared.
         event = self._event("create-checkout-race")
@@ -376,7 +376,7 @@ class BuildTest(unittest.TestCase):
         path = [a for a in invocation.args if a.startswith("--from-json=")][0].split("=", 1)[1]
         document = json.loads(Path(path).read_text(encoding="utf-8"))
         self.assertNotIn("op_sys", document)
-        self.assertNotIn("rep_platform", document)
+        self.assertNotIn("platform", document)
         self.assertLessEqual(set(document), {
             "alias", "product", "component", "summary", "description", "version",
             "target_milestone", "assignee", "cc", "keywords", "groups", "blocks",
@@ -585,9 +585,11 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(result.resolved_ids, {"bug:checkout-race": 41})
 
     def test_create_retries_when_the_alias_is_absent(self) -> None:
-        # An unknown alias is exit 4 + api_code 100, asserted against a live Bugzilla in
-        # bzr's tests/functional/phases/08e-bugs-restricted-access.sh:289-292 (101 for a
-        # numeric id); ReplayContext.read_bug is what maps it to absent.
+        # An unknown alias is exit 4 + api_code 100, observed at v0.11.0 (finding G7). For a
+        # numeric id the code is 101, which bzr's functional suite asserts against a live
+        # Bugzilla (credentialed-api-error-keeps-its-message-and-omits-the-key in
+        # tests/functional/phases/08e-bugs-restricted-access.sh at v0.11.0).
+        # ReplayContext.read_bug is what maps either to absent.
         run = _FakeRun([(4, None, 100)])
         result = HANDLERS["bug.create"].reconcile(self._context(run), self._create_event())
         self.assertEqual(result.next_action, "retry")
@@ -766,8 +768,8 @@ class ReconcileTest(unittest.TestCase):
         # flag-review declares status "?" with requestee actor:reporter. Bugzilla emits
         # `requestee` as the requestee's login and only when one is set
         # (Bugzilla/WebService/Bug.pm:1425-1428 in this fixture's own image); bzr
-        # deserializes it as Option<String> (src/types/flag.rs:65 at b80303b7). A flag of
-        # the right name and status held by the *wrong* requestee is a different request,
+        # deserializes it as Option<String> (Flag::requestee, src/types/flag.rs at v0.11.0).
+        # A flag of the right name and status held by the *wrong* requestee is a different request,
         # so it must not advance -- that mismatch is what this test rests on.
         event = self._event("flag-review")
         held_by_someone_else = {

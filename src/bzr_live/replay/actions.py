@@ -12,9 +12,11 @@ from .context import KEY_ENV, REST_BOUNDARY, ReplayContext, ReplayError
 # check measures encoded bytes and not code points.
 ATTACHMENT_SUMMARY_BYTE_LIMIT = 255
 
-# Grounds for the refusals below, at bzr b80303b7: create_json.rs:150 defaults an omitted
-# version to "unspecified"; update.rs:85 and :92 both carry conflicts_with = "dupe_of".
-# Kept here rather than in the operator-facing messages, which outlive any line number.
+# Grounds for the refusals below, at bzr v0.11.0: JsonCreateBug::into_params
+# (src/commands/bug/create_json.rs) defaults an omitted version to "unspecified";
+# UpdateArgs::status and ::resolution (src/cli/bug/update.rs) both carry
+# conflicts_with = "dupe_of". Kept here rather than in the operator-facing messages, which
+# outlive any one revision.
 #
 # A message naming a *bzr* limitation cites its docs/bzr-findings.md entry as "(finding X)".
 # A message whose ground is Bugzilla's own model names Bugzilla and cites no entry, because
@@ -43,8 +45,8 @@ _UPDATE_NO_CLEAR = {
     "duplicate_of": "Bugzilla clears a duplicate through a status transition, not by "
                     "nulling dupe_of, so declare that status change instead",
 }
-# Both flags carry `conflicts_with = "dupe_of"` at bzr b80303b7
-# (src/cli/bug/update.rs:85 and :92), so clap rejects either pairing at parse time.
+# Both flags carry `conflicts_with = "dupe_of"` on UpdateArgs (src/cli/bug/update.rs at bzr
+# v0.11.0), so clap rejects either pairing at parse time.
 _UPDATE_DUPE_CONFLICTS = ("status", "resolution")
 
 # Neither field confirms, on two grounds that were never the same -- one shared rationale
@@ -53,7 +55,9 @@ _UPDATE_DUPE_CONFLICTS = ("status", "resolution")
 # estimated_hours: Bugzilla gates the time-tracking fields on timetrackinggroup (editbugs
 # here) and omits them from an otherwise-successful 200 for a caller that has not cleared
 # it, so finding D8's unauthenticated read never sees the value and no error status fires
-# bzr's alternate-auth retry. This is a floor over the common case, not an absolute: a
+# bzr's alternate-auth retry. That is a bzr older than v0.10.0, which fixed D8; at v0.11.0
+# `bug view` returns estimated_time (issue #59), and the entry has not been revisited since.
+# Even on an older bzr this is a floor over the common case, not an absolute: a
 # group-restricted bug 401s the whole read, so that retry does fire, authenticates, and
 # brings the time fields back with it (measured at 63abb94e). Three bugs in this repository
 # are restricted -- one in scenarios/smoke (issue #42) and one in each of the
@@ -151,7 +155,7 @@ def _bug_object(payload: JsonValue) -> dict | None:
 
     Exactly one shape is accepted. Every read this engine issues names one bug, and
     bzr short-circuits a single ID to `view_single` before any batch handling
-    (`src/commands/bug/view.rs:89-92` at b80303b7), so the batch wrapper is
+    (`src/commands/bug/view.rs` at v0.11.0), so the batch wrapper is
     unreachable here; `BzrClient._payload` has already unwrapped the `data` envelope.
     Accepting a second shape would let a future change in bzr's reply be absorbed
     silently instead of failing loudly, which is the accommodation this repository
@@ -345,7 +349,7 @@ class BugCreateHandler(ActionHandler):
             "description": values["description"],
             "version": values["version"].name,
         }
-        # Nothing else goes in. bzr wants op_sys/rep_platform on installations that set no
+        # Nothing else goes in. bzr wants op_sys/platform on installations that set no
         # defaults; the honest fix is the fixture's checksetup answers (Task 0), not a value
         # the scenario never declared. See AGENTS.md, "Purpose: prove bzr".
         if values["milestone"] is not None:
@@ -625,9 +629,12 @@ class BugFlagHandler(ActionHandler):
 
     @staticmethod
     def check_supported(event: PlannedEvent) -> None:
-        # bzr's parse_single_flag takes the FIRST of + - ? X as the status character, so a
-        # hyphenated slug like `needs-info` renders `--flag=needs-info?` and parses as name
-        # `needs`. Uppercase X cannot occur in a slug, so the hyphen is the live hazard.
+        # A bzr older than v0.9.0 took the FIRST of + - ? X as the status character, so a
+        # hyphenated slug like `needs-info` rendered `--flag=needs-info?` and parsed as name
+        # `needs` (finding D1). At v0.11.0 status_position in bzr
+        # src/commands/runtime/input/flags.rs takes the final character, or the one before a
+        # trailing `(requestee)`. The refusal stays until issue #85 decides it from a live
+        # run. Uppercase X cannot occur in a slug, so the hyphen is the case that matters.
         name = event.expected_postcondition["values"]["flag_type"].name
         if any(character in name for character in "+-?X"):
             raise _unsupported(

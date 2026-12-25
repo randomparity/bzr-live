@@ -81,11 +81,13 @@ grep -q 'low' <<<"$values" || {
   echo "$values" >&2
   exit 1
 }
-# The text field's definition must also reach bzr (criterion 5). Live boundary:
-# Bugzilla omits `values` for freetext fields and bzr 0.8.3-dev's field model
-# requires it, so field list exits 8 (deserialize) while the error body itself
-# carries the server's definition — proof the definition is exposed to bzr's
-# transport. Accept success, or exactly that limitation: exit 8 (bzr's
+# The text field's definition must also reach bzr (criterion 5). Bugzilla omits
+# `values` for freetext fields. At v0.11.0 bzr defaults it to empty
+# (FieldDefinition::values, src/client/resources/field.rs); before cd71e173, first
+# released in v0.9.0, the model required it, so field list exited 8 (deserialize)
+# while the error body itself carried the server's definition — proof the
+# definition is exposed to bzr's transport. Accept success, or exactly that older
+# limitation: exit 8 (bzr's
 # deserialize code; usage/API/network/auth errors exit 2/4/5/9) naming our
 # field. Anything else fails the criterion.
 notes_out=$(BZR_LIVE_API_KEY=$key "$BZR" --json \
