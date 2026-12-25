@@ -3,7 +3,7 @@
 ## Problem
 
 `verify` runs `bzr --api hybrid comment list`. Only a `bzr` older than v0.10.0 needs that, and v0.11.0
-is the oldest supported. The setting skips the read `bzr` uses by default and hides a defect. With
+is the oldest supported. It skips the read `bzr` uses by default and hides a defect. With
 a stand-in `bzr` whose default comment read returns the outsider's thread, `verify` still reported
 70 checks, 0 divergences.
 
@@ -23,10 +23,9 @@ Measured 2026-12-25 over the 20 smoke bugs, as the insider and the outsider, at 
   measured by running `bzr` at `xmlrpc` and `hybrid`. With the module hidden, `xmlrpc` failed and
   `hybrid` silently used REST. `libsoap-lite-perl` only recommends the package, and the image
   installs no recommended packages.
-- Dated amendments to ADRs 0008 and 0015. Findings D8 and D9, `README.md` and the affected comments
-  are corrected.
-
-`ServerReader` stays the only owner of these reads; nothing moves.
+- ADRs 0008 and 0015 get dated amendments. 0015's covers both outdated statements: what exposes an
+  anonymous read, and which reads ask for `hybrid`. Findings D8 and D9 and the affected comments are
+  corrected. `README.md` lists the comment read among the refusing reads.
 
 ### Failure model
 
@@ -36,7 +35,7 @@ Measured 2026-12-25 over the 20 smoke bugs, as the insider and the outsider, at 
   divergence.
 - Accepted: a scenario with none of the data that exposes an anonymous read still passes silently, as
   README.md says. A private comment removed or made public on the server after the replay gets the
-  anonymous-read message or a divergence, as before.
+  anonymous-read message or a divergence.
 - Covered elsewhere: older `bzr` versions, and which reads `verify` makes, are excluded by the issue.
 
 ## Success
@@ -45,7 +44,7 @@ Measured 2026-12-25 over the 20 smoke bugs, as the insider and the outsider, at 
 2. With the stand-in, `verify` stops and names the bug, the marker, finding D8 and v0.11.0, at both
    revisions.
 3. `make smoke` on a fresh fixture reports 70 checks, 0 divergences, 3 unverifiable at both revisions.
-4. In the files in scope, each remaining mention of `hybrid` and XML-RPC is true or is dated history.
+4. In the files in scope, each mention of `hybrid` and XML-RPC is true or is dated history.
 
 ## Validation
 
@@ -54,6 +53,6 @@ Measured 2026-12-25 over the 20 smoke bugs, as the insider and the outsider, at 
 - Refusal message (2): `focused-test`, `tests/test_verify_journal.py`, `CommentTransportTest`; red
   because the message names `libxmlrpc-lite-perl`. Green for both:
   `uv run --python 3.11 python -m unittest tests.test_verify_journal`.
-- Dockerfile comment and documents (4): `task-test-not-applicable`; no program reads the text, and the
-  installed packages do not change.
+- Dockerfile comment and documents (4): `task-test-not-applicable`; the text changes no behaviour or
+  installed package.
 - Live (2, 3): the stand-in and `make smoke`, each at both revisions.
