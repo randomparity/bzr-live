@@ -514,8 +514,11 @@ class ImpliedCcFoldTest(unittest.TestCase):
             self._changes(self.RESTRICT, self.MARK, self._cc("releaser")), [{"releaser"}])
 
     def test_restricting_the_target_later_changes_nothing(self) -> None:
-        self.assertEqual(
-            self._changes(self.MARK, self.RESTRICT, self._cc("developer")), [])
+        marked_again = ((self.DUPLICATE, {"status": "CONFIRMED"}), self.MARK)
+        for again in ((), marked_again):
+            with self.subTest(again=again):
+                self.assertEqual(self._changes(
+                    self.MARK, self.RESTRICT, *again, self._cc("developer")), [])
 
 
 class TopologyTest(unittest.TestCase):
