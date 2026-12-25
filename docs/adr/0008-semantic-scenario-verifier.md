@@ -128,6 +128,12 @@ between closed statuses keeps the expected resolution, because Bugzilla keeps it
 chain that does not link is also `unverifiable` when one of its records holds `DUPLICATE` beside
 other text, on any bug: a marking writes that value undeclared, and a reopen can replace it.
 
+**Amended 2026-12-25 (issue #110): a duplicate's reporter on the target's CC list is also modelled,
+and never asserted.** Bugzilla adds them on a new marking, unless they filed the target or cannot
+see it. A later `cc` declaration on the target does not expect them as an addition. When the target
+is in a group, `verify` does not work out who can see it: a `cc` change that names the reporter is
+reported `unverifiable`, and the final CC list is still asserted.
+
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
 and both drop a chartered assertion. So a waiver carries the revision it was observed at,

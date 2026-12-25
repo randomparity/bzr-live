@@ -47,6 +47,10 @@ DESCRIPTION_CHANGE_UNVERIFIABLE = (
     "Bugzilla splits a long description's history record and merges same-second ones, so "
     "who changed it is not reliably readable; the attachment's final summary is asserted "
     "instead")
+IMPLIED_CC_UNVERIFIABLE = (
+    "a duplicate marking adds the duplicate's reporter to a restricted bug's CC list only if "
+    "they can see it, which is not worked out here, so a cc change that names them has no known "
+    "history record; the final CC list is asserted instead")
 
 # Declared update field -> the bzr bug view key and bzr history field name it lands in.
 _SCALARS: Mapping[str, tuple[str, str]] = {
@@ -158,6 +162,9 @@ class _Bug:
     history: list[ExpectedChange] = field(default_factory=list)
     unverifiable: list[tuple[str, str]] = field(default_factory=list)
     unasserted: set[str] = field(default_factory=set)
+    # Emails Bugzilla put on the CC list for a duplicate marking, and whether that is certain.
+    # Kept out of `names`, whose members check_fields asserts.
+    implied_cc: dict[str, bool] = field(default_factory=dict)
 
 
 def _project(value: Reference, emails: Mapping[str, str]) -> str:
@@ -232,8 +239,15 @@ def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
 def _update_names(bug: _Bug, actor: str, key: str, raw: object,
                   emails: Mapping[str, str]) -> None:
     declared = {_project(ref, emails) for ref in raw}
-    added = declared - bug.names.get(key, set())
+    held = bug.names.get(key, set())
     bug.names[key] = declared
+    if key == "cc":
+        implied, bug.implied_cc = bug.implied_cc, {}
+        held = held | {email for email, certain in implied.items() if certain}
+        if (declared - held) & implied.keys():
+            _waive(bug, key, IMPLIED_CC_UNVERIFIABLE)
+            return
+    added = declared - held
     # One record per field per event, not one per member: Bugzilla comma-joins the added
     # members into a single bugs_activity row, and nothing establishes the join order.
     if added:
@@ -248,14 +262,25 @@ def _update_edges(bug: _Bug, actor: str, key: str, raw: object,
         bug.history.append(ExpectedChange(actor, key, added, False))
 
 
-def _unverifiable(bug: _Bug, key: str) -> None:
-    row = (key, UNVERIFIABLE_FIELDS[key])
-    if row not in bug.unverifiable:
-        bug.unverifiable.append(row)
+def _waive(bug: _Bug, key: str, reason: str) -> None:
+    if (key, reason) not in bug.unverifiable:
+        bug.unverifiable.append((key, reason))
 
 
-def _update_other(bug: _Bug, key: str, raw: object,
-                  declared: Mapping[str, object]) -> None:
+def _imply_cc(duplicate: _Bug, target: _Bug, emails: Mapping[str, str]) -> None:
+    """Put a new duplicate's reporter on the target's CC list, as Bugzilla does.
+
+    _check_dup_id in Bugzilla/Bug.pm at 644c66f4 skips a repeated marking, a reporter who also
+    filed the target, and one who cannot see it. Anyone can see a bug that is in no group.
+    """
+    if duplicate.duplicate_of != target.alias and duplicate.creator != target.creator:
+        email = emails[duplicate.creator]
+        target.implied_cc[email] = (
+            target.implied_cc.get(email, False) or not target.names.get("groups"))
+
+
+def _update_other(bug: _Bug, key: str, raw: object, declared: Mapping[str, object],
+                  bugs: dict[str, _Bug], emails: Mapping[str, str]) -> None:
     """The declared update keys that are neither a scalar, a name set, nor an edge set.
 
     Silently ignoring anything else is safe ONLY because
@@ -266,6 +291,7 @@ def _update_other(bug: _Bug, key: str, raw: object,
     it -- confirming a bug on a field it never checked.
     """
     if key == "duplicate_of":
+        _imply_cc(bug, bugs[raw.name], emails)
         bug.duplicate_of = raw.name
         # Bugzilla drives both itself on a duplicate (finding G5), and writes no dupe_of
         # activity row, so neither is the scenario's to claim.
@@ -277,7 +303,7 @@ def _update_other(bug: _Bug, key: str, raw: object,
         # back as estimated_time "0.00" -> "8".
         bug.scalars[ESTIMATE_KEY] = raw
     elif key == "remaining_hours":
-        _unverifiable(bug, key)
+        _waive(bug, key, UNVERIFIABLE_FIELDS[key])
 
 
 def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
@@ -293,7 +319,7 @@ def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
         elif key in _EDGE_SETS:
             _update_edges(bug, actor, key, raw, bugs)
         else:
-            _update_other(bug, key, raw, values)
+            _update_other(bug, key, raw, values, bugs, emails)
     # A status or resolution declared after a duplicate marking is the scenario's again.
     bug.unasserted.difference_update(values)
     reopened = "status" in values and values["status"] not in _CLOSED
