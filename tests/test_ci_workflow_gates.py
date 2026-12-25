@@ -86,6 +86,13 @@ class ScenarioTreeIsGated(unittest.TestCase):
                 "scripts/generate-canonical-scenario", entries, trigger)
         self.assertTrue((ROOT / "scripts/generate-canonical-scenario").is_file())
 
+    def test_the_offline_workflow_gates_the_head_smoke_workflow(self) -> None:
+        """A head-smoke-only edit must still run `BzrHeadSmoke` below (issue #133)."""
+        filters = path_filters(WORKFLOWS / "scenario-contract.yml")
+        for trigger, entries in filters.items():
+            with self.subTest(trigger=trigger):
+                self.assertIn(".github/workflows/bzr-head-smoke.yml", entries)
+
     def test_the_offline_workflow_gates_records_by_glob_not_by_name(self) -> None:
         """The per-record enumeration this replaces had already missed all three of
         issue #20's records, in both lists, without anyone noticing -- `src/**` and
