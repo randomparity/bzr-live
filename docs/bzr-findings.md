@@ -50,6 +50,7 @@ and what that does to this repository.
 | [G11](#g11) | gap | No command makes a bug group settable on a product, because Bugzilla's WebService does not expose group controls at all | — |
 | [D11](#d11) | defect, **fixed** | The alternate-auth retry was judged by HTTP status alone, so a policy refusal that is also 401 surfaced as `410 "You must log in"` | [bzr#715](https://github.com/randomparity/bzr/issues/715), fixed in v0.10.0 |
 | [D12](#d12) | defect, **fixed** | `bug links` reported a group-restricted bug as not found to a member who can read it through `bug view` | [bzr#719](https://github.com/randomparity/bzr/issues/719), fixed in v0.10.0 |
+| [D13](#d13) | defect | A server failure during sign-in detection is reported as a rejected API key | [bzr#1494](https://github.com/randomparity/bzr/issues/1494), open |
 
 ## Surface changes up to v0.11.0
 
@@ -1081,3 +1082,36 @@ exists to turn waivers into refusals. The measurement above is what makes waitin
 2's query-parameter column already returns the bug, so a `bzr` whose search request
 authenticates answers correctly with no change to this repository, which is what happened at
 v0.11.0.
+
+## D13
+
+**Last reproduced:** v0.11.0 and `0381ad21`, observed with a local stub server, 2026-12-25.
+
+**When a server fails during sign-in detection, `bzr` reports a rejected API key.** The exit
+status and error type are those of a bad key, so a script cannot tell an outage from one, and a
+user with a good key is told to check it.
+
+**Observed.** `bzr --json --server-url <stub> --server-api-key-env K --server-email <email>
+whoami` gave the same result at both revisions:
+
+| Stub replies | Exit | Type | Message after "auth detection failed: " |
+|---|---|---|---|
+| `whoami` 404, `valid_login` 200 with `result: false` (a refused key) | 9 | `auth` | `rest/valid_login did not confirm your credentials. Check your API key and email address.` |
+| `whoami` 404, everything else 503 | 9 | `auth` | the same |
+| Everything 404 (a wrong URL path) | 9 | `auth` | the same |
+| Everything 503 | 9 | `auth` | `could not authenticate with the server. Check your API key and server URL.` |
+
+**Mechanism, read at `5137b98f`.** The `rest/valid_login` probe returns `AuthRejected` for every
+unsuccessful status (`src/client/auth/valid_login.rs:167-169`). The `rest/whoami` probe does the
+same for every unsuccessful status but 404 (`src/client/auth/whoami.rs`). The status reaches the
+debug log only.
+
+**Class: defect.** An unsuccessful status such as 503 says nothing about the key.
+
+**Upstream. Open.** [bzr#1494](https://github.com/randomparity/bzr/issues/1494), filed 2026-12-25
+on the operator's authorization.
+
+**What the fixture does.** Provisioning advises removing the stored admin key only for the first
+message in the table (`_key_rejected` in `src/bzr_live/provision/adapters.py`, issue #132). That
+message also covers the second and third rows, so the advice first asks the user to check the URL,
+the admin email and `make doctor`.
