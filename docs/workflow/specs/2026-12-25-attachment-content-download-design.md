@@ -17,8 +17,8 @@ two are the smoke scenario's two attachments.
   located, with the id from the list reply. It compares the SHA-256 with the declared one. The
   base64 path and its `unverifiable` result are removed.
 - The list read drops `--api hybrid`, which it needed only for `data`. `comment list` keeps it.
-- ADR 0008 (amended), finding D9, `README.md` and the affected comments are corrected. A new
-  register entry records randomparity/bzr#1494.
+- ADR 0008 (amended), findings D8 and D9, `README.md` and the affected comments are corrected. A
+  new register entry records randomparity/bzr#1494.
 
 `BzrClient` stays the only subprocess owner. There is no ownership transition, and the runner is
 the only caller to change.
@@ -27,7 +27,8 @@ the only caller to change.
 
 - Actors and deployments: an operator or a CI job, against the loopback fixture, with `bzr`
   v0.11.0 or later.
-- Invariants: a lost or failed read never passes as checked; errors never carry an API key.
+- Invariants: a lost or failed read never passes as checked; the API key never
+  enters argv.
 - Accepted: an older `bzr` that reads anonymously reports a private attachment as absent, because
   README.md requires v0.11.0. One more process runs per declared attachment. A download is held
   in memory, bounded by the server's upload limit.

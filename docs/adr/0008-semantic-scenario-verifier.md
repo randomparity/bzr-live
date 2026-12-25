@@ -213,8 +213,8 @@ Until that decision is recorded, this ADR states the constraint rather than reso
 
 **Amended on 2026-12-25 (issue #129): attachment bytes come from `bzr attachment download`.** This
 reverses the rejection of that command under *Considered & rejected*. The rejection rested on the
-list reply already carrying the bytes. `bzr` `26982e74` removed `data` from that reply on both
-transports, so the bytes are no longer in hand: at `bzr 0.11.1-dev (0381ad21)` the smoke run
+list reply already carrying the bytes. `bzr` `26982e74` removed `data` from the XML-RPC reply,
+the only one that carried it, so the bytes are no longer in hand: at `bzr 0.11.1-dev (0381ad21)` the smoke run
 reported both declared checksums `unverifiable` and passed. `verify` now runs `attachment download
 <id> --out -` for each declared attachment and hashes its output. It needs no temporary directory,
 because the bytes go to standard output. A failed download stops the run; it is never reported
