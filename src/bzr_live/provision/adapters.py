@@ -77,9 +77,10 @@ def _structured_error(stderr: str) -> dict:
 def _key_rejected(error: dict) -> bool:
     """Whether bzr's error is the one it gives for an API key Bugzilla refused.
 
-    Exit 9 with type `auth` is not enough: bzr v0.11.0 also gives it for a server that
-    answers 500 or returns something other than JSON. Only the message differs. A wrong
-    admin email or URL path gives this same message, so callers must not rule those out.
+    Exit 9 with type `auth` is not enough: bzr v0.11.0 also gives it when every request
+    fails or a reply is not JSON, and only the message differs. A wrong admin email, a
+    wrong URL path, or an HTTP error from rest/valid_login alone cannot be told apart from
+    a refused key, so callers must not rule those out.
     """
     message = str(error.get("message"))
     return (error.get("type") == "auth"

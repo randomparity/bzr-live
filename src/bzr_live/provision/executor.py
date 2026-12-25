@@ -138,11 +138,13 @@ class Provisioner:
         try:
             self._admin_login = self._bzr.whoami()
         except KeyRejectedError as exc:
+            path = self._keys.admin_key_path()
             raise ProvisionError(
                 f"Bugzilla did not accept the admin key ({exc}). Check that --base-url "
-                "and BZ_ADMIN_EMAIL match this fixture. If they do, the key is stale: "
-                f"remove {self._keys.admin_key_path()} and rerun to mint a new one"
-            ) from None
+                "and BZ_ADMIN_EMAIL match this fixture and that make doctor passes. If "
+                f"so, the key is probably stale: remove {path} and rerun to mint a new "
+                "one. If the fixture was reset or recreated, the actor keys are stale "
+                f"too: remove the whole state root {path.parent} instead") from None
 
     def _ensure_actor_key(self, resource) -> None:
         if self._keys.actor_key(resource.name) is not None:
