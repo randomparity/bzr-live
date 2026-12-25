@@ -632,14 +632,15 @@ class VerifierRunTest(_JournalFixture):
         self.assertEqual(self._run(self._swap(AGREEING, 0, withheld))[0], 0)
 
     # `bug view` and `bug history` answer, then the `bug links` read exits 2 -- which is
-    # what bzr returns for the search reply that came back empty (finding D12).
+    # what a bzr older than v0.10.0 returns for the search reply that came back empty
+    # (finding D12).
     LINKS_REFUSED = [(0, BUG_VIEW_41, None), (0, HISTORY_41, None),
                      (2, None, NOT_FOUND)]
 
     def test_a_restricted_bug_whose_links_read_is_refused_names_d12(self) -> None:
-        # D12: bzr reads links through Bugzilla's search endpoint, which filters a bug
-        # the caller cannot see into an empty 200, so the read reports not-found for a
-        # bug the caller demonstrably can read -- `bug view` served it two replies
+        # D12: a bzr older than v0.10.0 reads links through Bugzilla's search endpoint,
+        # which filters a bug the caller cannot see into an empty 200, so the read reports
+        # not-found for a bug the caller demonstrably can read -- `bug view` served it two replies
         # earlier in this same sequence. The refusal has to say that, because
         # ServerReader's own message blames the journal for naming a bug the fixture
         # does not hold, which is exactly backwards here.

@@ -639,7 +639,7 @@ class LinkCheckTest(unittest.TestCase):
 
 # `bzr --json --server-url http://127.0.0.1:8080 --api hybrid comment list 1` for
 # `cart-double-charge` on a replayed scenarios/smoke/, read live at 63abb94e.
-# The keys are the ones bzr emits and no others: an entry carries
+# The keys are the ones bzr emitted there and no others (v0.11.0 adds `tags`): an entry carries
 # `creation_time` and no `time` key at all, while the unauthenticated stock-REST reply
 # carries both -- a fixture written from the REST shape would not match the command under
 # test. No assertion here reads either: several of these comments land inside one second,

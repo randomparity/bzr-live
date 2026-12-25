@@ -38,21 +38,21 @@ VIEW_FIELDS = (
 # default. That is finding D9. `attachment list` requests the attachment body only on that
 # arm (ATTACHMENT_LIST_FIELDS in src/xmlrpc/resources/attachment.rs, against
 # exclude_fields=data in get_attachments_rest, src/client/resources/attachment.rs), so the
-# checksum check needs it. `comment list` needs it only on a bzr without the bzr#713 fix
-# (v0.10.0), whose REST reads are anonymous and drop a private comment the insider may read
-# (finding D8).
+# checksum check needs it. `comment list` asks for it too, though only a bzr without the
+# bzr#713 fix (v0.10.0) needs it there: that bzr's REST reads are anonymous and drop a
+# private comment the insider may read (finding D8).
 #
 # `--api hybrid` is bzr's own documented setting for these two reads: at v0.11.0 `bzr --help`
 # states that under hybrid "comments and attachments use XML-RPC first because it carries the
 # API key in the request body", and that the auto-detected default is "hybrid for 5.0.x, rest
 # for >= 5.1". It configures the client for the data being read; it substitutes no declared
-# value and swaps no command. The reads that do not need it keep the default, because `comment
+# value and swaps no command. The other reads keep the default, because `comment
 # list`, `bug view`, `bug history` and `bug links` are byte-identical across the two
 # transports on a thread with no private comment -- verified live at 63abb94e.
 #
 # The package Task 0 added to the image is still required and not redundant with this:
 # `--api hybrid` makes bzr *attempt* XML-RPC, and libxmlrpc-lite-perl makes the fixture
-# *answer* it. Neither alone reaches the data.
+# *answer* it. Neither alone reaches the attachment data.
 HYBRID_API = ("--api", "hybrid")
 
 

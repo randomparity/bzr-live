@@ -138,8 +138,9 @@ class FakeBugzilla:
     tests/replay_smoke.sh's job (ADR 0009).
     """
 
-    # Applied by `bug update` and then unreadable, on grounds that are Bugzilla's rather
-    # than bzr's: it gates the time-tracking fields on timetrackinggroup and omits them
+    # Applied by `bug update` and then left out of this double's replies, which model an
+    # unauthenticated read (a bzr older than v0.10.0, finding D8). The grounds are Bugzilla's:
+    # it gates the time-tracking fields on timetrackinggroup and omits them
     # from an otherwise-successful read, and it decrements remaining_time by logged work
     # so the declared value is never the final state (ADR 0006). Keeping them off the bug
     # this double returns is what makes the fixture's update-triage reconcile as `retry`

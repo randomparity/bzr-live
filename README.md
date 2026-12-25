@@ -181,7 +181,8 @@ repository has filed. Two reads are in it today, and `verify` stops on either, n
 defect and its upstream issue rather than reporting an unverifiable claim:
 
 - a group-restricted bug's `bug links` read, which finding
-  [D12](docs/bzr-findings.md#d12) makes report the bug as absent;
+  [D12](docs/bzr-findings.md#d12) makes report the bug as absent on a `bzr` older than
+  v0.10.0;
 - a bug that declares `estimated_hours` and reads back with no `estimated_time`, which
   finding [D8](docs/bzr-findings.md#d8) causes by reading anonymously. A `bzr` of v0.11.0 or
   later returns the field, and `verify` compares it.
@@ -300,12 +301,14 @@ script as a named failure on stderr, whatever status bash handed it.
 **`make smoke` is proven at `bzr` `5137b98f`**, which is v0.11.0. CI builds that revision and
 runs `make smoke` with it on x86_64 Linux. No arm64 run at that revision is recorded.
 
-Use v0.11.0 or later, and treat anything older as untested. The scenario needs three `bzr`
+Use v0.11.0 or later, and treat anything older as untested. The scenario needs these `bzr`
 fixes, and v0.10.0 is the first release that has them all:
 
 - a component's `default_assignee` reads back as Bugzilla stored it, so provisioning can confirm
   what it wrote. Finding [D6](docs/bzr-findings.md#d6), fixed in v0.9.0;
-- reads authenticate, so `verify` can read the declared estimate. Finding
+- `bug view` returns `groups` and `estimated_time`. Finding [D3](docs/bzr-findings.md#d3),
+  fixed in v0.9.0;
+- reads authenticate, so Bugzilla does not withhold the declared estimate. Finding
   [D8](docs/bzr-findings.md#d8), fixed in v0.10.0;
 - `bug links` reads a group-restricted bug. Finding [D12](docs/bzr-findings.md#d12), fixed in
   v0.10.0.

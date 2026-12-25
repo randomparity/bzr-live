@@ -39,8 +39,8 @@ from .observed import LINKS_MAX_DEPTH, LINKS_MAX_NODES, VIEW_FIELDS, ServerReade
 # Worded so a reader learns the cause and which bzr fixes it, because ServerReader's own
 # message blames the journal for naming a bug the fixture does not hold -- the opposite of
 # what happened. No waiver and no transport swap: `--api xmlrpc` would make this read
-# succeed, and adopting it would leave `make smoke` green over a read bzr cannot perform on
-# its default transport, which is the compensation AGENTS.md forbids.
+# succeed, and adopting it would leave `make smoke` green over a read that bzr older than
+# v0.10.0 cannot perform on its default transport, which is the compensation AGENTS.md forbids.
 LINKS_RESTRICTED = (
     "bug {alias!r} is declared restricted to {groups} and `bzr bug links` reports it not "
     "found, which is finding D12 (bzr#719), fixed in bzr v0.10.0. An older bzr reads links "
