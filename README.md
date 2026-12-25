@@ -284,7 +284,9 @@ but after the update that restricts `pay-refund-rounding` has committed it disca
 and exits non-zero, so the replay must settle that event from an authenticated read of the
 restricted bug. The replay therefore reports 47 executed and 1 reconciled. The check that
 follows reopens the journal and fails unless exactly one event was reconciled and its
-`estimated_time` and `remaining_time` came back as floats.
+`estimated_time` and `remaining_time` came back as floats. It also fails unless the wrapper
+recorded that it discarded the reply and the reconciled event is `restrict-refund-rounding`, so a
+real `bzr` failure that the replay recovered from does not pass.
 
 Start from a fresh fixture: Bugzilla reads `containers/bugzilla/checksetup_answers.txt` only
 at install, and an existing fixture may already hold conflicting definitions of the products
