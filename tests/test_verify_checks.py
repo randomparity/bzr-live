@@ -32,6 +32,9 @@ SMOKE = ROOT / "scenarios" / "smoke"
 # bzr's Bug serializer (src/types/bug.rs at v0.11.0) rather than guessed: `component` and
 # `version` deserialize through deserialize_optional_string_list and come back as arrays;
 # `estimated_time` is an f64, so the scenario's declared "8" arrives as 8.0.
+#
+# Recorded on 2026-09-02. Read again at v0.11.0 on 2026-12-24: the same values, with the members
+# of `keywords` and `cf_subsystem` in the other order.
 BUG_VIEW_1 = {
     "id": 1,
     "summary": "Checkout charges twice when two tabs submit one cart",
@@ -259,7 +262,8 @@ def _record(when: str, who: str, field: str, old: str, new: str,
 # `bug_when` is a property of how fast the replay ran. The reply puts the triager's
 # reopen ahead of the developer's resolve -- the order they did not happen in -- because
 # Bugzilla's ORDER BY bug_when leaves same-second ties unordered. Read again at v0.11.0 on
-# 2026-12-24: the same rows apart from `when`, in an order that changes between reads.
+# 2026-12-24: the same rows apart from `when`, in an order that changes between reads. VIEW_9 and
+# the replies for bugs 2, 5, 8 and 18 below have the same two dates and also read back the same.
 HISTORY_9 = [
     _record("2026-09-02T14:19:46Z", "triager", "assigned_to", DEVELOPER, RELEASER),
     _record("2026-09-02T14:19:48Z", "triager", "status", "RESOLVED", "CONFIRMED"),
