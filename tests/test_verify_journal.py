@@ -654,6 +654,7 @@ class VerifierRunTest(_JournalFixture):
         message = str(caught.exception)
         self.assertIn("D12", message)
         self.assertIn("bzr#719", message)
+        self.assertIn("v0.10.0", message)
         self.assertIn("'checkout-race'", message)
         self.assertIn("restricted", message)
         self.assertNotIn("the fixture does not hold", message)

@@ -36,19 +36,19 @@ from .observed import LINKS_MAX_DEPTH, LINKS_MAX_NODES, VIEW_FIELDS, ServerReade
 
 
 # Finding D12 (bzr#719), printed when a group restriction is why a links read was refused.
-# Worded so a reader learns the cause and where it is filed, because ServerReader's own
+# Worded so a reader learns the cause and which bzr fixes it, because ServerReader's own
 # message blames the journal for naming a bug the fixture does not hold -- the opposite of
 # what happened. No waiver and no transport swap: `--api xmlrpc` would make this read
 # succeed, and adopting it would leave `make smoke` green over a read bzr cannot perform on
 # its default transport, which is the compensation AGENTS.md forbids.
 LINKS_RESTRICTED = (
     "bug {alias!r} is declared restricted to {groups} and `bzr bug links` reports it not "
-    "found, which is finding D12 (bzr#719). bzr reads links through Bugzilla's search "
-    "endpoint, which filters a bug the caller cannot see into an empty 200 rather than "
+    "found, which is finding D12 (bzr#719), fixed in bzr v0.10.0. An older bzr reads links "
+    "through Bugzilla's search endpoint, which filters a bug the caller cannot see into an empty 200 rather than "
     "faulting, so no status fires the alternate-auth retry -- the retry that recovered this "
     "same bug for the `bug view` this run issued moments earlier. The fixture and the "
-    "scenario are both correct; the read is not available. This refusal retires itself when "
-    "bzr#719 is fixed, because the read will then succeed on its own")
+    "scenario are both correct; the read is not available. Verify with bzr v0.11.0 or later, "
+    "the revision this repository has checked")
 
 
 def check_reader_keys(expected: ExpectedScenario, keys: KeyStore) -> None:
@@ -159,8 +159,9 @@ def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) ->
     leaves the field out for a caller it recognises as a member of timetrackinggroup, so
     its absence describes the read and not the bug (ADR 0015). The check reaches only a
     bug that declares an estimate, so an anonymous read of a scenario declaring none passes
-    silently -- unless it declares a private comment and XML-RPC is also down, which
-    check_comment_transport catches, or restricts a bug, which `Verifier._links` does.
+    silently, with three exceptions. If XML-RPC is also down, check_comment_transport
+    catches a declared private comment, and check_attachments reports a declared private
+    attachment as a divergence. `Verifier._links` refuses a restricted bug's links read.
     """
     if ESTIMATE_KEY in bug.scalars and observed.get(ESTIMATE_KEY) is None:
         raise VerifyError(
