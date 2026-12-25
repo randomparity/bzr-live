@@ -56,6 +56,8 @@ _SCALARS: Mapping[str, tuple[str, str]] = {
     "assignee": ("assigned_to", "assigned_to"),
     "milestone": ("target_milestone", "target_milestone"),
 }
+# The closed statuses of a stock Bugzilla, the only ones that carry a resolution.
+_CLOSED = ("RESOLVED", "VERIFIED")
 # The bzr bug view key a declared `estimated_hours` lands in.
 ESTIMATE_KEY = "estimated_time"
 # Set-valued declared fields that compare by name or email.
@@ -105,7 +107,7 @@ class ExpectedChange:
     # _EDGE_SETS field, whose ids are generated, and None for a value the scenario leaves open.
     value: str | frozenset[str] | int | None
     chain: bool
-    # The text a flag or multi-select write, or a cleared resolution, took away. An empty added
+    # The text a flag or custom field write, or a cleared resolution, took away. An empty added
     # value can vanish when Bugzilla joins two rows, and then only the old value shows the write.
     removed: str = ""
     # A row Bugzilla may write beside a declared one. It can explain part of a joined record; it
@@ -307,8 +309,9 @@ def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             _mark_duplicate(bug, actor, bugs[raw.name], emails)
         else:
             _update_other(bug, key, raw)
-    if "status" in values and "resolution" not in values:
-        # Bugzilla clears the resolution on a transition to an open status.
+    if "status" in values and "resolution" not in values and values["status"] not in _CLOSED:
+        # Bugzilla clears the resolution on a transition to an open status, and keeps it on one
+        # between closed statuses (set_bug_status in Bugzilla/Bug.pm).
         if cleared := bug.scalars.pop("resolution", None):
             bug.history.append(ExpectedChange(
                 actor, "resolution", "", False, removed=cleared, implied=True))
@@ -382,7 +385,7 @@ def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
     for assignment in values["values"]:
         name = custom_field_name(assignment["field"].name)
         raw = assignment["value"]
-        value, removed = raw, ""
+        value = raw
         if isinstance(raw, tuple):
             held = bug.custom_fields.get(name, frozenset())
             bug.custom_fields[name] = frozenset(raw)
@@ -393,6 +396,7 @@ def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             value = ", ".join(member for member in raw if member not in held)
             removed = ", ".join(sorted(held - bug.custom_fields[name]))
         else:
+            removed = bug.custom_fields.get(name, "")
             bug.custom_fields[name] = raw
         bug.history.append(ExpectedChange(
             event.actor.name, name, value, False, removed))

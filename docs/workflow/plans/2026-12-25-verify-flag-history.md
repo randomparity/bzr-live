@@ -32,7 +32,7 @@ class ExpectedChange:
     field: str
     value: str | frozenset[str] | int | None   # int: ids added; None: unknown value
     chain: bool
-    removed: str = ""       # flags, multi-selects and a cleared resolution
+    removed: str = ""       # flags, custom fields and a cleared resolution
     implied: bool = False   # a row Bugzilla may write beside a declared one, never asserted
 ```
 
@@ -68,7 +68,8 @@ Green command for every focused entry:
    - `_update_other` also takes `actor`, `bugs` and `emails`. A duplicate marking appends implied
      `status` `RESOLVED` and `resolution` `DUPLICATE`, folds the resolution (still unasserted), and
      appends the reporter's implied `cc` change to the other bug when the reporters differ.
-   - `_custom`: `removed` holds the members a multi-select write drops.
+   - `_custom`: `removed` holds the members a multi-select write drops, or the value
+     another write replaces.
    - `_freeze`: an implied-only history becomes `()`.
 4. `checks.py`: replace `_shapes`, `_observed_key`, `_declared_key` and the counter in `_attribution`:
 

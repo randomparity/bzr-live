@@ -520,12 +520,12 @@ class JoinedHistoryTest(unittest.TestCase):
     def _update(self, actor: str, target=BUG, **values):
         return self._event("mark-duplicate", actor, values, target)
 
+    def _custom(self, field: str, value: object, actor: str = "admin-ops"):
+        return self._event("custom-double-charge", actor, {
+            "values": ({"field": Reference("custom-field", field), "value": value},)})
+
     def _subsystem(self, *members: str):
-        values = self.events["custom-double-charge"].expected_postcondition["values"]
-        subsystem = next(item["field"] for item in values["values"]
-                         if item["field"].name == "subsystem")
-        return self._event("custom-double-charge", "admin-ops", {
-            "values": ({"field": subsystem, "value": members},)})
+        return self._custom("subsystem", members)
 
     def _check(self, events, rows, observed=None, target=BUG):
         """check_history on `events`, against rows of (second, actor, field, old, new)."""
@@ -626,6 +626,48 @@ class JoinedHistoryTest(unittest.TestCase):
         for name, (events, rows) in cases.items():
             with self.subTest(name):
                 self.assertTrue(self._divergences(events, rows))
+
+    def test_a_cleared_text_field_needs_its_own_row(self) -> None:
+        dev, field = "developer", "cf_tracker"
+        events = [self._custom("tracker", "OPS-1", dev), self._custom("tracker", "", dev)]
+        first = (1, dev, field, "", "OPS-1")
+        self.assertEqual(self._check(events, [first, (2, dev, field, "OPS-1", "")]), [])
+        self.assertEqual(self._check(events, [(1, dev, field, "OPS-1", "OPS-1 ")]), [])
+        for name, rows in (("missing", []),
+                           ("another actor", [(2, "triager", field, "OPS-1", "")]),
+                           ("wrong value", [(2, dev, field, "OPS-1", "OPS-2")])):
+            with self.subTest(name):
+                self.assertEqual(self._divergences(events, [first, *rows]), [
+                    "declared developer@example.test | cf_tracker | , observed 0 of 1 records"])
+
+    def test_a_joined_reopening_of_a_verified_bug_is_unverifiable(self) -> None:
+        events = [self._update("triager", status="RESOLVED", resolution="FIXED"),
+                  self._update("triager", status="VERIFIED"),
+                  self._update("developer", status="CONFIRMED"),
+                  self._update("developer", status="RESOLVED", resolution="INVALID")]
+        findings = self._check(
+            events, [(1, "triager", "status", "CONFIRMED", "RESOLVED"),
+                     (1, "triager", "resolution", "", "FIXED"),
+                     (3, "triager", "status", "RESOLVED", "VERIFIED"),
+                     (5, "developer", "status", "VERIFIED CONFIRMED", "CONFIRMED RESOLVED"),
+                     (5, "developer", "resolution", "FIXED", "INVALID ")],
+            {"status": "RESOLVED", "resolution": "INVALID"})
+        self.assertEqual({(f.kind, f.check) for f in findings},
+                         {("unverifiable", "status"), ("unverifiable", "resolution")})
+
+    def test_verifying_a_bug_does_not_count_as_a_write_to_its_resolution(self) -> None:
+        events = [self._update("triager", status="RESOLVED", resolution="FIXED"),
+                  self._update("triager", status="VERIFIED"),
+                  self._update("triager", resolution="INVALID")]
+        details = self._divergences(
+            events, [(1, "triager", "status", "CONFIRMED", "RESOLVED"),
+                     (1, "triager", "resolution", "", "FIXED"),
+                     (3, "triager", "status", "RESOLVED", "VERIFIED"),
+                     (5, "triager", "resolution", "FIXED", "INVALID"),
+                     (6, "admin-ops", "resolution", "MOVED", "INVALID")],
+            {"status": "VERIFIED", "resolution": "INVALID"})
+        self.assertEqual(len(details), 1)
+        self.assertIn("unlinked", details[0])
 
     def test_a_joined_chain_field_reports_only_its_order_as_unverifiable(self) -> None:
         dev = "developer"

@@ -30,7 +30,7 @@ Read from Bugzilla at `644c66f4`, the fixture's pinned revision.
 - A clear leaves an `ExpectedFlag` with status `X`, which `checks._matches` already compares. A
   later set replaces it. A clear of a flag that is not set expects no row and still expects absence.
 - `ExpectedChange` gains two fields:
-  - `removed`: the text a flag or multi-select write, or a cleared resolution, took away. An empty
+  - `removed`: the text a flag or custom field write, or a cleared resolution, took away. An empty
     added value can vanish when Bugzilla joins it, so the old value is the only evidence of it.
   - `implied`: a row Bugzilla may write beside a declared one. It can explain part of a joined
     record, is never asserted and may be absent. The fold records five: the requestee's CC row; the
