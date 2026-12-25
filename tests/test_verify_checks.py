@@ -26,13 +26,12 @@ SMOKE = ROOT / "scenarios" / "smoke"
 # `bzr bug view 1 --fields <VIEW_FIELDS + the scenario's cf_* names>` for
 # `cart-double-charge` on a replayed scenarios/smoke/. The keys are exactly the requested
 # ones: bug_to_json serializes the whole Bug and then retains the selection
-# (bzr src/output/resources/bug.rs:73-88).
+# (bzr src/output/resources/bug.rs at v0.11.0).
 #
 # Three shapes are not what reading the scenario would suggest, and each is taken from
-# bzr's serializer at the revision README pins (63abb94e) rather than guessed:
-# `component` and `version` deserialize through deserialize_optional_string_list and come
-# back as arrays (src/types/bug.rs:50-51, 225-226); `estimated_time` is an f64
-# (src/types/bug.rs:68), so the scenario's declared "8" arrives as 8.0.
+# bzr's Bug serializer (src/types/bug.rs at v0.11.0) rather than guessed: `component` and
+# `version` deserialize through deserialize_optional_string_list and come back as arrays;
+# `estimated_time` is an f64, so the scenario's declared "8" arrives as 8.0.
 BUG_VIEW_1 = {
     "id": 1,
     "summary": "Checkout charges twice when two tabs submit one cart",
@@ -503,10 +502,10 @@ DUPLICATE_LINE = "Duplicate line item on invoices for split shipments"
 CHARGES_TWICE = "Checkout charges twice when two tabs submit one cart"
 
 # `/Users/dave/src/bzr/target/release/bzr --json --server-url http://127.0.0.1:8080/
-# bug links 1` for `cart-double-charge` on a replayed scenarios/smoke/, read live at the
-# revision README pins (63abb94e) rather than copied from the plan: bzr 9ad5ceb2 ("decode
-# object-valued duplicate links") changed src/types/bug/links.rs after the reads the
-# design docs quote, so only a read at the pinned binary is evidence for this family.
+# bug links 1` for `cart-double-charge` on a replayed scenarios/smoke/, read live at
+# 63abb94e rather than copied from the plan: bzr 9ad5ceb2 ("decode object-valued duplicate
+# links") changed src/types/bug/links.rs after the reads the design docs quote, so a read
+# from before it is not evidence for this family.
 LINKS_1 = [_link(12, "depends_on", "out", 1, TAX)]
 # `bug links 1 --recursive --depth 3`: bug 12 at one hop, and the diamond's other two
 # corners at two. Nothing reaches bug 5 -- Bugzilla materialises dupe_of on the source
@@ -601,7 +600,8 @@ class LinkCheckTest(unittest.TestCase):
                          "declared inv-duplicate-line at depth 2, observed (absent)")
 
     def test_the_walks_relation_is_not_compared(self) -> None:
-        # bzr sorts its frontier by bug id (src/commands/bug/links.rs:42), so the relation
+        # bzr sorts its frontier by bug id (`handle`, src/commands/bug/links.rs at v0.11.0),
+        # so the relation
         # credited to a node reachable two ways depends on generated identifiers -- which
         # is exactly what no assertion here may rest on. Depth is the graph's property.
         walk = [WALK_1[0], WALK_1[1], dict(WALK_1[2], relation="depends_on",
@@ -638,8 +638,8 @@ class LinkCheckTest(unittest.TestCase):
 
 
 # `bzr --json --server-url http://127.0.0.1:8080 --api hybrid comment list 1` for
-# `cart-double-charge` on a replayed scenarios/smoke/, read live at the revision README
-# pins (63abb94e). The keys are the ones bzr emits and no others: an entry carries
+# `cart-double-charge` on a replayed scenarios/smoke/, read live at 63abb94e.
+# The keys are the ones bzr emits and no others: an entry carries
 # `creation_time` and no `time` key at all, while the unauthenticated stock-REST reply
 # carries both -- a fixture written from the REST shape would not match the command under
 # test. No assertion here reads either: several of these comments land inside one second,

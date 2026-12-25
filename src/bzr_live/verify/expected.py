@@ -22,10 +22,9 @@ CHAIN_FIELDS = frozenset(
 
 # Declared field -> the reason it cannot be asserted. Printed verbatim by the report.
 # 'groups' is NOT here, and that is now measured rather than inferred from bzr a7f6ab70
-# (PR #646, closing bzr#641). At 63abb94e, the floor README pins make smoke at, a
-# default-transport bug view returns [] for an unrestricted bug and the real member list
-# for a bug restricted to a group: the restricted read draws HTTP 401 and bzr's
-# alternate-auth retry recovers it. scenarios/smoke's restrict-refund-rounding declares one
+# (PR #646, closing bzr#641). At 63abb94e a default-transport bug view returns [] for
+# an unrestricted bug and the real member list for a bug restricted to a group: the
+# restricted read draws HTTP 401 and bzr's alternate-auth retry recovers it. scenarios/smoke's restrict-refund-rounding declares one
 # (issue #42), so make smoke compares it against a live reply. That needs a bzr carrying
 # the bzr#719 fix: without it the same bug's links read stops the run under finding D12
 # (ADR 0015).

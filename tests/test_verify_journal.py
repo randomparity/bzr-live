@@ -386,7 +386,7 @@ BUG_ID = 41
 # tests/fixtures/replay-scenario would answer it. Composed from the fold rather than read
 # live: this scenario is the unit suite's, and nothing replays it into the fixture. The
 # three shapes that are not the scenario's own text -- component and version as arrays,
-# estimated_time as an f64 -- follow bzr's serializer at 63abb94e, as
+# estimated_time as an f64 -- follow bzr's serializer at v0.11.0, as
 # tests/test_verify_checks.py records for the live reply it does transcribe.
 BUG_VIEW_41 = {
     "id": BUG_ID,

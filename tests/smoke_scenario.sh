@@ -72,7 +72,7 @@ fi
 BASE_URL="http://127.0.0.1:${BZ_PORT:-8080}/"
 
 # Every refusal the scenario is written against is pinned to a bzr revision
-# (src/bzr_live/replay/actions.py:15-16). BZR_LIVE_BZR is operator-selected and may be a
+# (the comment above _CREATE_UNSUPPORTED, src/bzr_live/replay/actions.py). BZR_LIVE_BZR is operator-selected and may be a
 # different one, so a run whose output does not name the revision cannot tell a live
 # finding from a stale one. This is the first line for that reason.
 echo "smoke scenario: bzr under test: $("$BZR" --version)"
@@ -216,9 +216,9 @@ print(create.expected_postcondition["values"]["server_alias"], create.actor.name
 read -r PROBE_ALIAS PROBE_ACTOR PROBE_EMAIL <<<"$PROBE"
 PROBE_KEY=$(cat "$STATE/state/actor-keys/$PROBE_ACTOR.key")
 
-# `bug view` reads an alias but `bug update` cannot: at the pinned revision UpdateArgs
-# declares `pub ids: Vec<u64>` (src/cli/bug/update.rs:79) where ViewArgs declares
-# `Vec<String>` and documents "Bug ID(s) or alias(es)" (view.rs:60-62). That asymmetry is
+# `bug view` reads an alias but `bug update` cannot: at v0.11.0 UpdateArgs
+# declares `pub ids: Vec<u64>` (src/cli/bug/update.rs) where ViewArgs declares
+# `Vec<String>` and documents "Bug ID(s) or alias(es)" (src/cli/bug/view.rs). That asymmetry is
 # finding G10 in docs/bzr-findings.md; the id is resolved here rather than worked around.
 # `bzr --json` wraps its result in a schema envelope; unwrap "data" exactly as
 # BzrClient._payload does (src/bzr_live/provision/adapters.py:76-77), including its

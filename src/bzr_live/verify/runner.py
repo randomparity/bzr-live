@@ -181,10 +181,11 @@ def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> Non
     record, so the comment is on the server. An insider read that does not carry its
     marker therefore says the read path cannot reach it. `ServerReader.comments` asks for
     `--api hybrid`, so bzr does attempt XML-RPC Bug.comments
-    (src/client/resources/comment.rs:62); what remains is the fixture failing to answer it
-    and bzr falling back to REST, which returns the public comments alone to a bzr whose
-    REST reads are anonymous (finding D8). Reporting that as a divergence would claim the
-    replay wrote the wrong thing against a correctly replayed fixture.
+    (get_comments_since, src/client/resources/comment.rs at v0.11.0); what remains is the
+    fixture failing to answer it and bzr falling back to REST, which returns the public
+    comments alone to a bzr whose REST reads are anonymous (finding D8). Reporting that as a
+    divergence would claim the replay wrote the wrong thing against a correctly replayed
+    fixture.
     """
     text = "".join(str(entry.get("text", "")) for entry in comments)
     for comment in bug.comments:

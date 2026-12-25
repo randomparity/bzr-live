@@ -45,10 +45,10 @@ def _alias(bug_id: object, alias_of: Mapping[int, str]) -> str:
 def _same(declared: str, observed: object) -> bool:
     """A declared scalar against the value `bzr bug view` returns for it.
 
-    Two of the built-ins are not text on the wire at the revision README pins (63abb94e).
-    `component` and `version` deserialize through `deserialize_optional_string_list` and
-    serialize back as arrays (bzr src/types/bug.rs:50-51, 225-226), and `estimated_time`
-    is an f64 (src/types/bug.rs:68), so a scenario's "8" arrives as 8.0. Unwrapping a
+    Three of the built-ins are not text on the wire (Bug in bzr src/types/bug.rs at
+    v0.11.0). `component` and `version` deserialize through
+    `deserialize_optional_string_list` and serialize back as arrays, and `estimated_time`
+    is an f64, so a scenario's "8" arrives as 8.0. Unwrapping a
     one-element array and comparing numbers as numbers compares the value the scenario
     declared; a genuinely different value still diverges.
     """
@@ -155,7 +155,7 @@ def _flags(bug: ExpectedBug, observed: Mapping[str, object],
     for flag in bug.flags:
         # ExpectedFlag.requestee is the actor alias, the one declared value the fold
         # leaves unprojected; bzr returns the requestee's login
-        # (bzr src/types/flag.rs:85 at 63abb94e).
+        # (Flag::requestee in bzr src/types/flag.rs at v0.11.0).
         requestee = None if flag.requestee is None else emails[flag.requestee]
         named = [entry for entry in entries if entry.get("name") == flag.name]
         if _matches(flag, named, requestee):
@@ -445,9 +445,9 @@ def check_links(alias: str, declared_direct: frozenset[tuple[str, str, str]],
 
     `walk` is `bug links <id> --recursive --depth <d>`, compared as {alias: depth} against
     `declared_hops`. Neither `relation` nor `direction` is read from it: bzr sorts its
-    frontier by bug id (bzr src/commands/bug/links.rs:42), so the relation credited to a
-    node reachable two ways depends on generated identifiers -- exactly what no assertion
-    here may rest on. Depth is a property of the graph; the relation is proven by the
+    frontier by bug id (`handle` in src/commands/bug/links.rs at v0.11.0), so the relation
+    credited to a node reachable two ways depends on generated identifiers -- exactly what no
+    assertion here may rest on. Depth is a property of the graph; the relation is proven by the
     depth-1 direct read. The caller skips the recursive read when the root's eccentricity
     is 1 or 0, and then passes an empty `declared_hops` with an empty `walk`: the two are
     one decision, and a populated `declared_hops` beside an empty `walk` reads as a graph

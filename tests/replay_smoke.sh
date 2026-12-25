@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Operator-run live proof for issue #6: provisions and replays the replay fixture,
 # then asserts the three facts the unit suite cannot reach (an honest create with no
-# op_sys/rep_platform, the alias round-trip, and server-side alias uniqueness), and
+# op_sys/platform, the alias round-trip, and server-side alias uniqueness), and
 # probes docs/bzr-findings.md's D1 against the running server. Requires: make up
 # already healthy (start from CONFIRM_RESET=1 make reset for a fresh fixture --
 # Bugzilla reads Task 0's checksetup answers only at install), and BZR_LIVE_BZR
@@ -48,7 +48,7 @@ uv run --python 3.11 python -m bzr_live.provision "$SCENARIO" \
   --base-url "$BASE_URL"
 
 echo "replay smoke: replaying events (expect: the first bug.create to succeed with no"
-echo "op_sys/rep_platform declared, proving Task 0's checksetup defaults)"
+echo "op_sys/platform declared, proving Task 0's checksetup defaults)"
 uv run --python 3.11 python -m bzr_live.replay replay "$SCENARIO" \
   --state-root "$STATE/state" --bzr "$BZR" --base-url "$BASE_URL"
 
