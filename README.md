@@ -144,6 +144,9 @@ file under `containers/` — so checkpoints saved before it no longer restore ("
 fingerprint is incompatible"). Save a fresh `pristine` after recreating the fixture, or the
 engine's own "restore the pristine baseline" instruction has nothing to restore.
 
+That file pins both group parameters the scenarios depend on: `insidergroup` (`admin`, for
+private comments) and `timetrackinggroup` (`editbugs`, for the time-tracking fields).
+
 `tests/replay_smoke.sh` runs the live proof against a fresh fixture
 (`BZR_LIVE_BZR=<bzr binary> bash tests/replay_smoke.sh`).
 
