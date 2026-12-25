@@ -310,7 +310,7 @@ def _shapes(bug: ExpectedBug) -> dict[str, object]:
 def _observed_key(record: Mapping[str, object], shapes: Mapping[str, object]) -> tuple:
     field = record["field"]
     declared = shapes.get(field, "")
-    if declared is None or isinstance(declared, int):
+    if isinstance(declared, int):
         # depends_on and blocks carry comma-joined generated ids, so only the attribution
         # is assertable; check_links proves the edge itself.
         return (record["who"], field)
@@ -320,14 +320,13 @@ def _observed_key(record: Mapping[str, object], shapes: Mapping[str, object]) ->
 
 
 def _declared_key(change: ExpectedChange, who: str) -> tuple:
-    if change.value is None or isinstance(change.value, int):
+    if isinstance(change.value, int):
         return (who, change.field)
     return (who, change.field, change.value)
 
 
 def _change_value(change: ExpectedChange) -> str:
-    open_value = change.value is None or isinstance(change.value, int)
-    return "(any value)" if open_value else _show(change.value)
+    return "(any value)" if isinstance(change.value, int) else _show(change.value)
 
 
 # Bugzilla joins one actor's same-second rows for one field into one record, in no fixed order:
@@ -354,9 +353,7 @@ def _in_a_join(change: ExpectedChange, records: Sequence[Mapping[str, object]]) 
     """
     for record in records:
         old, new = str(record["old_value"]), str(record["new_value"])
-        if change.value is None:
-            found = re.search(_JOIN, new) is not None
-        elif change.value == "":
+        if change.value == "":
             # A write that added nothing shows in the old value. Joined last, it also ends the
             # new value with a space, and can then be the only text in the old one.
             found = _beside(change.removed, f"{old} " if new.endswith(" ") else old)
