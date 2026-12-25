@@ -12,6 +12,10 @@ class ProvisionError(Exception):
     """Actionable provisioning failure; str(exc) is the operator-facing message."""
 
 
+class KeyRejectedError(ProvisionError):
+    """bzr reported that Bugzilla did not accept the API key for the login."""
+
+
 # Resource kind -> mutation boundary. Fixed by issue #4's implementation boundaries.
 # A group's optional product-control mapping is a bridge sub-step of a "bzr" kind
 # (ADR 0013); the table records each kind's own boundary, not its sub-steps.
@@ -68,6 +72,20 @@ def _structured_error(stderr: str) -> dict:
         if isinstance(error, dict):
             return error
     return {}
+
+
+def _key_rejected(error: dict) -> bool:
+    """Whether bzr's error is the one it gives for an API key Bugzilla refused.
+
+    Exit 9 with type `auth` is not enough: bzr v0.11.0 also gives it when every request
+    gets an HTTP error or a reply is not JSON, and only the message differs. A wrong
+    admin email, a wrong URL path, or an HTTP error from rest/valid_login alone cannot be
+    told apart from a refused key, so callers must not rule those out.
+    """
+    message = str(error.get("message"))
+    return (error.get("type") == "auth"
+            and "rest/valid_login did not confirm your credentials" in message
+            and "malformed auth probe" not in message)
 
 
 def _payload(raw: bytes, context: str) -> object:
@@ -140,7 +158,8 @@ class BzrClient:
             return None
         if done.returncode == 4 and error.get("api_code") in absent_codes:
             return None
-        raise ProvisionError(
+        failure = KeyRejectedError if _key_rejected(error) else ProvisionError
+        raise failure(
             f"bzr boundary failure (exit {done.returncode}) running "
             f"{' '.join(args)}: {stderr.strip()}")
 
