@@ -539,40 +539,49 @@ class JoinedHistoryTest(unittest.TestCase):
         self.assertEqual({f.kind for f in findings} - {"divergence"}, set())
         return [f.detail for f in findings]
 
-    def test_a_joined_record_yields_no_finding(self) -> None:
+    def _unverifiable(self, *args, **kwargs):
+        findings = self._check(*args, **kwargs)
+        self.assertEqual({f.kind for f in findings}, {"unverifiable"}, findings)
+        self.assertEqual({"joined" in f.detail for f in findings}, {True})
+        return [f.check for f in findings]
+
+    def test_a_declared_change_in_a_joined_record_is_unverifiable(self) -> None:
         flag, dev = "flagtypes.name", "developer"
         actor = {name: Reference("actor", name) for name in ("releaser", "triager")}
-        bug = {name: Reference("bug", name) for name in ("cart-slow-render", "cart-stale-total")}
         two_flags = [self._flag(dev, "+"), self._flag(dev, "-")]
         set_and_clear = [self._flag(dev, "+"), self._flag(dev, "X")]
         members = [self._subsystem("cart"), self._subsystem("cart", "payment"),
-                   self._subsystem("payment")]
-        edges = [self._update(dev, depends_on=(bug["cart-slow-render"],)),
-                 self._update(dev, depends_on=tuple(bug.values()))]
-        cc = [self._flag(dev, "?", "releaser"),
+                   self._subsystem()]
+        cc = [self._update(dev, cc=(actor["releaser"],)),
               self._update(dev, cc=tuple(actor.values()))]
+        text = [self._custom("tracker", "OPS-1", dev), self._custom("tracker", "", dev)]
         cases = {
             "flags": (two_flags, [(1, dev, flag, "signoff+", "signoff+ signoff-")]),
             "flags reversed": (two_flags, [(1, dev, flag, "signoff+", "signoff- signoff+")]),
-            "flags kept apart": (two_flags, [
-                (1, dev, flag, "signoff+", "signoff-"), (1, dev, flag, "", "signoff+")]),
             "clear last": (set_and_clear, [(1, dev, flag, "signoff+", "signoff+ ")]),
-            "clear first": (set_and_clear, [(1, dev, flag, "signoff+ ", "signoff+")]),
             "multi-select": (members, [
-                (1, "admin-ops", "cf_subsystem", "cart  ", "cart payment")]),
-            "multi-select, two of three": (members, [
-                (1, "admin-ops", "cf_subsystem", "", "cart"),
-                (2, "admin-ops", "cf_subsystem", "cart", "payment ")]),
-            "edges": (edges, [(1, dev, "depends_on", "", "3, 4")]),
-            "a requestee's CC row": (cc, [
-                (1, dev, flag, "", "signoff?(releaser@example.test)"),
-                (1, dev, "cc", "", "releaser@example.test triager@example.test")]),
+                (1, "admin-ops", "cf_subsystem", "cart, payment", "cart payment ")]),
+            "cc": (cc, [(1, dev, "cc", "", "triager@example.test releaser@example.test")]),
+            "text": (text, [(1, dev, "cf_tracker", "OPS-1", "OPS-1 ")]),
         }
         for name, (events, rows) in cases.items():
             with self.subTest(name):
-                self.assertEqual(self._check(events, rows), [])
+                self.assertEqual(set(self._unverifiable(events, rows)), {rows[0][2]})
 
-    def test_an_obsolete_flag_reversed_within_a_second_yields_no_finding(self) -> None:
+    def test_a_record_of_its_own_still_matches_beside_a_join(self) -> None:
+        dev, flag = "developer", "flagtypes.name"
+        with self.subTest("clear first, so its empty value vanished"):
+            finding, = self._check(
+                [self._flag(dev, "+"), self._flag(dev, "X")],
+                [(1, dev, flag, "signoff+ ", "signoff+")])
+            self.assertEqual(finding.kind, "unverifiable")
+            self.assertIn("observed 0 of 1", finding.detail)
+        with self.subTest("kept apart by another field's row"):
+            self.assertEqual(self._check(
+                [self._flag(dev, "+"), self._flag(dev, "-")],
+                [(1, dev, flag, "signoff+", "signoff-"), (1, dev, flag, "", "signoff+")]), [])
+
+    def test_an_obsolete_flag_reversed_within_a_second_is_unverifiable(self) -> None:
         def write(obsolete: bool):
             event = self.events["obsolete-triage-notes"]
             post = event.expected_postcondition
@@ -580,103 +589,89 @@ class JoinedHistoryTest(unittest.TestCase):
                 **post, "values": {**post["values"], "obsolete": obsolete}})
         bug = fold(replace(self.scenario, events=self.scenario.events + (
             write(False), write(True)))).bugs["cart-double-charge"]
-        bug = replace(bug, history=tuple(
-            c for c in bug.history if c.field == "attachments.isobsolete"))
         field = "attachments.isobsolete"
+        bug = replace(bug, history=tuple(c for c in bug.history if c.field == field))
         first = _record("2026-12-25T11:00:01Z", "triager", field, "0", "1")
         joined = _record("2026-12-25T11:00:02Z", "triager", field, "0 1", "1 0")
-        self.assertEqual(check_history(bug, [first, joined], {}, self.emails), [])
-        wrong = {**joined, "new_value": "1 1"}
-        self.assertTrue(check_history(bug, [first, wrong], {}, self.emails))
+        findings = check_history(bug, [first, joined], {}, self.emails)
+        self.assertEqual({f.kind for f in findings}, {"unverifiable"})
+        wrong = check_history(bug, [first, {**joined, "new_value": "1 1"}], {}, self.emails)
+        self.assertIn("divergence", {f.kind for f in wrong})
 
-    def test_a_joined_record_the_writes_do_not_explain_diverges(self) -> None:
-        flag, dev = "flagtypes.name", "developer"
+    def test_a_change_no_record_holds_diverges(self) -> None:
+        flag, dev, sub = "flagtypes.name", "developer", "cf_subsystem"
         two = [self._flag(dev, "+"), self._flag(dev, "-")]
-        for name, new in (("wrong word", "signoff+ signoff?"), ("one missing", "signoff+"),
-                          ("extra word", "signoff+ signoff- signoff?")):
+        clear = [self._flag(dev, "+"), self._flag(dev, "X")]
+        text = [self._custom("tracker", "OPS-1", dev), self._custom("tracker", "", dev)]
+        cases = {
+            "wrong value in the join": (
+                two, [(1, dev, flag, "signoff+", "signoff+ signoff?")], 1),
+            "part of a longer word": (
+                two, [(1, dev, flag, "signoff+", "signoff+ mysignoff- signoff-x")], 1),
+            "another actor": (
+                two, [(1, "triager", flag, "signoff+", "signoff+ signoff-")], 2),
+            "one member of a list": (
+                [self._subsystem("payment")],
+                [(1, "admin-ops", sub, "", "cart, payment")], 1),
+            "missing clear": (clear, [(1, dev, flag, "", "signoff+")], 1),
+            "missing clear beside a join of another flag": (
+                clear, [(1, dev, flag, "", "signoff+"),
+                        (5, dev, flag, "review? review+", "review+ review-")], 1),
+            "missing text clear": (text, [(1, dev, "cf_tracker", "", "OPS-1")], 1),
+            "wrong text clear": (text, [(1, dev, "cf_tracker", "", "OPS-1"),
+                                        (2, dev, "cf_tracker", "OPS-1", "OPS-2")], 1),
+        }
+        for name, (events, rows, count) in cases.items():
             with self.subTest(name):
-                self.assertTrue(self._divergences(two, [(1, dev, flag, "signoff+", new)]))
-        with self.subTest("another actor"):
-            self.assertEqual(len(self._divergences(
-                two, [(1, "triager", flag, "signoff+", "signoff+ signoff-")])), 2)
+                kinds = [finding.kind for finding in self._check(events, rows)]
+                self.assertEqual(kinds.count("divergence"), count)
 
-    def test_an_edge_record_stands_for_no_more_ids_than_it_holds(self) -> None:
+    def test_joined_edges_are_unverifiable_only_while_no_id_is_missing(self) -> None:
         slow, stale, dupe = (Reference("bug", name) for name in (
             "cart-slow-render", "cart-stale-total", "cart-dupe-report"))
         events = [self._update("developer", depends_on=(slow, stale)),
                   self._update("developer", depends_on=(slow, stale, dupe))]
+        self.assertEqual(self._unverifiable(
+            events, [(1, "developer", "depends_on", "", "3, 4, 5")]), ["depends_on"])
         self.assertEqual(self._divergences(
-            events, [(1, "developer", "depends_on", "", "3, 4"),
+            events, [(1, "developer", "depends_on", "", "3, 4, "),
                      (2, "triager", "depends_on", "", "5")]),
             ["declared developer@example.test | depends_on | (any value), "
-             "observed 0 of 1 records"])
+             "observed 1 of 2 records"])
 
-    def test_a_missing_clear_row_diverges(self) -> None:
-        dev, field = "developer", "flagtypes.name"
+    def test_a_chain_a_joined_record_breaks_is_unverifiable(self) -> None:
+        dev = "developer"
+        resolved = {"status": "RESOLVED", "resolution": "FIXED"}
+        reopened = [self._update(dev, **resolved), self._update(dev, status="CONFIRMED")]
         cases = {
-            "after a set": (
-                [self._flag(dev, "+"), self._flag(dev, "X")],
-                [(1, dev, field, "", "signoff+")]),
-            "beside a write that removed the same text": (
-                [self._flag(dev, "-"), self._flag(dev, "+"), self._flag(dev, "-"),
-                 self._flag(dev, "X")],
-                [(1, dev, field, "", "signoff-"),
-                 (2, dev, field, "signoff- signoff+", "signoff+ signoff-")]),
+            "summary": (
+                [self._update(dev, summary="first title"),
+                 self._update(dev, summary="second title")],
+                [(1, dev, "summary", "first title old title", "second title first title")],
+                {"summary": "second title"}, {"summary"}),
+            "a cleared resolution": (
+                reopened, [(1, dev, "status", "CONFIRMED RESOLVED", "RESOLVED CONFIRMED"),
+                           (1, dev, "resolution", "FIXED", "FIXED ")],
+                {"status": "CONFIRMED", "resolution": ""}, {"status", "resolution"}),
+            "a trace in the old value alone": (
+                [*reopened, self._update(dev, status="RESOLVED", resolution="INVALID")],
+                [(1, dev, "status", "CONFIRMED", "RESOLVED"),
+                 (1, dev, "resolution", "", "FIXED"),
+                 (5, dev, "status", "RESOLVED CONFIRMED", "CONFIRMED RESOLVED"),
+                 (5, dev, "resolution", "FIXED ", "INVALID")],
+                {"status": "RESOLVED", "resolution": "INVALID"}, {"status", "resolution"}),
+            "a join that links by chance": (
+                [self._update("triager", status="RESOLVED"), self._update(dev, status="CONFIRMED"),
+                 self._update("triager", status="RESOLVED"), self._update(dev, status="CONFIRMED")],
+                [(1, "triager", "status", "CONFIRMED CONFIRMED", "RESOLVED RESOLVED"),
+                 (1, dev, "status", "RESOLVED RESOLVED", "CONFIRMED CONFIRMED")],
+                {"status": "CONFIRMED CONFIRMED"}, {"status"}),
         }
-        for name, (events, rows) in cases.items():
+        for name, (events, rows, observed, fields) in cases.items():
             with self.subTest(name):
-                self.assertTrue(self._divergences(events, rows))
+                self.assertEqual(set(self._unverifiable(events, rows, observed)), fields)
 
-    def test_a_cleared_text_field_needs_its_own_row(self) -> None:
-        dev, field = "developer", "cf_tracker"
-        events = [self._custom("tracker", "OPS-1", dev), self._custom("tracker", "", dev)]
-        first = (1, dev, field, "", "OPS-1")
-        self.assertEqual(self._check(events, [first, (2, dev, field, "OPS-1", "")]), [])
-        self.assertEqual(self._check(events, [(1, dev, field, "OPS-1", "OPS-1 ")]), [])
-        for name, rows in (("missing", []),
-                           ("another actor", [(2, "triager", field, "OPS-1", "")]),
-                           ("wrong value", [(2, dev, field, "OPS-1", "OPS-2")])):
-            with self.subTest(name):
-                self.assertEqual(self._divergences(events, [first, *rows]), [
-                    "declared developer@example.test | cf_tracker | , observed 0 of 1 records"])
-
-    def test_a_joined_reopening_of_a_verified_bug_is_unverifiable(self) -> None:
-        events = [self._update("triager", status="RESOLVED", resolution="FIXED"),
-                  self._update("triager", status="VERIFIED"),
-                  self._update("developer", status="CONFIRMED"),
-                  self._update("developer", status="RESOLVED", resolution="INVALID")]
-        findings = self._check(
-            events, [(1, "triager", "status", "CONFIRMED", "RESOLVED"),
-                     (1, "triager", "resolution", "", "FIXED"),
-                     (3, "triager", "status", "RESOLVED", "VERIFIED"),
-                     (5, "developer", "status", "VERIFIED CONFIRMED", "CONFIRMED RESOLVED"),
-                     (5, "developer", "resolution", "FIXED", "INVALID ")],
-            {"status": "RESOLVED", "resolution": "INVALID"})
-        self.assertEqual({(f.kind, f.check) for f in findings},
-                         {("unverifiable", "status"), ("unverifiable", "resolution")})
-
-    def test_verifying_a_bug_does_not_count_as_a_write_to_its_resolution(self) -> None:
-        events = [self._update("triager", status="RESOLVED", resolution="FIXED"),
-                  self._update("triager", status="VERIFIED"),
-                  self._update("triager", resolution="INVALID")]
-        details = self._divergences(
-            events, [(1, "triager", "status", "CONFIRMED", "RESOLVED"),
-                     (1, "triager", "resolution", "", "FIXED"),
-                     (3, "triager", "status", "RESOLVED", "VERIFIED"),
-                     (5, "triager", "resolution", "FIXED", "INVALID"),
-                     (6, "admin-ops", "resolution", "MOVED", "INVALID")],
-            {"status": "VERIFIED", "resolution": "INVALID"})
-        self.assertEqual(len(details), 1)
-        self.assertIn("unlinked", details[0])
-
-    def test_a_clear_is_not_explained_by_another_flags_clear(self) -> None:
-        dev, field = "developer", "flagtypes.name"
-        self.assertEqual(len(self._divergences(
-            [self._flag(dev, "+"), self._flag(dev, "X")],
-            [(1, dev, field, "", "signoff+"), (5, dev, field, "review+", "")])), 1)
-
-    def test_an_ordinary_record_is_not_taken_for_a_join(self) -> None:
-        # The clear and the last write together hold the words of the last record alone.
+    def test_a_broken_chain_without_a_joined_record_still_diverges(self) -> None:
         events = [self._update("triager", status="RESOLVED", resolution="FIXED"),
                   self._update("triager", status="CONFIRMED"),
                   self._update("developer", status="RESOLVED", resolution="FIXED"),
@@ -693,114 +688,6 @@ class JoinedHistoryTest(unittest.TestCase):
         detail, = self._divergences(
             events, [*rows, (9, "developer", "resolution", "BOGUS", "FIXED")], observed)
         self.assertIn("unlinked", detail)
-
-    def test_a_join_does_not_excuse_a_chain_broken_in_another_second(self) -> None:
-        dev = "developer"
-        events = [self._update(dev, summary=title) for title in ("a1", "b2", "c3", "d4")]
-        joined = (5, dev, "summary", "a1 b2", "b2 c3")
-        for name, first, last, kind in (
-                ("linked", "old", "c3", "unverifiable"),
-                ("broken after", "old", "BOGUS", "divergence"),
-                ("broken before", "BOGUS", "c3", "divergence")):
-            with self.subTest(name):
-                finding, = self._check(events, [
-                    (1, "admin-ops", "summary", "older", "old"),
-                    (2, dev, "summary", first, "a1"), joined,
-                    (9, dev, "summary", last, "d4")], {"summary": "d4"})
-                self.assertEqual(finding.kind, kind)
-
-    def test_marking_a_duplicate_again_expects_no_status_row(self) -> None:
-        dev = "developer"
-        events = [self._update(dev, status="VERIFIED", resolution="FIXED"),
-                  self._update(dev, duplicate_of=Reference("bug", "cart-slow-render")),
-                  self._update(dev, duplicate_of=Reference("bug", "cart-stale-total")),
-                  self._update(dev, status="VERIFIED")]
-        findings = self._check(
-            events, [(1, dev, "status", "CONFIRMED VERIFIED RESOLVED",
-                      "VERIFIED RESOLVED VERIFIED"),
-                     (1, dev, "resolution", "FIXED", "FIXED DUPLICATE")],
-            {"status": "VERIFIED", "resolution": "DUPLICATE"})
-        self.assertEqual({f.kind for f in findings}, {"unverifiable"})
-
-    def test_a_joined_chain_field_reports_only_its_order_as_unverifiable(self) -> None:
-        dev = "developer"
-        summary = [self._update(dev, summary="first title"),
-                   self._update(dev, summary="second title")]
-        old = "Empty cart page returns a server error"
-        finding, = self._check(
-            summary, [(1, dev, "summary", f"first title {old}", "second title first title")],
-            {"summary": "second title"})
-        self.assertEqual((finding.kind, finding.check), ("unverifiable", "summary"))
-        self.assertIn("joined", finding.detail)
-
-        reopened = [self._update(dev, status="RESOLVED", resolution="FIXED"),
-                    self._update(dev, status="CONFIRMED")]
-        findings = self._check(
-            reopened, [(1, dev, "status", "CONFIRMED RESOLVED", "RESOLVED CONFIRMED"),
-                       (1, dev, "resolution", "FIXED", "FIXED ")],
-            {"status": "CONFIRMED", "resolution": ""})
-        self.assertEqual({(f.kind, f.check) for f in findings},
-                         {("unverifiable", "status"), ("unverifiable", "resolution")})
-
-    def test_a_joined_record_around_a_separate_one_is_still_recognized(self) -> None:
-        titles = [self._update("developer", summary=title) for title in ("one", "two", "three")]
-        finding, = self._check(
-            titles, [(1, "developer", "summary", "old two", "one three"),
-                     (1, "developer", "summary", "one", "two")], {"summary": "three"})
-        self.assertEqual((finding.kind, finding.check), ("unverifiable", "summary"))
-
-    def test_a_joined_record_that_links_by_chance_is_still_recognized(self) -> None:
-        resolve = {"status": "RESOLVED", "resolution": "FIXED"}
-        events = [self._update("triager", **resolve),
-                  self._update("developer", status="CONFIRMED"),
-                  self._update("triager", **resolve),
-                  self._update("developer", status="CONFIRMED")]
-        findings = self._check(
-            events, [(1, "triager", "resolution", "", "FIXED FIXED"),
-                     (1, "developer", "resolution", "FIXED FIXED", ""),
-                     (1, "triager", "status", "CONFIRMED CONFIRMED", "RESOLVED RESOLVED"),
-                     (1, "developer", "status", "RESOLVED RESOLVED", "CONFIRMED CONFIRMED")],
-            {"status": "CONFIRMED", "resolution": ""})
-        self.assertEqual([(f.kind, f.check) for f in findings],
-                         [("unverifiable", "resolution"), ("unverifiable", "status")])
-
-    def test_a_broken_chain_without_a_joined_record_still_diverges(self) -> None:
-        dev = "developer"
-        events = [self._update(dev, status="RESOLVED", resolution="FIXED"),
-                  self._update(dev, status="CONFIRMED")]
-        details = self._divergences(
-            events, [(1, dev, "status", "CONFIRMED", "RESOLVED"),
-                     (2, dev, "status", "RESOLVED", "CONFIRMED"),
-                     (1, dev, "resolution", "", "FIXED")],
-            {"status": "CONFIRMED", "resolution": ""})
-        self.assertEqual(len(details), 1)
-        self.assertIn("unlinked", details[0])
-
-    def test_an_absent_implied_row_does_not_disturb_the_declared_ones(self) -> None:
-        # Marking an already resolved bug a duplicate writes no status row.
-        dev = "developer"
-        events = [self._update(dev, status="RESOLVED", resolution="FIXED"),
-                  self._update(dev, duplicate_of=Reference("bug", "cart-slow-render")),
-                  self._update(dev, status="CONFIRMED")]
-        resolution = [(1, dev, "resolution", "", "FIXED"),
-                      (1, dev, "resolution", "FIXED", "DUPLICATE"),
-                      (1, dev, "resolution", "DUPLICATE", "")]
-        apart = [(1, dev, "status", "CONFIRMED", "RESOLVED"),
-                 (1, dev, "status", "RESOLVED", "CONFIRMED")]
-        joined = [(1, dev, "status", "CONFIRMED RESOLVED", "RESOLVED CONFIRMED")]
-        observed = {"status": "CONFIRMED", "resolution": ""}
-        self.assertEqual(self._check(events, apart + resolution, observed), [])
-        self.assertEqual(
-            {f.kind for f in self._check(events, joined + resolution, observed)},
-            {"unverifiable"})
-
-    def test_a_duplicates_reporter_can_join_the_other_bugs_cc_row(self) -> None:
-        # cart-empty-crash was reported by `reporter`, cart-slow-render by `developer`.
-        target = Reference("bug", "cart-slow-render")
-        events = [self._update("triager", duplicate_of=target),
-                  self._update("triager", target, cc=(Reference("actor", "releaser"),))]
-        rows = [(1, "triager", "cc", "", "reporter@example.test releaser@example.test")]
-        self.assertEqual(self._check(events, rows, target=target), [])
 
 
 def _link(bug_id: int, relation: str, direction: str, depth: int,

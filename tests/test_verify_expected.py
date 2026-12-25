@@ -167,12 +167,11 @@ class FoldSmokeScenarioTest(unittest.TestCase):
 
     def test_flag_requestee_is_modelled_in_cc_but_never_asserted(self) -> None:
         # The running set exists to make a later cc delta correct, not to assert the
-        # postcondition PR #23 excluded. So it holds the requestee, and no equality assertion
-        # rests on it. Its history row only explains a joined record, so it is implied.
+        # postcondition PR #23 excluded. So it holds the requestee, and no ExpectedChange
+        # and no equality assertion rests on it.
         bug = self.expected.bugs["pay-retry-loop"]
         self.assertEqual(bug.names["cc"], frozenset({"releaser@example.test"}))
-        self.assertEqual(
-            [c.implied for c in bug.history if c.field == "cc"], [True])
+        self.assertEqual([c for c in bug.history if c.field == "cc"], [])
 
     def test_flags_fold_with_their_requestee(self) -> None:
         bug = self.expected.bugs["pay-retry-loop"]

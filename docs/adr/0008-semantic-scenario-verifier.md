@@ -112,16 +112,14 @@ the insider on a replayed `scenarios/smoke/`:
 - The replies quoted below for `bug history 5`, `bug history 18` and `bug view 9` came back the
   same, and `verify` again found one order for bug 9's `status` and `resolution`.
 
-**Amended 2026-12-25 (issue #103): one history record may stand for several declared writes.**
-Bugzilla joins one actor's same-second rows for one field into one record, in no fixed order, and
-an empty value can vanish. So for each actor and field the declared changes are now matched to the
-records in declaration order, one second at a time, and a second whose records hold the same words
-as several consecutive writes explains them. `when` orders and groups the records; it is still never
-compared to a value. A joined record breaks the `old_value` to `new_value` chain, so the order of
-that field is reported `unverifiable` as `joined`. The rows Bugzilla writes beside a declared change
-(the requestee's CC entry, a cleared resolution and what a duplicate marking drives) are folded as
-`implied`: they can explain part of a joined record and are never asserted. A cleared flag is now
-folded as a declared absence, and setting a flag to what it already holds expects no record.
+**Amended 2026-12-25 (issue #103): a declared change can be found only inside a joined record.**
+Bugzilla joins one actor's same-second rows for one field into one record, in no fixed order. A
+declared change with no record of its own is reported `unverifiable`, with the reason `joined`, when
+a record of its actor and field holds its value beside other text, and stays a divergence when none
+does. `verify` does not work out which writes a joined record holds. A chain that does not link is
+`unverifiable` for the same reason when one of its records holds a declared value beside other text.
+A cleared flag is now folded as a declared absence, and setting a flag to what it already holds
+expects no record.
 
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
