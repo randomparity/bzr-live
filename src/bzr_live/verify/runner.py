@@ -160,7 +160,7 @@ def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) ->
     its absence describes the read and not the bug (ADR 0015). The check reaches only a
     bug that declares an estimate, so an anonymous read of a scenario declaring none passes
     silently -- unless it declares a private comment and XML-RPC is also down, which
-    check_comment_transport catches.
+    check_comment_transport catches, or restricts a bug, which `Verifier._links` does.
     """
     if ESTIMATE_KEY in bug.scalars and observed.get(ESTIMATE_KEY) is None:
         raise VerifyError(
@@ -168,8 +168,9 @@ def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) ->
             f"{bug.scalars[ESTIMATE_KEY]}, journalled as written, but `bzr bug view` "
             f"returned no {ESTIMATE_KEY}. Bugzilla withholds that field, while still "
             "answering 200, from a caller outside timetrackinggroup ('editbugs' here). A "
-            "bzr older than v0.11.0 reads without authenticating, so the reader's own key "
-            "is not applied (finding D8, bzr#713). Verify with bzr v0.11.0 or later")
+            "bzr without the bzr#713 fix reads without authenticating, so the reader's own "
+            "key is not applied (finding D8). Verify with bzr v0.11.0 or later, the "
+            "revision this repository has checked")
 
 
 def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> None:
@@ -196,9 +197,9 @@ def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> Non
                 "(Bugzilla/Install/Requirements.pm:303-310 requires them separately): "
                 "check that containers/bugzilla/Dockerfile installs libxmlrpc-lite-perl "
                 "and that the running image was built from it (make up). And bzr's REST "
-                "fallback was served the anonymous view, as it is for a bzr older than "
-                "v0.11.0, whose REST reads do not authenticate (finding D8, bzr#713): "
-                "check that bzr is v0.11.0 or later")
+                "fallback was served the anonymous view, as it is for a bzr without the "
+                "bzr#713 fix, whose REST reads do not authenticate (finding D8): check "
+                "that bzr is v0.11.0 or later, the revision this repository has checked")
 
 
 class Verifier:

@@ -564,7 +564,8 @@ it with the declared value. Where the field is absent, `verify` stops and names 
 (`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
 only when the scenario declares an estimate. `check_comment_transport` catches one only when
 the scenario declares a private comment and the fixture also fails to answer XML-RPC, which
-that read tries first. A scenario declaring neither passes silently.
+that read tries first. A scenario that declares neither, and restricts no bug ([D12](#d12)),
+passes silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a
 server response that was correct.

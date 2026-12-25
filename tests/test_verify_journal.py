@@ -282,7 +282,8 @@ class CommentTransportTest(unittest.TestCase):
         self.assertIn("libxmlrpc-lite-perl", message)
         self.assertIn("make up", message)
         # The cause it combines with: a bzr too old to authenticate its reads (issue #59).
-        self.assertIn("finding D8, bzr#713", message)
+        self.assertIn("finding D8", message)
+        self.assertIn("bzr#713", message)
         self.assertIn("v0.11.0", message)
 
     def test_a_missing_public_marker_is_not_a_transport_gap(self) -> None:
@@ -617,7 +618,8 @@ class VerifierRunTest(_JournalFixture):
             message = str(caught.exception)
             self.assertIn("'checkout-race'", message)
             self.assertIn("estimated_time", message)
-            self.assertIn("finding D8, bzr#713", message)
+            self.assertIn("finding D8", message)
+            self.assertIn("bzr#713", message)
             self.assertIn("without authenticating", message)
             self.assertIn("v0.11.0", message)
 

@@ -124,8 +124,8 @@ the verifier compares it, and a declared value absent from the read is refused, 
 D8 and [`bzr#713`](https://github.com/randomparity/bzr/issues/713). The three conditions hold:
 the defect is filed, the scenario declares the value, and the read reports absence. Like the
 links refusal, it retires itself. **Its limit:** only declared data can expose an anonymous
-read: an estimate, or a private comment when XML-RPC is also down. A scenario declaring
-neither passes silently on a `bzr` that reads anonymously.
+read: an estimate, or a private comment when XML-RPC is also down. A scenario that declares
+neither, and restricts no bug, passes silently on a `bzr` that reads anonymously.
 
 - **Nothing changes today.** No committed scenario declares a bug group, so the refusal is
   unreachable and `make smoke` stays green. The consequences below are what happens the first
