@@ -86,9 +86,9 @@ and moving `bug view` to it would invalidate every reply shape this ADR verified
 REST. Reported, not decided.
 
 **Amended 2026-12-24 (issue #59): `estimated_hours` is asserted.** The paragraph above
-describes a `bzr` without the `bzr#713` fix. At `bzr 0.11.0 (5137b98f)` the default `bug view` returns
-`estimated_time`, so the waiver recorded a limitation `bzr` had removed. A wrong value is now a
-divergence. A declared value missing from the read stops the run under
+describes a `bzr` without the `bzr#713` fix. At `bzr 0.11.0 (5137b98f)` the default `bug view`
+returns `estimated_time`, so the waiver recorded a limitation `bzr` had removed. A wrong value
+is now a divergence. A declared value missing from the read stops the run under
 [ADR 0015](0015-unreadable-declared-value-fails-the-run.md). No history row is asserted for
 it, because Bugzilla's rendering of one has not been measured. `scenarios/smoke/` is left with
 three unverifiable findings: `remaining_hours` once, and the work-time hours on two bugs. That
