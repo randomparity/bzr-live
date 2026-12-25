@@ -752,9 +752,11 @@ it with the declared value. Where the field is absent, `verify` stops and names 
 (`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
 only when the scenario declares an estimate. `check_comment_transport` stops the run in the same
 way when a declared private comment is missing from the insider's read, which uses the default
-mode since 2026-12-25 (issue #145). A declared private attachment is missing from an anonymous reply, which
-`check_attachments` reports as a divergence rather than a refusal (read, not run).
-A scenario that declares none of these, and restricts no bug ([D12](#d12)), passes silently.
+mode since 2026-12-25 (issue #145). A declared private attachment is missing from an anonymous
+reply, which `check_attachments` reports as a divergence rather than a refusal (read, not run). A
+restricted bug exposes an anonymous read only on a `bzr` older than v0.10.0 ([D12](#d12)); a later
+one gets a 401 and retries with the other auth method. A scenario that declares none of these
+passes silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a
 server response that was correct.

@@ -161,7 +161,7 @@ def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) ->
     bug that declares an estimate, so an anonymous read of a scenario declaring none passes
     silently, with three exceptions. check_attachments reports a declared private attachment
     as a divergence, check_comment_transport refuses a missing declared private comment, and
-    `Verifier._links` refuses a restricted bug's links read.
+    `Verifier._links` refuses a restricted bug's links read on a bzr older than v0.10.0.
     """
     if ESTIMATE_KEY in bug.scalars and observed.get(ESTIMATE_KEY) is None:
         raise VerifyError(
