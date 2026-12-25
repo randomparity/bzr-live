@@ -18,8 +18,8 @@ A live session on 2026-12-24 at v0.11.0 repeated most of the reads. Each site ta
 
 Sites, whether or not they name a revision:
 
-- README's smoke section; ADR 0006: `groups` readback, float read (with #60's reading), masked refusal, create/update
-  table, reporter's read, `replay_smoke.sh` run, raw `PUT`;
+- README's smoke section; ADR 0006: `groups` readback, #60's float read, masked refusal,
+  create/update table, reporter's read, `replay_smoke.sh` run, raw `PUT`;
 - ADR 0008: scope statement, estimate waiver, transport comparison, bug 9 history. The default for
   an unlabelled observation is `63abb94e`, 2026-09-02; the D3 warning is `ae39fbd8` and the
   `xmlrpc.cgi` refusal is older;
