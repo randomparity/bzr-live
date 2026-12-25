@@ -562,8 +562,9 @@ shapes ADR 0008 verified, so it is reported here and not taken.
 `bzr 0.11.0 (5137b98f)` the default `bug view` returns `estimated_time`, so `verify` compares
 it with the declared value. Where the field is absent, `verify` stops and names this entry
 (`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
-only when the scenario declares an estimate, and `check_comment_transport` only when it
-declares a private comment: a scenario declaring neither passes silently.
+only when the scenario declares an estimate. `check_comment_transport` catches one only when
+the scenario declares a private comment and the fixture also fails to answer XML-RPC, which
+that read tries first. A scenario declaring neither passes silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a
 server response that was correct.

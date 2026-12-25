@@ -281,7 +281,7 @@ class CommentTransportTest(unittest.TestCase):
         self.assertIn("XMLRPC::Lite", message)
         self.assertIn("libxmlrpc-lite-perl", message)
         self.assertIn("make up", message)
-        # The other cause: a bzr too old to authenticate its reads (issue #59).
+        # The cause it combines with: a bzr too old to authenticate its reads (issue #59).
         self.assertIn("finding D8, bzr#713", message)
         self.assertIn("v0.11.0", message)
 

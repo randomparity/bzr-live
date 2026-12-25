@@ -91,7 +91,8 @@ describes `bzr` below v0.11.0. At `bzr 0.11.0 (5137b98f)` the default `bug view`
 divergence. A declared value missing from the read stops the run under
 [ADR 0015](0015-unreadable-declared-value-fails-the-run.md). No history row is asserted for
 it, because Bugzilla's rendering of one has not been measured. `scenarios/smoke/` is left with
-three unverifiable findings: `remaining_hours` once, and the work-time hours on two bugs.
+three unverifiable findings: `remaining_hours` once, and the work-time hours on two bugs. That
+replaces the list under *Consequences*, which still names `estimated_hours`.
 
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
