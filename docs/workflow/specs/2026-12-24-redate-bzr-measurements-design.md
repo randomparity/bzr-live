@@ -48,8 +48,7 @@ code asserts or retries.
 2. ADR 0006 carries #60's reading beside the old one.
 3. ADR 0008's scope statement no longer credits the whole record to one revision.
 4. README has no timing figure and no reference to one.
-5. Apart from the work-time waiver text, the syntax trees of the changed Python files are the same
-   without docstrings.
+5. The changed Python files keep their syntax trees, apart from the work-time waiver text.
 
 ## Validation
 
@@ -57,5 +56,5 @@ code asserts or retries.
   `tests/test_ci_workflow_gates.py`, existing; red: a temporary wrong revision in README. Green:
   `uv run --python 3.11 python -m unittest tests.test_ci_workflow_gates`.
 - Mode: task-test-not-applicable. Surface: prose, comments and one printed reason (Success 1 to
-  5); nothing executes them. A search for the three revisions finds each site; Success 5 is a
-  one-off `ast` comparison.
+  5); no test reads their wording. A search for the three revisions finds each site; Success 5
+  is a one-off `ast` comparison.
