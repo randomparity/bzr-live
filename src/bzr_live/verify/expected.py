@@ -165,6 +165,10 @@ class _Bug:
     # Emails Bugzilla put on the CC list for a duplicate marking, and whether that is certain.
     # Kept out of `names`, whose members check_fields asserts.
     implied_cc: dict[str, bool] = field(default_factory=dict)
+    # What Bugzilla gives a new bug, by bzr bug view key, where a scenario can declare the same
+    # value. Kept out of `scalars`, which check_fields asserts. Every reporter here has editbugs,
+    # so the status is CONFIRMED.
+    defaults: dict[str, str] = field(default_factory=lambda: {"status": "CONFIRMED"})
 
 
 def _project(value: Reference, emails: Mapping[str, str]) -> str:
@@ -232,8 +236,12 @@ def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
                    emails: Mapping[str, str]) -> None:
     view_key, history_field = _SCALARS[key]
     value = _project(raw, emails) if isinstance(raw, Reference) else raw
+    default = bug.defaults.get(view_key)
+    held = bug.scalars.get(view_key) or default
     bug.scalars[view_key] = value
-    bug.history.append(ExpectedChange(actor, history_field, value, True))
+    # Bugzilla writes no row for a value that does not change. A null assignee is the default one.
+    if (value or default) != held:
+        bug.history.append(ExpectedChange(actor, history_field, value, True))
 
 
 def _update_names(bug: _Bug, actor: str, key: str, raw: object,
@@ -296,6 +304,9 @@ def _update_other(bug: _Bug, key: str, raw: object, declared: Mapping[str, objec
         # Bugzilla drives both itself on a duplicate (finding G5), and writes no dupe_of
         # activity row, so neither is the scenario's to claim.
         if "status" not in declared:
+            # set_dup_id in Bugzilla/Bug.pm leaves a bug that is already a duplicate as it is.
+            if bug.scalars.get("resolution") != "DUPLICATE":
+                bug.scalars.update(status="RESOLVED", resolution="DUPLICATE")
             bug.unasserted.update({"status", "resolution"})
     elif key == "estimated_hours":
         # Not in _SCALARS, because that also claims a history row, and none is asserted.
@@ -410,8 +421,11 @@ def _custom(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             value = ", ".join(member for member in raw if member not in held)
             removed = held - bug.custom_fields[name]
         else:
+            # An unset text field reads "", and an unset select a value no scenario can declare.
             removed = bug.custom_fields.get(name, "")
             bug.custom_fields[name] = raw
+            if raw == removed:
+                continue
         bug.history.append(ExpectedChange(event.actor.name, name, value, False, removed))
 
 
@@ -501,10 +515,17 @@ def fold(scenario: ValidatedScenario) -> ExpectedScenario:
     emails = {
         resource.name: resource.data["email"]
         for resource in scenario.resources if resource.kind == "actor"}
+    owners = {
+        resource.name: resource.data["default_assignee"]
+        for resource in scenario.resources if resource.kind == "component"}
     bugs: dict[str, _Bug] = {}
     attachments: dict[str, ExpectedAttachment] = {}
     for event in scenario.events:
         _apply(event, bugs, attachments, emails)
+        if event.action == "bug.create":
+            owner = owners[event.expected_postcondition["values"]["component"].name]
+            if owner is not None:
+                bugs[event.creates.name].defaults["assigned_to"] = emails[owner.name]
     return ExpectedScenario(
         bugs=MappingProxyType({alias: _freeze(bug) for alias, bug in bugs.items()}),
         insider=_reader(scenario, inside=True),

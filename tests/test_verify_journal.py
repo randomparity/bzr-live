@@ -459,7 +459,7 @@ ATTACHMENTS_41 = [
 ]
 
 # The reply order Verifier._one_bug issues for this fixture's single bug: the three
-# unconditional families, then history (the fold carries five changes) and attachments
+# unconditional families, then history (the fold carries three changes) and attachments
 # (it carries one). The recursive links read is skipped -- the bug has no edges, so its
 # eccentricity is 0 -- and so is the outsider read, the scenario declaring no private
 # comment. Five families, five spawns.
@@ -748,13 +748,31 @@ class VerifyThroughTest(_JournalFixture):
 
     def test_later_events_are_neither_required_nor_expected(self) -> None:
         self._journal("create-checkout-race", "update-triage")
-        verifier, run = self._through("update-triage", AGREEING[:4])
+        view, _history, links, comments, _attachments = AGREEING
+        verifier, run = self._through("update-triage", [view, links, comments])
         self.assertEqual(verifier.run(), 0)
-        # view, history, links, comments: the attachment is declared after the cut.
-        self.assertEqual(len(run.calls), 4)
+        # view, links, comments: the update changes no value, so no history is read, and the
+        # attachment is declared after the cut.
+        self.assertEqual(len(run.calls), 3)
         bug = verifier._expected.bugs["checkout-race"]
         self.assertEqual(bug.attachments, ())
         self.assertEqual([comment.marker for comment in bug.comments], [None])
+
+    def test_history_is_read_for_a_change_before_the_cut_only(self) -> None:
+        self._journal("create-checkout-race", "update-triage", "comment-triage",
+                      "attach-notes", "worktime-triage", "custom-field-triage")
+        risk = [record for record in HISTORY_41 if record["field"] == "cf_risk"]
+        attachment = {
+            **ATTACHMENTS_41[0], "is_obsolete": False,
+            "summary": ATTACHMENTS_41[0]["summary"].replace("Superseded triage", "Triage")}
+        for history, status in ((risk, 0), ([], 1)):
+            with self.subTest(status=status):
+                verifier, run = self._through("custom-field-triage", [
+                    (0, {**BUG_VIEW_41, "flags": []}, None), (0, history, None),
+                    (0, [], None), (0, COMMENTS_41, None), (0, [attachment], None)])
+                # The flag and the obsolete mark are declared after the cut.
+                self.assertEqual(verifier.run(), status)
+                self.assertEqual(len(run.calls), 5)
 
     def test_a_record_after_the_named_event_refuses_before_any_read(self) -> None:
         self._journal("create-checkout-race", "update-triage")

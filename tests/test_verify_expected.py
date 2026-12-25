@@ -423,6 +423,98 @@ class ClosedStatusFoldTest(unittest.TestCase):
             self._state(self.FIXED, self.VERIFIED, self.REOPENED), (None, "CONFIRMED", None))
 
 
+class UnchangedWriteTest(unittest.TestCase):
+    """A write that repeats the held value expects no history record (issue #112).
+
+    The rules were checked by a live replay at bzr v0.11.0 against Bugzilla 644c66f4.
+    """
+
+    # The smoke scenario creates it in component cart, whose default assignee is triager, and
+    # never updates it.
+    BUG = Reference("bug", "cart-empty-crash")
+    DUPLICATE = {"duplicate_of": Reference("bug", "cart-double-charge")}
+    FIXED = {"status": "RESOLVED", "resolution": "FIXED"}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.scenario = load_scenario(str(SMOKE))
+
+    def _changes(self, template: str, target: str, *writes: dict, scenario=None):
+        scenario = scenario or self.scenario
+        event = next(e for e in scenario.events if e.name == template)
+        extra = tuple(replace(event, expected_postcondition={
+            **event.expected_postcondition, "target": Reference("bug", target),
+            "values": values}) for values in writes)
+        bug = fold(replace(scenario, events=scenario.events + extra)).bugs[target]
+        return [(change.field, change.value) for change in bug.history]
+
+    def _updates(self, *writes: dict, scenario=None):
+        return self._changes("mark-duplicate", self.BUG.name, *writes, scenario=scenario)
+
+    def test_a_repeated_scalar_claims_only_its_first_write(self) -> None:
+        milestone = Reference("milestone", "checkout-m1")
+        for key, history_field, value in (
+            ("summary", "summary", "New words"), ("status", "status", "IN_PROGRESS"),
+            ("milestone", "target_milestone", milestone),
+        ):
+            with self.subTest(key):
+                self.assertEqual(
+                    self._updates({key: value}, {key: value}),
+                    [(history_field, getattr(value, "name", value))])
+
+    def test_a_value_the_bug_was_created_with_claims_nothing(self) -> None:
+        self.assertEqual(self._updates(
+            {"summary": "Empty cart page returns a server error"},
+            {"status": "CONFIRMED"}, {"assignee": Reference("actor", "triager")},
+            {"assignee": None}), [])
+
+    def test_a_reset_of_an_undeclared_default_assignee_claims_nothing(self) -> None:
+        scenario = replace(self.scenario, resources=tuple(
+            replace(item, data={**item.data, "default_assignee": None})
+            if item.kind == "component" else item for item in self.scenario.resources))
+        self.assertEqual(self._updates({"assignee": None}, scenario=scenario), [])
+        self.assertEqual(
+            self._updates({"assignee": Reference("actor", "triager")}, scenario=scenario),
+            [("assigned_to", "triager@example.test")])
+
+    def test_a_value_written_back_claims_every_change(self) -> None:
+        triager, releaser = (Reference("actor", name) for name in ("triager", "releaser"))
+        self.assertEqual(
+            self._updates({"assignee": releaser}, {"assignee": triager}),
+            [("assigned_to", "releaser@example.test"), ("assigned_to", "triager@example.test")])
+
+    def test_a_resolution_is_claimed_again_after_a_reopen(self) -> None:
+        self.assertEqual(
+            self._updates(self.FIXED, self.FIXED, {"status": "CONFIRMED"}, self.FIXED),
+            [("status", "RESOLVED"), ("resolution", "FIXED"), ("status", "CONFIRMED"),
+             ("status", "RESOLVED"), ("resolution", "FIXED")])
+
+    def test_a_duplicate_marking_holds_resolved_and_duplicate(self) -> None:
+        verified = {"status": "VERIFIED"}
+        elsewhere = {"duplicate_of": Reference("bug", "cart-slow-render")}
+        cases = {
+            "another resolution": ([self.DUPLICATE, self.FIXED], [("resolution", "FIXED")]),
+            "over an earlier one": (
+                [self.FIXED, self.DUPLICATE, self.FIXED],
+                [("status", "RESOLVED"), ("resolution", "FIXED"), ("resolution", "FIXED")]),
+            "marking a verified one again": (
+                [self.DUPLICATE, verified, elsewhere, verified], [("status", "VERIFIED")]),
+        }
+        for name, (writes, changes) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self._updates(*writes), changes)
+
+    def test_a_repeated_single_value_custom_field_claims_only_its_first_write(self) -> None:
+        def write(name, value):
+            return {"values": ({"field": Reference("custom-field", name), "value": value},)}
+        changes = self._changes(
+            "custom-token-leak", self.BUG.name, write("tracker", ""),
+            write("risk", "high"), write("risk", "high"),
+            write("tracker", "T-1"), write("tracker", "T-1"), write("tracker", ""))
+        self.assertEqual(
+            changes, [("cf_risk", "high"), ("cf_tracker", "T-1"), ("cf_tracker", "")])
+
+
 class ImpliedCcFoldTest(unittest.TestCase):
     """What a duplicate marking does to a later CC declaration on its target (issue #110).
 
