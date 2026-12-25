@@ -629,9 +629,12 @@ class BugFlagHandler(ActionHandler):
 
     @staticmethod
     def check_supported(event: PlannedEvent) -> None:
-        # bzr's parse_single_flag takes the FIRST of + - ? X as the status character, so a
-        # hyphenated slug like `needs-info` renders `--flag=needs-info?` and parses as name
-        # `needs`. Uppercase X cannot occur in a slug, so the hyphen is the live hazard.
+        # A bzr older than v0.9.0 took the FIRST of + - ? X as the status character, so a
+        # hyphenated slug like `needs-info` rendered `--flag=needs-info?` and parsed as name
+        # `needs` (finding D1). At v0.11.0 status_position in bzr
+        # src/commands/runtime/input/flags.rs takes the final character, or the one before a
+        # trailing `(requestee)`. The refusal stays until issue #85 decides it from a live
+        # run. Uppercase X cannot occur in a slug, so the hyphen is the case that matters.
         name = event.expected_postcondition["values"]["flag_type"].name
         if any(character in name for character in "+-?X"):
             raise _unsupported(

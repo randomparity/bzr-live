@@ -216,7 +216,7 @@ supported `bzr` revision turned `groups` into an assertion, and the first live r
   for gaps already recorded, and a gate that is always red is a gate nobody reads.
 - **Keep waiving `groups` and `estimated_hours` under finding D3.** verified: D3's upstream
   issue `bzr#641` is closed by `a7f6ab70`, an ancestor of the `63abb94e` revision
-  `README.md` proves `make smoke` at. Waiving them *under D3* would record a `bzr` gap that
+  `README.md` proved `make smoke` at when this was written. Waiving them *under D3* would record a `bzr` gap that
   no longer exists. `estimated_hours` is waived under D8 and `timetrackinggroup` instead,
   which is a different claim with its own live evidence; `groups` stays asserted.
 - **Assert `cc` by set equality.** verified: `pay-retry-loop` declares no `cc`, so its
