@@ -11,17 +11,17 @@ temporary exception for the disagreement.
 
 - Present-tense claims in README, `src/bzr_live/replay/actions.py`, `src/bzr_live/verify/` and
   `tests/`: check each against v0.11.0, correct the false ones, and cite file and symbol
-  without a line number.
+  without a line number. The comment names v0.11.0.
 - ADRs 0006, 0008, 0010 and 0013: keep the recorded line numbers and name the revision they
   were read at. No decision text changes.
 - README: `make smoke` is proven at `5137b98f` by CI on x86_64 Linux and has not been run there
-  on arm64. One revision replaces two: `b80303b7` was a second, lower minimum that no run ever
-  established, so it is dropped.
+  on arm64. One revision replaces two: `b80303b7` was a second, lower minimum that `make smoke`
+  never proved, so it is dropped.
 - Delete the pin test's temporary exception.
 
 Excluded: measured claims (#52), the findings register (#53), existing `docs/workflow` files,
-and the refusal messages (#85). Where a measured claim also says README pins `63abb94e`, only
-that clause goes; the measurement and its revision stay.
+and the refusal messages (#85). A dated live read keeps its revision whether or not #52 lists
+it; where it also says README pins `63abb94e`, only that clause goes.
 
 ### Failure model
 
@@ -35,10 +35,11 @@ that clause goes; the measurement and its revision stay.
 
 ## Success
 
-1. Each of the ten citations the issue lists resolves, at the revision it names, to the
-   construct it names.
-2. Outside `docs/workflow` and the register, `63abb94e` and `b80303b7` appear only as history or
-   in a claim #52 owns.
+1. Of the issue's ten citations, the two in ADRs resolve at the revision they name and the
+   three in comments resolve by symbol at v0.11.0. #53 settled the five in the register.
+2. In README, `src/` and `tests/`, no `bzr` source citation keeps a line number, and
+   `63abb94e` and `b80303b7` appear only as a dated live read or in a claim #52 owns. README's
+   minimum-revision and output-schema paragraphs match v0.11.0's source.
 3. The pin test passes, and fails when README or the workflow names another revision.
 4. Live comments no longer use `rep_platform` for the current field.
 5. The parsed syntax trees of the changed `src/` files are the same without docstrings.
@@ -52,5 +53,5 @@ that clause goes; the measurement and its revision stay.
   `tests/test_replay.py`; the guard names the current key, `platform`; red: a temporary fault
   adds that key.
 - Mode: task-test-not-applicable. Surface: prose, comments and ADR citations (Success 1, 2, 4);
-  nothing executes them. Each is resolved by reading `git show <revision>:<path>`, and Success 5
-  by a one-off `ast` comparison.
+  nothing executes them. Each is resolved with `git show <revision>:<path>`; a search for
+  `.rs:<n>` finds leftovers; Success 5 is a one-off `ast` comparison.
