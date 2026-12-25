@@ -177,26 +177,26 @@ path; those are counted, printed with their reason, and do not fail the run. Eac
 recorded in [docs/bzr-findings.md](docs/bzr-findings.md) or against a tracking issue.
 
 One narrow class refuses instead of being waived: a read blocked by a `bzr` defect this
-repository has filed. Two reads are in it today, and `verify` stops on either, naming the
-defect and its upstream issue rather than reporting an unverifiable claim:
+repository has filed. Three reads are in it today, and `verify` stops on any of them, naming
+the defect and its upstream issue rather than reporting an unverifiable claim:
 
 - a group-restricted bug's `bug links` read, which finding
   [D12](docs/bzr-findings.md#d12) makes report the bug as absent on a `bzr` older than
   v0.10.0;
 - a bug that declares `estimated_hours` and reads back with no `estimated_time`, which
   finding [D8](docs/bzr-findings.md#d8) causes by reading anonymously. A `bzr` of v0.11.0 or
-  later returns the field, and `verify` compares it.
+  later returns the field, and `verify` compares it;
+- a declared private comment missing from the insider's `comment list` reply, which finding D8
+  also causes. A `bzr` of v0.11.0 or later returns it.
 
 [ADR 0015](docs/adr/0015-unreadable-declared-value-fails-the-run.md) records why, and what
-retires it. The smoke scenario restricts one bug and declares one estimate, so it needs a `bzr`
-that carries the [bzr#719](https://github.com/randomparity/bzr/issues/719) fix and
-authenticates its reads. v0.11.0, the revision CI builds, does both; a build that does not
-stops `verify` here.
+retires it. The smoke scenario declares one of each, so it needs a `bzr` that carries the
+[bzr#719](https://github.com/randomparity/bzr/issues/719) fix and authenticates its reads.
+v0.11.0, the revision CI builds, does both; a build that does not stops `verify` here.
 
 `verify` can notice an anonymous read only through data the scenario declares: a restricted bug,
-an `estimated_hours`, or a private comment or private attachment. The comment read shows it only
-when the fixture is also not answering XML-RPC, which that read tries first. A scenario that
-declares none of these passes silently on a `bzr` that reads anonymously.
+an `estimated_hours`, or a private comment or private attachment. A scenario that declares none
+of these passes silently on a `bzr` that reads anonymously.
 
 Canonical scenario
 ------------------

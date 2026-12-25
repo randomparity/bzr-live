@@ -127,6 +127,24 @@ links refusal, it retires itself. **Its limit:** only declared data can expose a
 read: an estimate, or a private comment when XML-RPC is also down. A scenario that declares
 neither, and restricts no bug, passes silently on a `bzr` that reads anonymously.
 
+**Amended 2026-12-25 (issues #129 and #145): a declared private comment is in this class, and two
+statements here are out of date.**
+
+- The limit in the amendment above names too little. An anonymous read is exposed by a declared
+  estimate, a restricted bug, a private comment, or a private attachment. XML-RPC no longer
+  matters, because `comment list` now uses the default transport. A missing private comment is
+  refused, naming finding D8 and `bzr#713`. A missing private attachment is reported as a divergence,
+  because `check_attachments` cannot tell it from one that was never written. A scenario that
+  declares none of the four still passes silently.
+- The entry on `--api xmlrpc` below compares it with `observed.py`'s `--api hybrid` selection for
+  comments and attachments. That selection is gone, and every read uses the default transport. The
+  entry's reason for rejecting `--api xmlrpc` is unchanged.
+
+Tested on 2026-12-25 at `bzr 0.11.0 (5137b98f)` and `0381ad21`, with a stand-in that returned the
+outsider's thread for a default-mode `comment list`: `verify` stopped and named the comment. While
+it still passed `--api hybrid`, the same run passed. The private attachment case was read from
+the code, not run: `scenarios/smoke` declares no private attachment.
+
 - **Nothing changes today.** No committed scenario declares a bug group, so the refusal is
   unreachable and `make smoke` stays green. The consequences below are what happens the first
   time one does — which is why the scenario data was held back, and why they are stated here

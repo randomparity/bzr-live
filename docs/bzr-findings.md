@@ -487,7 +487,8 @@ and an entry recorded against the wrong one would be a false report.
 ## D9
 
 **Last reproduced:** missing private comments: `63abb94e`, observed; fixed in v0.10.0 with
-[D8](#d8). Run at v0.11.0: bug 7's thread came back complete and identical in both modes.
+[D8](#d8). Run at v0.11.0 and `0381ad21`: every smoke bug's thread came back complete at every
+mode.
 Missing attachment `data`: v0.11.0, observed at the default mode; `0381ad21`, observed at every
 mode. It is a documented design choice.
 
@@ -542,6 +543,13 @@ At v0.11.0, on 2026-12-24, two of those comparisons came out differently. The ro
 `bug history` varied between two identical reads, so its bytes can differ without a change of
 mode. `comment list` on bug 5 differed between the modes by two leading newlines.
 
+On 2026-12-25 `comment list` was compared over the 20 smoke bugs at the default mode, `rest`,
+`hybrid` and `xmlrpc`, at v0.11.0 and `0381ad21`. The insider got the same 31 comments each time,
+with the one private comment marked private. An actor outside the insider group got 29, none
+private, and was refused the restricted bug each time. The only difference in what was returned
+was again bug 5: at the default and `rest`, Bugzilla's duplicate notice starts with two newlines
+that the other two modes leave out. `verify` finds comments by marker, so that does not affect it.
+
 **Classed as a defect when found.** The version mapping is deliberate and reasonable on its own;
 what makes this a defect is that the two call sites document XML-RPC as the *only* correct
 path for their data and then dispatch through a gate that silently excludes it. A caller
@@ -562,9 +570,12 @@ value the scenario did not declare and swaps no command for another. At `63abb94
 chartered comment-visibility and attachment-checksum criteria are both unreachable without it.
 At v0.11.0 only the attachment checksum still needed it.
 
-**Since 2026-12-25 only `comment list` passes the flag** (issue #129). The verifier reads each
-declared attachment's content with `bzr attachment download <id> --out -` and hashes that, so it
-no longer uses the list's `data`. At v0.11.0 and `0381ad21` the insider's `attachment list`
+**Since 2026-12-25 no read passes the flag** (issues #129 and #145). `comment list` needed it only
+on a `bzr` without the [D8](#d8) fix. Keeping it also hid that defect: with a stand-in `bzr` whose
+default comment read returned the outsider's thread, `verify` reported 70 checks, 0 divergences
+while it passed the flag, and stops without it. The verifier reads each declared attachment's
+content with `bzr attachment download <id> --out -` and hashes that, so it no longer uses the
+list's `data`. At v0.11.0 and `0381ad21` the insider's `attachment list`
 returned a private attachment, and one both private and obsolete, at `rest`, `hybrid`, `xmlrpc`
 and the default. The download wrote the uploaded bytes unchanged at each, for a file that is not
 text and for one that starts and ends with whitespace. To an actor outside the insider group the
@@ -576,12 +587,14 @@ every read changed. `attachment list` keeps it because the verifier does not rea
 same mode show it too.
 
 **On a `bzr` older than v0.10.0 the package and the flag are both necessary and neither is
-sufficient.** From v0.10.0 the default mode returns the full thread, so no read needs them.
-`containers/bugzilla/Dockerfile` installs `libxmlrpc-lite-perl` for the reads that pass the
-flag: `--api hybrid` makes `bzr` *attempt* XML-RPC, and the package makes the fixture
-*answer* it. With the flag and no package, `dispatch_xmlrpc_first`'s hybrid arm falls back
-to REST on the transport failure and the data is lost again — which is what
-`check_comment_transport` (`src/bzr_live/verify/runner.py`) refuses on, naming the package.
+sufficient** for the full thread. `--api hybrid` makes `bzr` *attempt* XML-RPC, and the package
+makes the fixture *answer* it. From v0.10.0 the default mode returns the full thread.
+
+**`containers/bugzilla/Dockerfile` still installs `libxmlrpc-lite-perl`, for this register.** No
+`verify` read needs it, but the entries here compare `bzr`'s modes against this fixture, and two of
+the modes depend on it. With `XMLRPC::Lite` hidden, at v0.11.0 and `0381ad21`, `--api xmlrpc comment
+list` exits 4 with an XML parse error. `--api hybrid` falls back to REST and says so only in its
+log, so a comparison would measure REST twice. `verify` passed unchanged.
 
 **Upstream. Closed**, first released in v0.10.0, by two changes:
 
@@ -737,9 +750,9 @@ shapes ADR 0008 verified, so it is reported here and not taken.
 `bzr 0.11.0 (5137b98f)` the default `bug view` returns `estimated_time`, so `verify` compares
 it with the declared value. Where the field is absent, `verify` stops and names this entry
 (`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
-only when the scenario declares an estimate. `check_comment_transport` catches one only when
-the scenario declares a private comment and the fixture also fails to answer XML-RPC, which
-that read tries first. A declared private attachment is missing from an anonymous reply, which
+only when the scenario declares an estimate. `check_comment_transport` stops the run in the same
+way when a declared private comment is missing from the insider's read, which uses the default
+mode since 2026-12-25 (issue #145). A declared private attachment is missing from an anonymous reply, which
 `check_attachments` reports as a divergence rather than a refusal (read, not run).
 A scenario that declares none of these, and restricts no bug ([D12](#d12)), passes silently.
 
