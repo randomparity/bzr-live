@@ -72,6 +72,14 @@ class ScenarioTreeIsGated(unittest.TestCase):
             self.assertIn("tests/smoke_scenario.sh", entries, trigger)
         self.assertTrue((ROOT / "tests/smoke_scenario.sh").is_file())
 
+    def test_the_offline_workflow_gates_the_scenario_generator(self) -> None:
+        """A generator-only edit must still run the regeneration test (issue #80)."""
+        filters = path_filters(WORKFLOWS / "scenario-contract.yml")
+        for trigger, entries in filters.items():
+            self.assertIn(
+                "scripts/generate-canonical-scenario", entries, trigger)
+        self.assertTrue((ROOT / "scripts/generate-canonical-scenario").is_file())
+
     def test_the_offline_workflow_gates_records_by_glob_not_by_name(self) -> None:
         """The per-record enumeration this replaces had already missed all three of
         issue #20's records, in both lists, without anyone noticing -- `src/**` and
