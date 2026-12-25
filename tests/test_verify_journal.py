@@ -554,6 +554,22 @@ class VerifierRunTest(_JournalFixture):
         self.assertIn("download", download["argv"])
         self.assertEqual(download["env"][KEY_ENV], "SECRET-KEY-reporter")
 
+    def test_a_private_comment_missing_from_the_insiders_read_stops_the_run(self) -> None:
+        self.keys.store_actor_key("reporter", "SECRET-KEY-reporter")
+        verifier = self._verifier(AGREEING)
+        bug = self.expected.bugs["checkout-race"]
+        marker = "bzr-live:replay-demo:comment-restricted"
+        verifier._expected = replace(
+            self.expected, insider="reporter",
+            bugs={"checkout-race": replace(bug, comments=(
+                *bug.comments, ExpectedComment(marker, "triager", True, None)))})
+        with self.assertRaises(VerifyError) as caught:
+            verifier.run()
+        message = str(caught.exception)
+        for part in (str(FIXTURE), f"[{marker}]", "finding D8"):
+            self.assertIn(part, message)
+        self.assertEqual(self.out, [])
+
     def test_a_failed_download_stops_the_run_with_bzrs_message(self) -> None:
         refused = b'{"error": {"api_code": 304, "message": "not authorized"}}'
         with self.assertRaises(VerifyError) as caught:
