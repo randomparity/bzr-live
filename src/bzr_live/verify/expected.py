@@ -21,10 +21,10 @@ CHAIN_FIELDS = frozenset(
     {"status", "resolution", "assigned_to", "target_milestone", "summary"})
 
 # Declared field -> the reason it cannot be asserted. Printed verbatim by the report.
-# 'groups' is NOT here, and that is now measured rather than inferred from bzr a7f6ab70
-# (PR #646, closing bzr#641). At 63abb94e a default-transport bug view returns [] for
-# an unrestricted bug and the real member list for a bug restricted to a group: the
-# restricted read draws HTTP 401 and bzr's alternate-auth retry recovers it.
+# 'groups' is NOT here, and that is measured rather than inferred from bzr a7f6ab70
+# (PR #646, closing bzr#641). At v0.11.0 (2026-12-24, issue #52) a default-transport bug view
+# returns [] for an unrestricted bug and the real group list for a restricted one, and bzr's
+# first request for the bug is already authenticated.
 # scenarios/smoke's restrict-refund-rounding declares one (issue #42), so make smoke compares
 # it against a live reply. That needs a bzr carrying the bzr#719 fix: without it the same
 # bug's links read stops the run under finding D12 (ADR 0015).
@@ -33,9 +33,12 @@ UNVERIFIABLE_FIELDS: Mapping[str, str] = {
         "Bugzilla decrements remaining_time by logged work, so the declared value is not "
         "the fixture's final state; PR #23 excludes asserting against it",
 }
+# Measured at bzr v0.11.0 (2026-12-24, issue #52): the insider's bug history returns logged hours
+# as work_time rows, 2.50 and 1.75 on scenarios/smoke, and a read with no key omits them. So the
+# reason is that no check compares them, not that bzr or Bugzilla withholds them.
 WORKTIME_UNVERIFIABLE = (
-    "Bugzilla gates time-tracking fields on timetrackinggroup (issue #22), so logged "
-    "hours are not reliably readable; the work-time comment is asserted instead")
+    "logged hours are readable in bug history by a member of timetrackinggroup (issue #22), "
+    "but this verifier does not compare them; the work-time comment is asserted instead")
 # Measured at bzr v0.11.0 (issue #78). Bugzilla stores a value over 254 characters as two
 # bugs_activity rows, and get_activity joins one actor's same-second rows for one field, in
 # no fixed order. A 255-byte summary read back whole, reversed, or as two records, and two
@@ -260,8 +263,9 @@ def _update_other(bug: _Bug, key: str, raw: object,
         if "status" not in declared:
             bug.unasserted.update({"status", "resolution"})
     elif key == "estimated_hours":
-        # Not in _SCALARS, because that also claims a history row, and how Bugzilla
-        # renders an estimate there has not been measured.
+        # Not in _SCALARS, because that also claims a history row, and none is asserted.
+        # Bugzilla does write one: at bzr v0.11.0 (2026-12-24, issue #52) a declared 8 read
+        # back as estimated_time "0.00" -> "8".
         bug.scalars[ESTIMATE_KEY] = raw
     elif key == "remaining_hours":
         _unverifiable(bug, key)

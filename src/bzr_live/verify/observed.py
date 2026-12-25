@@ -16,8 +16,8 @@ LINKS_MAX_NODES = 1000
 # LinksArgs::depth (src/cli/bug/links.rs at v0.11.0). Above it bzr rejects the
 # argument as a usage error, which BzrClient.read raises rather than reading as absent.
 # Bounded against the declared graph before any read, so the refusal names the bug whose
-# graph is too deep; measured: `bug links --recursive --depth=11 -- 1` exits 2 with "11 is
-# not in 1..=10".
+# graph is too deep; measured at v0.11.0 (2026-12-24): `bug links --recursive --depth=11 -- 1`
+# exits 2 with "11 is not in 1..=10".
 LINKS_MAX_DEPTH = 10
 
 # The explicit field list every bug read requests. Without it `bzr bug view` omits every
@@ -46,9 +46,10 @@ VIEW_FIELDS = (
 # states that under hybrid "comments and attachments use XML-RPC first because it carries the
 # API key in the request body", and that the auto-detected default is "hybrid for 5.0.x, rest
 # for >= 5.1". It configures the client for the data being read; it substitutes no declared
-# value and swaps no command. The other reads keep the default, because `comment
-# list`, `bug view`, `bug history` and `bug links` are byte-identical across the two
-# transports on a thread with no private comment -- verified live at 63abb94e.
+# value and swaps no command. The other three reads keep the default, because the transport
+# does not change what they return. Compared over the 20 smoke bugs at v0.11.0 (2026-12-24):
+# `bug view` and `bug links` are byte-identical, and `bug history` returns the same rows. Its
+# same-second rows come back in no fixed order, even from two identical default reads.
 #
 # The package Task 0 added to the image is still required and not redundant with this:
 # `--api hybrid` makes bzr *attempt* XML-RPC, and libxmlrpc-lite-perl makes the fixture

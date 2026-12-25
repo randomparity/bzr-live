@@ -318,25 +318,9 @@ v0.11.0 declares output schema `3.0.10`. Nothing here reads that number.
 absorbing it. The script prints the `bzr` revision as its first line because the same scenario
 can pass or fail on that revision alone.
 
-Observed, on the scenario before it restricted a bug: **47 events replayed in 72.80s**, then
-**69 checks verified in 56.94s**, and after the checkpoint round trip the same **69 checks
-re-verified in 59.02s** — every run reporting 0 divergences and 4 unverifiable claims. Each
-figure covers its own stage alone, excluding provisioning and `make up`. Measured on Apple
-M5 Max, macOS (Darwin 25.6.0, arm64), Docker 29.7.2, with `bzr 0.8.3-dev (63abb94e)`,
-against a fixture reset immediately beforehand. Provisioning the 28 resources, `make up`,
-and the checkpoint save and restore are each separate intervals and are not included.
-One of those four claims, `estimated_hours`, has been asserted since: the current scenario on
-`bzr` v0.11.0 reports 3 (issue #59).
-
-Those figures were produced under `/bin/bash` 3.2.57, which `make smoke` resolves from
-`PATH` on this machine. Ordinary failures propagate correctly there — issue #20's run was
-proven to bite, a server-side summary edit producing exit 1 and restoring it exit 0 — but
-before the sentinel above, a fatal expansion error under `set -u` would have been
-indistinguishable from success. Nothing indicates one occurred.
-
-The three unverifiable claims are `cart-double-charge`'s `remaining_hours` (PR #23) and the
-work-time hours on the two bugs that log any (issue #22). Every other declared value on all 20
-bugs is asserted.
+A passing run reports 0 divergences and three unverifiable claims: `cart-double-charge`'s
+`remaining_hours` (PR #23) and the work-time hours on the two bugs that log any (issue #22).
+Every other declared value on all 20 bugs is asserted.
 
 The live tier proves both that the parts compose and that the state they leave behind is
 the one the scenario declares.
@@ -353,8 +337,8 @@ The arm64 half stays operator-run, and the runner is named rather than wished fo
 GitHub-hosted macOS runner can start this fixture. Container operations are Linux-only
 ([actions/runner#1866](https://github.com/actions/runner/issues/1866)), and GitHub's
 runner reference records that nested virtualization is unsupported on arm64 macOS runners
-because of Apple's Virtualization Framework. The figures above are the current arm64 record;
-reproduce them with the two commands at the top of this section.
+because of Apple's Virtualization Framework. To run it on arm64, use the two commands at the
+top of this section.
 
 Search policy
 -------------

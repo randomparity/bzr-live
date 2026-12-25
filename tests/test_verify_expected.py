@@ -72,7 +72,8 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         self.assertEqual(bug.scalars["estimated_time"], "8")
         self.assertEqual(
             {name for name, _ in bug.unverifiable}, {"remaining_hours", "worktime"})
-        # Bugzilla's history rendering of an estimate is unmeasured, so none is claimed.
+        # No history row is claimed, although Bugzilla writes one: at bzr v0.11.0 (2026-12-24)
+        # a declared 8 read back as estimated_time "0.00" -> "8".
         self.assertNotIn("estimated_time", {change.field for change in bug.history})
 
     def test_an_estimate_declared_on_create_is_asserted(self) -> None:

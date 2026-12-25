@@ -197,8 +197,8 @@ class SupportedPayloadTest(unittest.TestCase):
 
     def test_update_accepts_groups(self) -> None:
         # Issue #27 removed this refusal: every clause of its premise is dead. Measured
-        # at the floor 63abb94e against a provisioned fixture, `bug update --groups-add`
-        # exits 0 and `bug view --fields=id,groups` reads the member list back on the
+        # at v0.11.0 (2026-12-24) against a provisioned fixture, `bug update --groups-add`
+        # exits 0 and `bug view --fields=id,groups` reads the group list back on the
         # default transport. version stays refused -- test_update_rejects_version covers
         # it.
         HANDLERS["bug.update"].check_supported(

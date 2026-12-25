@@ -161,9 +161,9 @@ together with `status` or `resolution` (G5); a `bug.flag` whose flag-type name c
 `groups` is no longer refused, and the rejected alternative below is withdrawn with it.**
 The refusal read "`bzr bug view` does not return groups, so no delta can be computed and no
 result confirmed (finding D3)". Every clause of that is dead **by measurement**, not by
-inference from an upstream commit: at `bzr 0.8.3-dev (63abb94e)`, this repository's floor,
-a default-transport `bug view --fields=id,groups` returns `[]` for an unrestricted bug and
-`['restricted']` for a bug restricted to the group issue #34 made settable. `a7f6ab70`
+inference from an upstream commit: at `bzr 0.8.3-dev (63abb94e)`, this repository's floor on
+2026-09-05 when the reading was taken, a default-transport `bug view --fields=id,groups`
+returns `[]` for an unrestricted bug and `['restricted']` for a bug restricted to the group issue #34 made settable. `a7f6ab70`
 (`bzr` PR #646, adding `Groups` to the `Bug` serializer, an ancestor of the floor) explains
 the reading; it does not substitute for having taken it. A declared `groups` set is
 therefore executed as an add/remove delta against observed state, like `cc` and `keywords`,
@@ -191,8 +191,8 @@ the first attempt's error instead, which is the first of the three residuals rec
 always-retry entry for `estimated_hours` is a conservative floor and not an absolute.** On a
 *group-restricted* bug the 401 is raised for the whole read, so the retry fires and its
 query-parameter credential — authenticated, and a `timetrackinggroup` member — brings the
-time fields back with everything else. Measured at `63abb94e` against this fixture, reading
-the one group-restricted bug as `admin-ops`: `bug view --fields=id,estimated_time,
+time fields back with everything else. Measured at `63abb94e` on 2026-09-05 against this
+fixture, reading the one group-restricted bug as `admin-ops`: `bug view --fields=id,estimated_time,
 remaining_time,groups` returns `{"id":1,"groups":["restricted"],"estimated_time":0.0,
 "remaining_time":0.0}`, and at the wire the header read is HTTP 401 code 102 while the
 query-parameter read is a 200 carrying `estimated_time`. So `estimated_hours` is
@@ -203,6 +203,31 @@ confirmed a field only on restricted bugs would be a worse contract than never c
 it; but the entry is a floor over the common case, not a claim the field can never be read.
 This amendment is what makes the exception reachable at all, since restricting a bug through
 `bug.update` was refused until now.
+
+**Measured again on 2026-12-24 at `bzr 0.11.0 (5137b98f)`.** The readings above, and those
+marked *at the floor* below, were taken on 2026-09-05 at `63abb94e`. Repeated on
+`scenarios/smoke`:
+
+- **The float read.** Issue #60 read the restricted bug `pay-refund-rounding` as a member of
+  the group and got `estimated_time` 0.0 and `remaining_time` 0.0, both floats, beside
+  `groups: ["restricted"]` (PR #97). These are Bugzilla's defaults; no non-zero value was
+  measured on a restricted bug. `make smoke` checks this read on every run.
+- **The `groups` readback.** A default-transport `bug view` still returns `[]` for an
+  unrestricted bug and `["restricted"]` for the restricted one. The 401 retry is no longer
+  what makes it work: `bzr` sends the query-parameter credential first, and both reads
+  answered 200 to it.
+- **Time fields on a readable bug.** They now come back. `cart-double-charge`, which is
+  unrestricted, returned `estimated_time` 8.0, so the rule above describes a `bzr` without the
+  D8 fix. The always-retry entry for `estimated_hours` has not been changed.
+- **The masked refusal.** It is gone. The refused `groups` writes below, removal included, now
+  report `api_code 120` with Bugzilla's own message (finding D11, fixed in v0.10.0).
+- **The create and update paths.** They still differ in the same way: as `triager`, the
+  `restricted` update is refused, now as 120, and the create is allowed.
+- **The reporter's read.** Unchanged: `triager` read the restricted bug it had filed, and
+  `developer` got `api_code 102` through `bzr` and over raw REST.
+
+Not repeated: the raw `PUT /rest/bug/4` reply quoted under *Considered & rejected*, taken on
+2026-09-05 without `bzr`.
 
 The grounds were never the same, and the single shared rationale over the always-retry set
 is what let D3's staleness cover both time fields at once; each now names its own.
@@ -228,7 +253,7 @@ is a truthful report of what the server did.
 alternate-auth retry, a fallback response also carrying HTTP 401 makes it report the first
 attempt's error instead of the fallback's, so error 120 surfaces as 410 "You must log in" —
 the operator is sent to fix authentication on a request that was authenticated. Measured on
-this fixture at the floor, both halves: `bzr bug update --groups-add=editbugs` reports
+this fixture at the floor, `63abb94e`, both halves: `bzr bug update --groups-add=editbugs` reports
 `api_code 410` "You must log in", while the same write over raw REST with query-parameter
 auth reports `code 120`, "not allowed to restrict bugs to this group in the 'checkout'
 product". **Recording this in the findings register is issue #39's work, not this change's**,
@@ -261,9 +286,9 @@ check, whenever that column is `CONTROLMAPSHOWN` or `CONTROLMAPDEFAULT`. #34's r
 `CONTROLMAPSHOWN`. Under a stricter `othercontrol` the asymmetry would disappear — it is the
 same row this record's equality consequence below rests on.
 
-**The asymmetry was measured, not inferred from that source reading.** At the floor against
-this fixture, as `triager` — a smoke actor outside `restricted`, whose only member is
-`admin-ops`:
+**The asymmetry was measured, not inferred from that source reading.** At the floor,
+`63abb94e`, against this fixture, as `triager` — a smoke actor outside `restricted`, whose
+only member is `admin-ops`:
 
 | Path | Probe | Result |
 |---|---|---|
@@ -289,7 +314,7 @@ which is built on every run and read only where a scenario declares a private co
 bug's *reporter* access regardless of restriction (`reporter_accessible`, set on the bug row).
 So on the bug `triager` created and restricted to a group it is not in, `triager` still reads
 `groups: ['restricted']` — while `developer`, outside the group *and* not the reporter, gets
-`api_code 102` from the same read, both at the floor and over raw REST. The exposure is
+`api_code 102` from the same read, both at the floor, `63abb94e`, and over raw REST. The exposure is
 therefore a reader that is outside the restricting group **and** neither the reporter nor on
 the CC list, which is the case a scenario reaches as soon as its declaring actor and its
 insider differ.
@@ -408,12 +433,17 @@ defaults to reset *to*, and `resolution` and `dupe_of` are cleared by a status t
   split ADR 0004 already chose — is what discharges them.
 
   **`tests/replay_smoke.sh` has now run, and all three are observed.** Against a fresh
-  fixture on Bugzilla 5.2+ with bzr `b80303b7`: all eight events replayed; the alias
+  fixture on Bugzilla 5.2+ with bzr `b80303b7`, on 2026-09-01: all eight events replayed; the alias
   `bzr-live-2f12319c0845fcbdafe07609b352b81` round-tripped to bug 1 through `bug view`; and a
   second create declaring that same alias failed with exit 4. The `op_sys`/`rep_platform`
   fact is discharged in the form that matters — a create declaring neither now *succeeds*,
   because `defaultplatform`/`defaultopsys` supply them, which is what the whole of Task 0
   exists to arrange.
+
+  Run again on 2026-12-24 with bzr `0.11.0 (5137b98f)`: the same eight events replayed, the same
+  alias resolved to bug 1, and the second create failed with exit 4. The upload with a 256-byte
+  summary was accepted again; the stored length was not read. What the next two paragraphs
+  record was not otherwise repeated.
 
   That first run also uncovered a second fixture defect, and it is the more valuable half
   of the run's output: `checksetup_answers.txt` answered `defaultpriority = '--'`, which is
