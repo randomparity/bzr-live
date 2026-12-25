@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from itertools import permutations
@@ -139,7 +140,7 @@ def _matches(flag: ExpectedFlag, named: Sequence[Mapping[str, object]],
     if flag.status == "X":
         # A clear leaves no entry with this type name behind; requiring a present X
         # entry would make a declared clear impossible to satisfy. Mirrors the replay
-        # reconciler (src/bzr_live/replay/actions.py:618-621).
+        # reconciler, BugFlagHandler.reconcile in src/bzr_live/replay/actions.py.
         return not named
     return any(
         entry.get("status") == flag.status
@@ -291,6 +292,8 @@ _CHAIN_DETAIL = {
                   "links to {final}"),
     "oversized": ("oversized: the search over the {count} observed records exceeded its "
                   "bounds"),
+    "joined": ("joined: a record holds a declared value beside other text, so the {count} "
+               "observed records cannot be ordered"),
 }
 
 
@@ -298,7 +301,7 @@ def _shapes(bug: ExpectedBug) -> dict[str, object]:
     """field -> the representation the fold chose for it.
 
     `ExpectedChange` fixes one representation per field, so any declared change for a
-    field settles how every observed record for it is keyed: `None` for a generated-id
+    field settles how every observed record for it is keyed: a number for a generated-id
     field, a frozenset for a comma-joined set field, a string otherwise.
     """
     return {change.field: change.value for change in bug.history}
@@ -307,7 +310,7 @@ def _shapes(bug: ExpectedBug) -> dict[str, object]:
 def _observed_key(record: Mapping[str, object], shapes: Mapping[str, object]) -> tuple:
     field = record["field"]
     declared = shapes.get(field, "")
-    if declared is None:
+    if declared is None or isinstance(declared, int):
         # depends_on and blocks carry comma-joined generated ids, so only the attribution
         # is assertable; check_links proves the edge itself.
         return (record["who"], field)
@@ -317,13 +320,68 @@ def _observed_key(record: Mapping[str, object], shapes: Mapping[str, object]) ->
 
 
 def _declared_key(change: ExpectedChange, who: str) -> tuple:
-    if change.value is None:
+    if change.value is None or isinstance(change.value, int):
         return (who, change.field)
     return (who, change.field, change.value)
 
 
 def _change_value(change: ExpectedChange) -> str:
-    return "(any value)" if change.value is None else _show(change.value)
+    open_value = change.value is None or isinstance(change.value, int)
+    return "(any value)" if open_value else _show(change.value)
+
+
+# Bugzilla joins one actor's same-second rows for one field into one record, in no fixed order:
+# the old values with a space between them, and the new values the same way, except that an
+# empty first value vanishes (get_activity in Bugzilla/Bug.pm, join_activity_entries in
+# Bugzilla/Util.pm). A comma and a space separate the members of one write.
+_JOIN = r"(?<!,) "
+
+
+def _beside(value: str | frozenset[str], text: str) -> bool:
+    """Whether the text holds the value next to another one, as a join leaves it."""
+    if isinstance(value, frozenset):
+        parts = [frozenset(part.split(", ")) for part in re.split(_JOIN, text)]
+        return len(parts) > 1 and value in parts
+    return value not in ("", text) and re.search(
+        rf"(^|{_JOIN}){re.escape(value)}( |$)", text) is not None
+
+
+def _in_a_join(change: ExpectedChange, records: Sequence[Mapping[str, object]]) -> bool:
+    """Whether a record of the change's actor and field holds it beside another write.
+
+    Which writes a record holds is not worked out, so a record can also excuse a missing write
+    of a value that another write in it shares.
+    """
+    for record in records:
+        old, new = str(record["old_value"]), str(record["new_value"])
+        if change.value is None:
+            found = re.search(_JOIN, new) is not None
+        elif change.value == "":
+            # A write that added nothing shows in the old value. Joined last, it also ends the
+            # new value with a space, and can then be the only text in the old one.
+            found = _beside(change.removed, f"{old} " if new.endswith(" ") else old)
+        else:
+            found = _beside(change.value, new)
+        if found:
+            return True
+    return False
+
+
+def _joined(changes: Sequence[ExpectedChange],
+            records: Sequence[Mapping[str, object]]) -> bool:
+    """Whether joined records can hold those of the like-valued changes that have no record."""
+    if isinstance(changes[0].value, int):
+        # Joined ids look like the ids of one write, but none of them may be missing.
+        ids = re.findall(r"\d+", " ".join(str(record["new_value"]) for record in records))
+        return len(ids) >= sum(change.value for change in changes)
+    if changes[0].value != "":
+        return _in_a_join(changes[0], records)
+    # Writes that added nothing look alike, so each one's own trace has to be found.
+    return all(
+        _in_a_join(change, records) or count <= sum(
+            record["new_value"] == "" and _beside(change.removed, f"{record['old_value']} ")
+            for record in records)
+        for change, count in Counter(changes).items())
 
 
 def _attribution(bug: ExpectedBug, records: list,
@@ -331,15 +389,21 @@ def _attribution(bug: ExpectedBug, records: list,
     """Multiset containment of the declared changes in the observed records."""
     shapes = _shapes(bug)
     observed = Counter(_observed_key(record, shapes) for record in records)
+    declared: dict[tuple, list[ExpectedChange]] = {}
+    for change in bug.history:
+        declared.setdefault(_declared_key(change, emails[change.actor]), []).append(change)
     findings = []
-    for change, needed in Counter(bug.history).items():
-        who = emails[change.actor]
-        seen = observed[_declared_key(change, who)]
-        if seen < needed:
+    for key, changes in declared.items():
+        who, field = key[:2]
+        seen = observed[key]
+        if seen < len(changes):
+            joined = _joined(changes, [
+                record for record in records if (record["who"], record["field"]) == (who, field)])
             findings.append(Finding(
-                "divergence", bug.alias, change.field,
-                f"declared {who} | {change.field} | {_change_value(change)}, "
-                f"observed {seen} of {needed} records"))
+                "unverifiable" if joined else "divergence", bug.alias, field,
+                f"{'joined: ' if joined else ''}declared {who} | {field} | "
+                f"{_change_value(changes[0])}, observed {seen} of {len(changes)} records"
+                + (", and a joined record can hold the rest" if joined else "")))
     return findings
 
 
@@ -364,14 +428,21 @@ def _ordering(bug: ExpectedBug, records: list, observed_fields: Mapping[str, obj
         # Every CHAIN_FIELDS name is its own `bug view` key -- expected._SCALARS maps each
         # of the five to itself -- so the tail anchor needs no further translation.
         ordered, reason = chain_order(seen, observed_fields.get(field))
+        wanted = [emails[change.actor] for change in declared]
+        actual = [record["who"] for record in ordered or ()]
+        in_order = reason is None and _subsequence(wanted, actual)
+        # The current value covers the resolution a duplicate marking drives.
+        values = {observed_fields.get(field), *(change.value for change in declared)}
+        if (reason == "unlinked" or reason is None and not in_order) and any(
+                _beside(value or "", str(record[side])) for value in values
+                for record in seen for side in ("old_value", "new_value")):
+            reason = "joined"
         if reason is not None:
             kind = "divergence" if reason == "unlinked" else "unverifiable"
             findings.append(Finding(kind, bug.alias, field, _CHAIN_DETAIL[reason].format(
                 count=len(seen), final=_show(observed_fields.get(field)))))
             continue
-        wanted = [emails[change.actor] for change in declared]
-        actual = [record["who"] for record in ordered]
-        if not _subsequence(wanted, actual):
+        if not in_order:
             findings.append(Finding(
                 "divergence", bug.alias, field,
                 f"declared actor sequence {' -> '.join(wanted)}, "
@@ -386,7 +457,8 @@ def check_history(bug: ExpectedBug, records: list, observed_fields: Mapping[str,
     Attribution is multiset containment rather than equality, because the server writes
     records the scenario never declared: the inverse `blocks` edge, the `cc` record
     beside a flag requestee, and the status and resolution a duplicate marking drives.
-    Ordering is reconstructed by chain-linking; no assertion compares a `when`.
+    Ordering is reconstructed by chain-linking; no assertion compares a `when`. A change found
+    only beside other text, in a record that joins several writes, is unverifiable.
 
     `observed_fields` is the `bug view` reply the field check already read, which supplies
     each chain field's current value as the tail anchor. `emails` projects a declared

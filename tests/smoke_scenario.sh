@@ -250,7 +250,7 @@ PROBE_ID=$(probe_view | probe_field id)
 # A summary the scenario does not declare, written only after the scenario's own
 # verification has passed and reverted by the restore below. `summary` is the field because
 # every declared summary is one of the scalars compared against `bug view`
-# (src/bzr_live/verify/checks.py:70-73); ADR 0010 decision 6 records why, and which
+# (_scalars in src/bzr_live/verify/checks.py); ADR 0010 decision 6 records why, and which
 # alternatives verify would not have caught.
 PROBE_SUMMARY="checkpoint probe: not the summary $PROBE_ALIAS declares"
 echo "smoke scenario: mutating $PROBE_ALIAS (bug $PROBE_ID) as $PROBE_ACTOR"
