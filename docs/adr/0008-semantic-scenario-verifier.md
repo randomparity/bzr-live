@@ -85,6 +85,14 @@ operator authorized `--api hybrid` on the reads that need it, `xmlrpc` is a diff
 and moving `bug view` to it would invalidate every reply shape this ADR verified under
 REST. Reported, not decided.
 
+**Amended 2026-12-24 (issue #59): `estimated_hours` is asserted.** The paragraph above
+describes `bzr` below v0.11.0. At `bzr 0.11.0 (5137b98f)` the default `bug view` returns
+`estimated_time`, so the waiver recorded a limitation `bzr` had removed. A wrong value is now a
+divergence. A declared value missing from the read stops the run under
+[ADR 0015](0015-unreadable-declared-value-fails-the-run.md). No history row is asserted for
+it, because Bugzilla's rendering of one has not been measured. `scenarios/smoke/` is left with
+three unverifiable findings: `remaining_hours` once, and the work-time hours on two bugs.
+
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
 and both drop a chartered assertion. So a waiver carries the revision it was observed at,

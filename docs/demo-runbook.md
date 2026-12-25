@@ -249,6 +249,10 @@ run took 2 h 4 min.
 | divergences | 0 | 0 | 0 | 0 |
 | unverifiable | 0 | 30 | 68 | 68 |
 
+This run predates issue #59, which made `verify` assert `estimated_hours` instead of counting it
+as unverifiable. The scenario declares it on 17 bugs, so a later run should end with 51
+unverifiable claims, not 68. That figure is counted offline; the run has not been repeated.
+
 ## Not run: arm64 macOS
 
 These recipes have not been run on arm64 macOS, which the project also targets. That proof
