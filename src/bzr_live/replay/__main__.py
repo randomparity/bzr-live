@@ -71,7 +71,9 @@ def main(argv=None) -> int:
                     return 0
                 engine = ReplayEngine(scenario, context, store, journal)
                 getattr(engine, options.command)(through=options.through)
-    except (ReplayError, ProvisionError, ScenarioValidationError, VerifyError) as exc:
+    except (ReplayError, ProvisionError, ScenarioValidationError, VerifyError, OSError) as exc:
+        if isinstance(exc, OSError) and not options.acceptance:
+            raise
         if options.acceptance:
             print(f"acceptance failed: {label} {deficit}", file=sys.stderr)
         print(f"{options.command} failed: {exc}", file=sys.stderr)

@@ -66,6 +66,17 @@ class AcceptanceTest(unittest.TestCase):
         self.assertIn("no reviewed baseline", output)
         self.assertIn(scenario.digest, output)
 
+    def test_state_parent_is_a_file(self):
+        with TemporaryDirectory() as directory, redirect_stderr(StringIO()) as err:
+            parent = Path(directory) / "occupied"
+            parent.touch()
+            status = main(["verify", str(SCENARIOS / "smoke"), "--acceptance",
+                           "--state-root", str(parent / "state")])
+            self.assertEqual(status, 1)
+            self.assertIn("occupied", err.getvalue())
+            self.assertIn("missing verification, deficit=73", err.getvalue())
+            self.assertIn(load_scenario(SCENARIOS / "smoke").digest, err.getvalue())
+
     def test_refusal(self):
         status, output = self.invoke("smoke", None, "--acceptance")
         self.assertEqual(status, 1)
