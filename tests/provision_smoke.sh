@@ -56,7 +56,7 @@ docker compose --project-name "$PROJECT" --project-directory "$ROOT" \
 echo "provision smoke: first run (expect all created)"
 first=$(run)
 echo "$first"
-if printf '%s\n' "$first" | grep -q '^unchanged '; then
+if grep -q '^unchanged ' <<<"$first"; then
   echo "smoke failed: first run reported unchanged resources" >&2
   exit 1
 fi
@@ -64,7 +64,7 @@ fi
 echo "provision smoke: second run (expect all unchanged)"
 second=$(run)
 echo "$second"
-if printf '%s\n' "$second" | grep -q '^created '; then
+if grep -q '^created ' <<<"$second"; then
   echo "smoke failed: second run created resources" >&2
   exit 1
 fi
