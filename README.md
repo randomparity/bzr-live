@@ -177,7 +177,7 @@ path; those are counted, printed with their reason, and do not fail the run. Eac
 recorded in [docs/bzr-findings.md](docs/bzr-findings.md) or against a tracking issue.
 
 One narrow class refuses instead of being waived: a read blocked by a `bzr` defect this
-repository has filed. Three reads are in it today, and `verify` stops on any of them, naming
+repository has filed. Four reads are in it today, and `verify` stops on any of them, naming
 the defect and its upstream issue rather than reporting an unverifiable claim:
 
 - a group-restricted bug's `bug links` read, which finding
@@ -187,12 +187,15 @@ the defect and its upstream issue rather than reporting an unverifiable claim:
   `remaining_time`, which finding [D8](docs/bzr-findings.md#d8) causes by reading anonymously. A
   `bzr` of v0.11.0 or later returns both fields, and `verify` compares them;
 - a declared private comment missing from the insider's `comment list` reply, which finding D8
-  also causes. A `bzr` of v0.11.0 or later returns it.
+  also causes. A `bzr` of v0.11.0 or later returns it;
+- a declared private attachment missing from the insider's `attachment list` reply, for the same
+  reason. A `bzr` of v0.11.0 or later returns it.
 
 [ADR 0015](docs/adr/0015-unreadable-declared-value-fails-the-run.md) records why, and what
-retires it. The smoke scenario declares one of each, so it needs a `bzr` that carries the
-[bzr#719](https://github.com/randomparity/bzr/issues/719) fix and authenticates its reads.
-v0.11.0, the revision CI builds, does both; a build that does not stops `verify` here.
+retires it. The smoke scenario declares one of each except a private attachment, so it needs a
+`bzr` that carries the [bzr#719](https://github.com/randomparity/bzr/issues/719) fix and
+authenticates its reads. v0.11.0, the revision CI builds, does both; a build that does not
+stops `verify` here.
 
 `verify` can notice an anonymous read only through data the scenario declares: declared or
 logged hours, a private comment or a private attachment. A restricted bug shows one on some

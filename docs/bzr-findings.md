@@ -774,8 +774,8 @@ it with the declared value. Where the field is absent, `verify` stops and names 
 `remaining_time`. That catches an anonymous read only when the scenario declares hours or logs
 them. `check_comment_transport` stops the run in the same
 way when a declared private comment is missing from the insider's read, which uses the default
-mode since 2026-12-25 (issue #145). A declared private attachment is missing from an anonymous
-reply, which `check_attachments` reports as a divergence rather than a refusal (read, not run). A
+mode since 2026-12-25 (issue #145). `check_attachment_transport` does the same for a declared
+private attachment missing from the insider's `attachment list` reply (issue #157, 2026-12-26). A
 restricted bug exposes an anonymous read on a `bzr` older than v0.10.0 ([D12](#d12)). On a later one
 it depends on whether `bzr` retries a header-auth read that gets a 401: v0.11.0 does, which hides
 it, and `0381ad21` does not (read from the source). A scenario that declares none of these can pass

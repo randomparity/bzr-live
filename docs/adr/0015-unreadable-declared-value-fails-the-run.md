@@ -155,6 +155,14 @@ from the read, as one with an estimate is for `estimated_time`. Bugzilla leaves 
 withheld row is not reported as a divergence. Read live at `bzr 0.11.0 (5137b98f)`: a read with no
 key returned neither the fields nor the rows.
 
+**Amended 2026-12-26 (issue #157): a declared private attachment is in this class too.** The
+amendment for issues #129 and #145 says a missing one is reported as a divergence. It is now refused,
+naming finding D8 and `bzr#713`, when it is missing from the insider's `attachment list` reply. A
+missing public attachment, and one listed more than once, are still divergences. Run live at
+`bzr 0.11.0 (5137b98f)` on a scratch scenario with a private attachment, because `scenarios/smoke`
+still declares none: `verify` passed, and with a stand-in that left the attachment out of the list it
+stopped and named it. A REST read of that list with no key answered 200 without the attachment.
+
 - **Nothing changes today.** No committed scenario declares a bug group, so the refusal is
   unreachable and `make smoke` stays green. The consequences below are what happens the first
   time one does — which is why the scenario data was held back, and why they are stated here
