@@ -791,32 +791,26 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(result.next_action, "retry")
         self.assertIn("groups", result.detail)
 
-    def test_set_retries_on_a_declared_estimated_hours(self) -> None:
-        # estimated_hours has no update-path coverage otherwise, so this pins that the field
-        # stays in _UPDATE_ALWAYS_RETRY even when every other declared field reads back.
-        run = _FakeRun([(0, {"id": 41, "summary": "Checkout races when two carts submit"},
-                         None)])
-        marker = "bzr-live:replay-demo:update-estimate"
-        event = PlannedEvent(
-            name="update-estimate",
-            actor=Reference("actor", "triager"),
-            action="bug.update",
-            action_class="idempotent-set",
-            payload={},
-            dependencies=(),
-            reconciliation_marker=marker,
-            expected_postcondition={
-                "action": "bug.update",
-                "target": Reference("bug", "checkout-race"),
-                "values": {"summary": "Checkout races when two carts submit",
-                           "estimated_hours": "8"},
-                "marker": marker,
-            },
-            creates=None,
-        )
-        result = HANDLERS["bug.update"].reconcile(self._context(run), event)
+    def test_a_declared_estimate_is_compared_as_a_number(self) -> None:
+        # bzr returns the estimate as a float, or as null when Bugzilla withholds it.
+        for declared, observed, verdict in (
+                ("8", {"estimated_time": 8.0}, "advance"),
+                ("8.50", {"estimated_time": 8.5}, "advance"),
+                ("8", {"estimated_time": 6.0}, "retry"),
+                ("0", {"estimated_time": None}, "retry"),
+                ("0", {}, "retry")):
+            with self.subTest(declared=declared, observed=observed):
+                run = _FakeRun([(0, {"id": 41, **observed}, None)])
+                result = HANDLERS["bug.update"].reconcile(
+                    self._context(run), self._set_event({"estimated_hours": declared}))
+                self.assertEqual(result.next_action, verdict)
+
+    def test_declared_remaining_hours_still_retry(self) -> None:
+        run = _FakeRun([(0, {"id": 41, "estimated_time": 8.0, "remaining_time": 8.0}, None)])
+        result = HANDLERS["bug.update"].reconcile(self._context(run), self._set_event(
+            {"estimated_hours": "8", "remaining_hours": "8"}))
         self.assertEqual(result.next_action, "retry")
-        self.assertIn("estimated_hours", result.detail)
+        self.assertIn("remaining_hours", result.detail)
 
     def test_flag_compares_the_requestee_not_just_the_name_and_status(self) -> None:
         # flag-review declares status "?" with requestee actor:reporter. Bugzilla emits
