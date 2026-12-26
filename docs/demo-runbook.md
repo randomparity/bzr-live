@@ -9,6 +9,9 @@ root of this checkout.
 
 - What [README.md](../README.md#prerequisites) lists for the fixture.
 - [uv](https://docs.astral.sh/uv/) with Python 3.11, and a `python3` on `PATH`.
+- `trash` on macOS (`trash -s` stops on an error), or `gio` on Linux, for recoverable
+  removal of runner state and checkpoints. Check that the utility is available before
+  starting. These files retain their fabricated credentials in Trash until you empty it.
 - A `bzr` binary of v0.11.0 or later, named by `BZR_LIVE_BZR`. An older one cannot read the
   links of a restricted bug ([finding D12](bzr-findings.md#d12)).
 - Port 8080 free on loopback. If you change `BZ_PORT` in `.env`, add `--base-url` to every
@@ -27,6 +30,10 @@ owner-only and do not share or commit it. `bz` below passes a key through the en
 
 Set the session up. The checkpoint directory is a sibling of the checkout, which keeps the
 bundles and their keys out of the tree; its path and `state/`'s must be canonical.
+
+Before starting, check that `state/` and the physical `<checkout>-checkpoints` sibling
+directory are absent or dedicated to this fixture. Stop if either path belongs to another
+checkout or contains unrelated data.
 
 ```sh
 ROOT=$(pwd -P)
@@ -190,13 +197,23 @@ and [ADR 0005](adr/0005-cold-fixture-checkpoints.md).
 
 ## Starting over
 
-To replay from the beginning, reset the database, then remove the journal in `state/`, which no
-longer describes it, and the saved checkpoints, whose names a save would refuse to reuse:
+To replay from the beginning, reset the database, then move the journal in `state/`, which no
+longer describes it, and the saved checkpoints to Trash. A save refuses to reuse their names.
 
 ```sh
 CONFIRM_RESET=1 make reset &&
 make up &&
-rm -rf -- "${STATE:?set the session up first}" "${STORE:?set the session up first}" &&
+(
+  for cleanup_path in "${STATE:?set the session up first}" "${STORE:?set the session up first}"; do
+    if [ -e "$cleanup_path" ]; then
+      case "$(uname -s)" in
+        Darwin) trash -s "$cleanup_path" ;;
+        Linux) gio trash -- "$cleanup_path" ;;
+        *) printf 'Cleanup requires macOS trash or Linux gio.\n' >&2; exit 1 ;;
+      esac || exit "$?"
+    fi
+  done
+) &&
 mkdir -m 700 "$STORE" &&
 uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --bzr "$BZR"
 ```
@@ -219,13 +236,29 @@ it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
 
 ## Full cleanup
 
-This removes the containers, volumes, locally built image, `.env`, API keys and saved
-checkpoints of this checkout, from its root in any shell. See
+This removes the containers, volumes, locally built image and `.env`, then moves this
+checkout's API keys and saved checkpoints to Trash. Run it from the checkout root in the
+existing Bash or zsh session or a fresh one. It needs no variables or functions from First run.
+
+Before cleaning, check that `state/` and the physical `<checkout>-checkpoints` sibling
+directory are absent or dedicated to this fixture. Stop if either path belongs to another
+checkout or contains unrelated data. Missing directories are skipped, and a failed move
+stops cleanup. See
 [Lifecycle commands](../README.md#lifecycle-commands).
 
 ```sh
 CONFIRM_CLEAN=1 make clean &&
-rm -rf -- state "$(pwd -P)-checkpoints"
+(
+  for cleanup_path in "$(pwd -P)/state" "$(pwd -P)-checkpoints"; do
+    if [ -e "$cleanup_path" ]; then
+      case "$(uname -s)" in
+        Darwin) trash -s "$cleanup_path" ;;
+        Linux) gio trash -- "$cleanup_path" ;;
+        *) printf 'Cleanup requires macOS trash or Linux gio.\n' >&2; exit 1 ;;
+      esac || exit "$?"
+    fi
+  done
+)
 ```
 
 ## Observed durations
@@ -253,8 +286,43 @@ run took 2 h 7 min.
 
 The second `verify` at Intake, after its restore, took 10 m 21 s and reported the same counts.
 
-## Not run: arm64 macOS
+## Observed durations on arm64 macOS
 
-These recipes have not been run on arm64 macOS, which the project also targets. That proof
-needs an operator with an arm64 Mac; no GitHub-hosted macOS runner can start the fixture (see
-[Smoke scenario](../README.md#smoke-scenario)).
+Every block from [First run](#first-run) through [Full cleanup](#full-cleanup) ran in order,
+in one zsh 5.9 session, on 2026-12-26 UTC, at this repository's commit
+`0d378521e9cfd2c3f436d4cacdf92b37f4ea6e03`, with native arm64 `bzr` 0.11.0 (`5137b98f`).
+The scenario digest was
+`a5ff96b8fadbdd04f75030c302c002a446bb822e0eed8c8a6296a44529373a39`.
+
+The host ran macOS 27.3.1 on arm64 with 18 logical CPUs and 128 GiB of memory. Docker Desktop
+used a local Linux arm64 daemon and both images were `linux/arm64`, with Docker 29.10.2 and
+Compose 5.8.1. The run used uv 0.14.0 with Python 3.11.15. The separate `python3` on `PATH`
+was 3.9.6, and the lifecycle scripts used Bash 3.2.57. The checkout and runner state were on APFS.
+
+`make up` took 15 s, and provisioning took 4 m 22 s. The complete run took 2 h 0 m 47 s.
+
+| | Intake | Active triage | Release-blocker analysis | Post-release cleanup |
+| --- | --- | --- | --- | --- |
+| `replay` or `resume` | 11 m 1 s | 9 m 44 s | 10 m 38 s | 6 m 22 s |
+| `verify` | 10 m 18 s | 14 m 31 s | 17 m 45 s | 18 m 26 s |
+| checkpoint save | 18 s | 18 s | 18 s | 18 s |
+| checkpoint restore | 18 s | 18 s | 18 s | 18 s |
+| checks | 722 | 998 | 1,130 | 1,174 |
+| divergences | 0 | 0 | 0 | 0 |
+| unverifiable | 0 | 15 | 51 | 51 |
+
+The Intake mutation changed the assignee and milestone in both the view and history.
+Restoring its checkpoint discarded the change. The second verification took 9 m 56 s and
+again reported 722 checks, 0 divergences and 0 unverifiable claims. The other history, search
+and dependency-walk examples matched their stated expectations, including six resolved
+trackers, `signoff+` before `FIXED`, and ten payments bugs at `pay-m-4-1`.
+
+All four checkpoints saved and restored successfully. Starting over reset the fixture in 4 s,
+started it again in 12 s and reprovisioned it in 4 m 24 s. Canonical regeneration was
+byte-identical and its 22 tests passed. Full cleanup removed this checkout's containers,
+volumes, built image and `.env`, and moved its state and checkpoints to Trash. `make clean`
+took 5 s.
+
+This run preceded [#104](https://github.com/randomparity/bzr-live/issues/104). Its unverifiable
+claims concern remaining and logged hours that the newer verifier now checks. The Linux
+run above covers those newer checks. They have not been rerun on arm64 macOS.
