@@ -31,6 +31,10 @@ owner-only and do not share or commit it. `bz` below passes a key through the en
 Set the session up. The checkpoint directory is a sibling of the checkout, which keeps the
 bundles and their keys out of the tree; its path and `state/`'s must be canonical.
 
+Before starting, check that `state/` and the physical `<checkout>-checkpoints` sibling
+directory are absent or dedicated to this fixture. Stop if either path belongs to another
+checkout or contains unrelated data.
+
 ```sh
 ROOT=$(pwd -P)
 BZR=${BZR_LIVE_BZR:?set BZR_LIVE_BZR to a bzr v0.11.0 or later binary}
@@ -233,9 +237,13 @@ it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
 ## Full cleanup
 
 This removes the containers, volumes, locally built image and `.env`, then moves this
-checkout's API keys and saved checkpoints to Trash. Run it from a fresh Bash or zsh session
-at the checkout root. It needs no variables or functions from First run. Missing directories
-are skipped, and a failed move stops cleanup. See
+checkout's API keys and saved checkpoints to Trash. Run it from the checkout root in the
+existing Bash or zsh session or a fresh one. It needs no variables or functions from First run.
+
+Before cleaning, check that `state/` and the physical `<checkout>-checkpoints` sibling
+directory are absent or dedicated to this fixture. Stop if either path belongs to another
+checkout or contains unrelated data. Missing directories are skipped, and a failed move
+stops cleanup. See
 [Lifecycle commands](../README.md#lifecycle-commands).
 
 ```sh
