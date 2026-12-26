@@ -89,6 +89,12 @@ if [[ ${1:-} == volume && ${2:-} == ls ]]; then
   [[ ${STUB_EXISTING_VOLUME:-0} == 1 ]] && printf '%s\n' "${volume_name%\$}"
   exit 0
 fi
+# As Compose does for compose.yaml's ${VAR:?} secrets when no .env supplies them.
+if [[ ${STUB_REQUIRE_SECRETS:-0} == 1 && " $* " == *" --project-name "* ]] &&
+  [[ -z ${BZ_ADMIN_PASSWORD:-} || -z ${BZ_DB_PASSWORD:-} || -z ${MARIADB_ROOT_PASSWORD:-} ]]; then
+  printf 'required variable is missing a value\n' >&2
+  exit 15
+fi
 if [[ " $* " == *" port bugzilla 80 "* ]]; then
   printf '%s\n' "${STUB_PORT_ENDPOINT:-127.0.0.1:8080}"
 fi
@@ -239,6 +245,14 @@ run_lifecycle "$root" clean "$TEST_TMP/clean-no-env.out" CONFIRM_CLEAN=1 \
   STUB_FAIL_MATCH='port bugzilla 80'
 assert_contains "$STUB_LOG" 'down --volumes --remove-orphans --rmi local'
 assert_named_before_down "$TEST_TMP/clean-no-env.out" clean unknown
+
+# Without .env the port of a running stack is still found, though Compose needs the secrets.
+root=$(new_root reset-running-without-env)
+: >"$STUB_LOG"
+run_lifecycle "$root" reset "$TEST_TMP/reset-no-env.out" CONFIRM_RESET=1 \
+  STUB_REQUIRE_SECRETS=1 BZ_ADMIN_PASSWORD='' BZ_DB_PASSWORD='' MARIADB_ROOT_PASSWORD='' \
+  STUB_PORT_ENDPOINT=127.0.0.1:18099
+assert_named_before_down "$TEST_TMP/reset-no-env.out" reset 18099
 
 # Some Compose releases answer 0 with exit 0 for a port that is not published.
 root=$(new_root reset-unpublished)
