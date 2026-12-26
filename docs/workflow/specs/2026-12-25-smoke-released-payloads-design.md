@@ -15,15 +15,14 @@ Declare each payload in `scenarios/smoke`, on a bug that carries no other claim 
 | `remaining_hours` on create, no estimate | `cart-stale-total`, 1.5 | triager |
 | `custom_fields` on create, all three types | `inv-late-post` | releaser |
 | `version` on update, v2 to v1 | `cart-quantity-reset` | triager |
-| null `milestone` on update | `cart-empty-crash`, created with `checkout-m1` | triager |
+| null `milestone` on update | `inv-pdf-blank`, created with `billing-m1` | triager |
 | flag type `needs-info`, requested | `pay-timeout-3ds`, asking the reporter | developer |
 | `needs-info`, cleared | `pay-timeout-3ds` | reporter |
 
 - The scenario stays at 20 bugs and grows from 48 to 52 events. The four new events go before
   `restrict-refund-rounding`, which stays last and keeps its discarded reply.
-- `cart-empty-crash` gains a milestone on its create, so that clearing it changes something.
-- The estimate and the remaining time are on separate bugs, because Bugzilla overwrites the
-  remaining time when both are given and differ.
+- `inv-pdf-blank` gains a milestone on its create, so that clearing it changes something.
+- Estimate and remaining time go on separate bugs: Bugzilla overwrites one with the other.
 - One offline test names the payloads, so that removing one fails without a server.
 - Counts and the pinned digest follow: `README.md`, the header of `tests/smoke_scenario.sh`,
   `tests/test_smoke_scenario.py`.
