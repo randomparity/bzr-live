@@ -164,10 +164,11 @@ The final remaining time is compared on each bug that declares it, is created wi
 logs hours. `scenarios/smoke/` has no unverifiable claim left. The list under *Consequences* no
 longer applies.
 
-**One replay can still end in another state.** An update that closes a bug and declares non-zero
-remaining hours stores 0. If its reply is lost, replay retries it, the status no longer changes, and
-Bugzilla stores the declared hours. `verify` then reports a divergence, correctly. No committed
-scenario declares such an update.
+**Amended 2026-12-26 (issue #158): replay refuses an update that closes a bug, or marks it a
+duplicate, and declares non-zero remaining hours.** Bugzilla would store 0. If the reply was lost,
+the retry would store the declared hours, because the status no longer changes. Zero is accepted. The
+check sees one event, not the bug's earlier state, so it also refuses an update that repeats a
+closed status or duplicate marking the bug already holds, where Bugzilla would keep the hours.
 
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,

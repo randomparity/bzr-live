@@ -79,15 +79,15 @@ class FoldSmokeScenarioTest(unittest.TestCase):
 
     def test_remaining_hours_follow_what_bugzilla_does_to_them(self) -> None:
         # Each result was read back at bzr v0.11.0 on 2026-12-25 (issue #104), except the
-        # repeated marking, which was run against Bugzilla's own set_all.
+        # repeated marking, which was run against Bugzilla's own set_all, and the zero
+        # declared on closing, which was not run.
         closed = {"status": "RESOLVED", "resolution": "FIXED"}
         marked = {"duplicate_of": Reference("bug", "cart-empty-crash")}
         for name, updates, rows, final in (
             ("logging more than remains", [{"hours": "7"}], ["0"], "0"),
             ("logging nothing", [{"hours": "0"}], [], "6"),
             ("the value it holds", [{"remaining_hours": "6.00"}], [], "6.00"),
-            ("closing beats a declared value", [{**closed, "remaining_hours": "4"}],
-             ["0"], "0"),
+            ("closing with zero declared", [{**closed, "remaining_hours": "0"}], ["0"], "0"),
             ("a value set once closed", [closed, {"remaining_hours": "2"}], ["0", "2"], "2"),
             ("another closed status",
              [closed, {"remaining_hours": "2"}, {"status": "VERIFIED"}], ["0", "2", "0"], "0"),

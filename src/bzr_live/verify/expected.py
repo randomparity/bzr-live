@@ -6,7 +6,7 @@ from decimal import Decimal
 from types import MappingProxyType
 
 from ..provision.executor import custom_field_name
-from ..replay.actions import DEFAULT_MILESTONE, render_attachment_summary
+from ..replay.actions import CLOSED_STATUSES, DEFAULT_MILESTONE, render_attachment_summary
 from ..scenario import PlannedEvent, Reference, ValidatedScenario
 
 # containers/bugzilla/checksetup_answers.txt:31 sets $answer{'insidergroup'} = 'admin',
@@ -49,8 +49,6 @@ _SCALARS: Mapping[str, tuple[str, str]] = {
     "milestone": ("target_milestone", "target_milestone"),
     "version": ("version", "version"),
 }
-# The closed statuses among Bugzilla's stock five; the fixture adds none.
-_CLOSED = frozenset({"RESOLVED", "VERIFIED"})
 # Declared hours -> the bzr bug view key, also the bzr history field name, they land in.
 ESTIMATE_KEY = "estimated_time"
 REMAINING_KEY = "remaining_time"
@@ -292,11 +290,12 @@ def _zeroes_remaining(bug: _Bug, values: Mapping[str, object]) -> bool:
     """Whether an update makes Bugzilla set the remaining time to 0.
 
     set_bug_status in Bugzilla/Bug.pm does so for a closed status the bug does not hold, and
-    set_dup_id reaches it only on a bug that is not a duplicate yet. Both run after a remaining
-    time in the same update is set, so the 0 wins.
+    set_dup_id reaches it only on a bug that is not a duplicate yet. Replay refuses an update that
+    also declares a non-zero remaining time.
     """
     status = values.get("status")
-    return (status in _CLOSED and status != bug.scalars.get("status", bug.defaults["status"])
+    held = bug.scalars.get("status", bug.defaults["status"])
+    return (status in CLOSED_STATUSES and status != held
             or "duplicate_of" in values and bug.scalars.get("resolution") != "DUPLICATE")
 
 
@@ -346,8 +345,7 @@ def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
         if key in _SCALARS:
             _update_scalar(bug, actor, key, raw, emails)
         elif key in _HOURS:
-            _set_hours(bug, actor, _HOURS[key],
-                       "0" if zeroed and key == "remaining_hours" else raw)
+            _set_hours(bug, actor, _HOURS[key], raw)
         elif key in _NAME_SETS:
             _update_names(bug, actor, key, raw, emails)
         elif key in _EDGE_SETS:
@@ -358,7 +356,7 @@ def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
         _set_hours(bug, actor, REMAINING_KEY, "0")
     # A status or resolution declared after a duplicate marking is the scenario's again.
     bug.unasserted.difference_update(values)
-    reopened = "status" in values and values["status"] not in _CLOSED
+    reopened = "status" in values and values["status"] not in CLOSED_STATUSES
     if reopened and "resolution" not in values:
         # Bugzilla clears the resolution on a transition to an open status only.
         bug.scalars.pop("resolution", None)
