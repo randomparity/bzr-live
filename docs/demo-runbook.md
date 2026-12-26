@@ -194,7 +194,7 @@ and [ADR 0005](adr/0005-cold-fixture-checkpoints.md).
 ## Starting over
 
 To replay from the beginning, reset the database, then move the journal in `state/`, which no
-longer describes it, and the saved checkpoints to Trash. A save refuses to reuse their names:
+longer describes it, and the saved checkpoints to Trash. A save refuses to reuse their names.
 
 ```sh
 CONFIRM_RESET=1 make reset &&
@@ -234,7 +234,7 @@ it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
 
 This removes the containers, volumes, locally built image and `.env`, then moves this
 checkout's API keys and saved checkpoints to Trash. Run it from the checkout root in any
-shell; it needs no variables or functions from First run. Missing directories are skipped,
+shell. It needs no variables or functions from First run. Missing directories are skipped,
 and a failed move stops cleanup. See
 [Lifecycle commands](../README.md#lifecycle-commands).
 
@@ -278,8 +278,44 @@ run took 2 h 7 min.
 
 The second `verify` at Intake, after its restore, took 10 m 21 s and reported the same counts.
 
-## Not run: arm64 macOS
+## Observed durations on arm64 macOS
 
-These recipes have not been run on arm64 macOS, which the project also targets. That proof
-needs an operator with an arm64 Mac; no GitHub-hosted macOS runner can start the fixture (see
-[Smoke scenario](../README.md#smoke-scenario)).
+Every block from [First run](#first-run) through [Full cleanup](#full-cleanup) ran in order,
+in one zsh 5.9 session, on 2026-12-26 UTC, at this repository's commit
+`0d378521e9cfd2c3f436d4cacdf92b37f4ea6e03`, with native arm64 `bzr` 0.11.0 (`5137b98f`).
+The scenario digest was
+`a5ff96b8fadbdd04f75030c302c002a446bb822e0eed8c8a6296a44529373a39`.
+
+The host ran macOS 27.3.1 on arm64 with 18 logical CPUs and 128 GiB of memory. Docker Desktop
+used a local Linux arm64 daemon and both images were `linux/arm64`, with Docker 29.10.2 and
+Compose 5.8.1. The run used uv 0.14.0 with Python 3.11.15. The separate `python3` on `PATH`
+was 3.9.6, and the lifecycle scripts used Bash 3.2.57. The checkout and runner state were on APFS.
+
+`make up` took 15 s with most image layers cached, and provisioning took 4 m 22 s. The complete
+run took 2 h 0 m 47 s.
+
+| | Intake | Active triage | Release-blocker analysis | Post-release cleanup |
+| --- | --- | --- | --- | --- |
+| `replay` or `resume` | 11 m 1 s | 9 m 44 s | 10 m 38 s | 6 m 22 s |
+| `verify` | 10 m 18 s | 14 m 31 s | 17 m 45 s | 18 m 26 s |
+| checkpoint save | 18 s | 18 s | 18 s | 18 s |
+| checkpoint restore | 18 s | 18 s | 18 s | 18 s |
+| checks | 722 | 998 | 1,130 | 1,174 |
+| divergences | 0 | 0 | 0 | 0 |
+| unverifiable | 0 | 15 | 51 | 51 |
+
+The Intake mutation changed the assignee and milestone in both the view and history.
+Restoring its checkpoint discarded the change. The second verification took 9 m 56 s and
+again reported 722 checks, 0 divergences and 0 unverifiable claims. The other history, search
+and dependency-walk examples matched their stated expectations, including six resolved
+trackers, `signoff+` before `FIXED`, and ten payments bugs at `pay-m-4-1`.
+
+All four checkpoints saved and restored successfully. Starting over reset the fixture in 4 s,
+started it again in 12 s and reprovisioned it in 4 m 24 s. Canonical regeneration was
+byte-identical and its 22 tests passed. Full cleanup removed this checkout's containers,
+volumes, built image and `.env`, and moved its state and checkpoints to Trash. `make clean`
+took 5 s.
+
+This run preceded [#104](https://github.com/randomparity/bzr-live/issues/104). Its unverifiable
+claims concern remaining and logged hours that the newer verifier now checks. The Linux
+run above covers those newer checks. They have not been rerun on arm64 macOS.

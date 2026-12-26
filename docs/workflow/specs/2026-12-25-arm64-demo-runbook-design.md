@@ -2,57 +2,49 @@
 
 ## Problem
 
-Issue #84 requires the unproven native arm64 macOS path through the canonical
-runbook, using real bzr 0.11.0 or later. Existing Linux observations remain useful.
+Issue #84 requires native arm64 macOS evidence for the canonical runbook, using
+real bzr 0.11.0 or later. Existing Linux observations remain useful.
 
 ## Scope
 
-One documentation unit updates `docs/demo-runbook.md`: document recoverable
-cleanup before the run, execute every block from First run through Full cleanup
-in order in one shell against a new disposable fixture, and publish the results.
-Use native macOS `trash -s`; retain a Linux `gio trash` branch. Full cleanup stays
-standalone from the checkout root, without prior session variables or functions.
-Keep existing lifecycle/replay/checkpoint ownership and commands; no transition,
-new runtime dependency, ADR, scenario, runner, adapter or target change is needed.
+One documentation unit updates `docs/demo-runbook.md` with recoverable cleanup
+and the completed native proof at `0d378521e9cfd2c3f436d4cacdf92b37f4ea6e03`.
+Use native macOS `trash -s` and retain a Linux `gio trash` branch. Full cleanup
+stays standalone from the checkout root without prior session variables or functions.
+Preserve the newer Linux evidence verbatim. Explain that the native run predates
+#104 and does not cover its newer time checks on arm64 macOS.
 
-Approval: “Approve #84 as shown” (2026-12-26 campaign dispatch), recorded in
-WORK:SCOPE q84-770dc4e9. Exclusions and owners remain that charter's exact set:
-runner/scenario/checkpoint/architecture/dependency/target changes and Linux
-reruns/benchmarks/linked workflows—maintainers; time tracking—#104;
-payload/adapter changes—#85; smoke cleanup/port tests—#107; spaced-path stub
-fix—campaign baseline follow-up; existing fixture/unrelated data—operator.
-Narrowed from issue: none. No deferrals.
+Keep existing lifecycle, replay and checkpoint ownership. Runtime, scenario,
+architecture, dependency and target changes remain outside this documentation
+change, as do Linux reruns, benchmarks and a new native verifier run.
 
 ### Failure model
 
 The operator uses a new local native arm64 macOS fixture with fabricated data.
-Protect unrelated checkouts and their Docker resources; keep keys out of output.
+Protect unrelated checkouts and their Docker resources and keep keys out of output.
 A failed live step stops dependent execution and is fixed in documentation or
-recorded honestly. Crash consistency and hostile actors are outside this disposable
-fixture's accepted model. Runtime defects remain with their existing owners;
-this proof must not compensate for bzr limitations or claim unexecuted coverage.
+recorded honestly. Crash consistency and hostile actors are outside the disposable
+fixture's accepted model. Record bzr limitations without compensating for them.
 
 ## Success
 
-Record host/tool versions, daemon and running image architectures, tested Git
-revision, digest and major durations;
-observe zero divergences at four boundaries and intake re-verification, each
-checkpoint save/restore, the documented search/history/link/mutation expectations,
-reset/reprovision, byte-identical generation and final checkout-scoped cleanup.
-Retain Linux measurements with their original provenance and limits.
+Record actual host and tool versions, daemon and image architectures, the tested
+revision, digest and major durations. Show zero divergences at four boundaries
+and intake re-verification, checkpoint saves and restores, the documented demo
+expectations, reset and reprovision, identical generation and final cleanup.
+Keep the completed native evidence distinct from newer runtime verification.
 
 ## Validation
 
-- Cleanup commands and ordered runbook execution: Mode: focused-test. The case is
-  the complete live run of the documented blocks in one zsh shell. Existing
-  permanent cleanup cannot satisfy the recoverability criterion; do not execute
-  it. Record red as not separable from destructive behavior. The native `trash -s`
-  probe and complete updated blocks must succeed, using literal command text
-  with private output and command durations; check each block status before
-  advancing. Also exercise standalone cleanup in a fresh shell on disposable
-  paths, including one absent path, propagating genuine trash failures.
-- Evidence narrative: Mode: task-test-not-applicable. Its correctness depends on
-  comparing recorded observations, versions and durations with private command
-  output; a prose snapshot would not verify those facts.
-- Run `make test` then `make check`; run the documented canonical authoring test
-  and compare generated scenario bytes with Git. No Linux rerun is claimed.
+- The ordered runbook and cleanup cases use `focused-test`. The case is the
+  complete literal sequence in one zsh session. Its existing permanent-deletion
+  version cannot supply a safe red control. The cleanup probe must reject PATH
+  clobbering and propagate move failures. Its green command is the documented
+  Full cleanup block in a fresh shell with throwaway paths and a lifecycle stub.
+  Exercise both directories present, either absent, both absent and a failed move.
+- The evidence narrative uses `task-test-not-applicable`. Its correctness depends
+  on comparing recorded observations with command output. A prose snapshot would
+  not verify those facts.
+- Run `make test` and `make check` on the final documentation candidate. Confirm
+  all 18 executable blocks still match the completed run and that canonical
+  generation was byte-identical. No newer arm64 verifier run is claimed.
