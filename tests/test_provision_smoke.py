@@ -15,14 +15,16 @@ LONG_OUTPUT = "created resource\n" * 100_000
 
 
 class ProvisionSmokeTest(unittest.TestCase):
-    def run_smoke(self, first: str, second: str) -> subprocess.CompletedProcess[str]:
+    def run_smoke(
+        self, first: str, second: str, bzr: str = "printf 'low\\n'\n"
+    ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as directory:
             scratch = Path(directory)
             for name, output in (("first", first), ("second", second)):
                 (scratch / name).write_text(output)
             commands = {
                 "docker": "#!/bin/sh\nexit 0\n",
-                "bzr": "#!/bin/sh\nprintf 'low\\n'\n",
+                "bzr": "#!/bin/sh\n" + bzr,
                 "uv": """#!/bin/sh
 set -eu
 while [ "$#" -gt 0 ]; do
@@ -97,6 +99,18 @@ fi
         result = self.run_smoke(LONG_OUTPUT, "unchanged resource\n" * 100_000)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("provision smoke: OK", result.stdout)
+
+    def test_unreadable_text_field_fails(self) -> None:
+        result = self.run_smoke(
+            "created resource\n",
+            "unchanged resource\n",
+            """case "$*" in *cf_q4_notes) echo "cf_q4_notes: missing values" >&2; exit 8;; esac
+echo low
+""",
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("smoke failed: cf_q4_notes definition", result.stderr)
+        self.assertIn("cf_q4_notes: missing values", result.stderr)
 
 
 if __name__ == "__main__":
