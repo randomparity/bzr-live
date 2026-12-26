@@ -52,10 +52,9 @@ around it silently destroys the evidence.
 - **Fix the fixture in the fixture.** A Bugzilla install-configuration gap belongs in
   `containers/`, not in a client-side substitution. Adjust the fixture so the honest
   payload succeeds, rather than teaching the runner to send something else.
-- **Authorized workarounds are named ones only.** The epic authorizes exactly two: the
-  container-local Perl admin bridge for setup surfaces `bzr` does not offer, and one
-  stock-REST route for per-bug custom fields. Anything else needs the same explicit
-  authorization; do not invent a third.
+- **Authorized workarounds are named ones only.** There is exactly one: the container-local
+  Perl admin bridge for setup surfaces `bzr` does not offer. Anything else needs the same
+  explicit authorization; do not invent a second.
 
 ## Build & verification commands
 
