@@ -6,19 +6,19 @@
 `estimated_hours`. `bzr` v0.11.0 (`5137b98f`) reads them all back. Live probes:
 
 - Rows: `work_time` `""` to `2.50`, `estimated_time` `8.00` to `10.5`, `remaining_time` `8.00`
-  to `5.5`. One subtraction gave
-  `0.0100000000093132`.
+  to `5.5`. One subtraction gave `0.0100000000093132`.
 - Bugzilla joins one actor's same-second rows for a field, in no fixed order: `0.00 10.50` to
   `12 0`. Nine quick logs read back as two rows holding all nine values.
 - Logging hours lowers the remaining time, down to 0. Closing a bug, changing its closed status
-  or marking it a duplicate zeroes it, over a value in the same update. Creation writes no row
+  or first marking it a duplicate zeroes it, over a value in the same update. Creation writes no row
   and copies a non-zero estimate to it.
 - Only members of `timetrackinggroup` read these rows and fields.
 
 ## Scope
 
 - The fold tracks each bug's estimate and remaining time by those rules, from 0. It expects one
-  row per change, by the event's actor, and one `work_time` row per non-zero log.
+  row per change, by the event's actor, and one `work_time` row per non-zero log. Both
+  waivers go.
 - `verify` compares the final remaining time on a bug that declares either value at creation,
   declares remaining hours later, or logs hours.
 - History compares hours as numbers. Each number in a record counts as one written value,
@@ -27,10 +27,9 @@
   the same actor, and each expected hours row implies one of those two checks.
 - Replay compares a declared estimate with `estimated_time` as a number. Remaining hours stay on
   retry.
-- Both waivers go; no ownership moves.
 - Records: ADRs 0006, 0008 and 0015, the register, README and demo runbook.
 
-Excluded: the scenario format and committed scenarios.
+No ownership moves. Excluded: the scenario format and committed scenarios.
 
 ### Failure model
 
@@ -56,5 +55,6 @@ Excluded: the scenario format and committed scenarios.
   red: no change is expected.
 - focused-test, criterion 2: `tests/test_verify_journal.py`; red: no refusal.
 - focused-test, criterion 3: `tests/test_replay.py`; red: an equal estimate retries.
-- task-test-not-applicable, criterion 4: only a reader can judge the prose.
-- Live: a scratch scenario with a deliberate mismatch, then `make smoke`.
+- task-test-not-applicable, criterion 4: a reader judges the prose.
+- Live: a scratch scenario with a deliberate mismatch, then `make smoke`. Folding the canonical
+  scenario with the final code gives its counts.
