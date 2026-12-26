@@ -50,7 +50,7 @@ SMOKE = Path(__file__).resolve().parent.parent / "scenarios" / "smoke"
 # Pinned so that editing the fixture is a deliberate two-file change. Every edit
 # changes this digest and invalidates any journal written against the old content
 # (ADR 0006), which is the consequence ADR 0007 records and this constant enforces.
-EXPECTED_DIGEST = "832bc5a1049e116976be79f8d2d9a02fdbe896bc3f3aed68521bbf687af1fec1"
+EXPECTED_DIGEST = "e0b314e82d71445c00ce948a23a114d1310218565f7ccf708c32c023fde103cb"
 
 # The chain and the diamond, named once so a topology edit fails here rather than
 # in a test body that reads like an incantation.
@@ -121,6 +121,31 @@ class SmokeScenarioTest(ScenarioGuards, unittest.TestCase):
             self._restricted_bugs(),
             "no event declares a bug 'groups' value, so no live run drives the groups "
             "write path")
+
+    def test_payloads_released_by_issue_85_are_declared(self):
+        """Issue #151: replay used to refuse these, so only a declaration keeps them proven."""
+        def values_of(action):
+            return [event.expected_postcondition["values"]
+                    for event in self.scenario.events if event.action == action]
+
+        creates, updates = values_of("bug.create"), values_of("bug.update")
+        hyphenated = {values["status"] for values in values_of("bug.flag")
+                      if "-" in values["flag_type"].name}
+        declared = {
+            # Bugzilla overwrites the remaining time when a create gives both, so each hours
+            # field is proven only on a create that omits the other.
+            "estimated_hours on create": any(
+                v["estimated_hours"] and v["remaining_hours"] is None for v in creates),
+            "remaining_hours on create": any(
+                v["remaining_hours"] and v["estimated_hours"] is None for v in creates),
+            "custom_fields on create": any(v["custom_fields"] for v in creates),
+            "version on update": any("version" in v for v in updates),
+            "null milestone on update": any(
+                v.get("milestone", "undeclared") is None for v in updates),
+            "hyphenated flag requested": "?" in hyphenated,
+            "hyphenated flag cleared": "X" in hyphenated,
+        }
+        self.assertEqual([name for name, found in declared.items() if not found], [])
 
     def test_every_handler_action_is_exercised(self):
         self.assertEqual({event.action for event in self.scenario.events}, set(HANDLERS))
