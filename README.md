@@ -183,9 +183,9 @@ the defect and its upstream issue rather than reporting an unverifiable claim:
 - a group-restricted bug's `bug links` read, which finding
   [D12](docs/bzr-findings.md#d12) makes report the bug as absent on a `bzr` older than
   v0.10.0;
-- a bug that declares `estimated_hours` and reads back with no `estimated_time`, which
-  finding [D8](docs/bzr-findings.md#d8) causes by reading anonymously. A `bzr` of v0.11.0 or
-  later returns the field, and `verify` compares it;
+- a bug that declares or logs hours and reads back with no `estimated_time` or
+  `remaining_time`, which finding [D8](docs/bzr-findings.md#d8) causes by reading anonymously. A
+  `bzr` of v0.11.0 or later returns both fields, and `verify` compares them;
 - a declared private comment missing from the insider's `comment list` reply, which finding D8
   also causes. A `bzr` of v0.11.0 or later returns it.
 
@@ -194,8 +194,8 @@ retires it. The smoke scenario declares one of each, so it needs a `bzr` that ca
 [bzr#719](https://github.com/randomparity/bzr/issues/719) fix and authenticates its reads.
 v0.11.0, the revision CI builds, does both; a build that does not stops `verify` here.
 
-`verify` can notice an anonymous read only through data the scenario declares: an
-`estimated_hours`, a private comment or a private attachment. A restricted bug shows one on some
+`verify` can notice an anonymous read only through data the scenario declares: declared or
+logged hours, a private comment or a private attachment. A restricted bug shows one on some
 `bzr` revisions only. A scenario that declares none of these can pass silently on a `bzr` that
 reads anonymously.
 
@@ -309,9 +309,9 @@ changes, and v0.10.0 is the first release that has them all:
 
 - a component's `default_assignee` reads back as Bugzilla stored it, so provisioning can confirm
   what it wrote. Finding [D6](docs/bzr-findings.md#d6), fixed in v0.9.0;
-- `bug view` returns `groups` and `estimated_time`. Finding [D3](docs/bzr-findings.md#d3),
-  fixed in v0.9.0;
-- reads authenticate, so Bugzilla does not withhold the declared estimate. Finding
+- `bug view` returns `groups`, `estimated_time` and `remaining_time`. Finding
+  [D3](docs/bzr-findings.md#d3), fixed in v0.9.0;
+- reads authenticate, so Bugzilla does not withhold the declared hours. Finding
   [D8](docs/bzr-findings.md#d8), fixed in v0.10.0;
 - `bug links` reads a group-restricted bug. Finding [D12](docs/bzr-findings.md#d12), fixed in
   v0.10.0;
@@ -323,9 +323,8 @@ v0.11.0 declares output schema `3.0.10`. Nothing here reads that number.
 absorbing it. The script prints the `bzr` revision as its first line because the same scenario
 can pass or fail on that revision alone.
 
-A passing run reports 0 divergences and three unverifiable claims: `cart-double-charge`'s
-`remaining_hours` (PR #23) and the work-time hours on the two bugs that log any (issue #22).
-Every other declared value on all 20 bugs is asserted.
+A passing run reports 70 checks, 0 divergences and 0 unverifiable: every declared value on all 20
+bugs is asserted.
 
 The live tier proves both that the parts compose and that the state they leave behind is
 the one the scenario declares.

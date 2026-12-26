@@ -3,12 +3,12 @@
 ## Problem
 
 `verify` waives logged and remaining hours, and replay retries every update that declares
-`estimated_hours`. `bzr` v0.11.0 (`5137b98f`) reads them all back. Live probes:
+`estimated_hours`. `bzr` v0.11.0 (`5137b98f`) reads them back. Live probes:
 
 - Rows: `work_time` `""` to `2.50`, `estimated_time` `8.00` to `10.5`, `remaining_time` `8.00`
   to `5.5`. One subtraction gave `0.0100000000093132`.
 - Bugzilla joins one actor's same-second rows for a field, in no fixed order: `0.00 10.50` to
-  `12 0`. Nine quick logs read back as two rows holding all nine.
+  `12 0`. Nine quick logs read back as two rows with all nine.
 - Logging lowers the remaining time, to 0 at least. Closing a bug, changing its closed status
   or first marking it a duplicate zeroes it, over a value in the same update. Creation writes no row
   and copies a non-zero estimate to it.
