@@ -432,8 +432,8 @@ class BugUpdateHandler(ActionHandler):
                         f"bzr's --{field} carries conflicts_with = \"dupe_of\", "
                         "deliberately (finding G5)")
         # set_bug_status in Bugzilla/Bug.pm zeroes remaining_time after the same update set it.
-        # set_dup_id reaches it on a first marking. Neither runs for a state the bug already
-        # holds, but one event does not show that, so such an update is refused too.
+        # set_dup_id reaches it on a first marking. Neither resets the time for a state the bug
+        # already holds, but one event does not show that, so such an update is refused too.
         remaining = values.get("remaining_hours")
         if (remaining is not None and float(remaining) != 0
                 and ("duplicate_of" in values or values.get("status") in CLOSED_STATUSES)):
