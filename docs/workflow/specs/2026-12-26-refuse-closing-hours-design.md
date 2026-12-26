@@ -44,8 +44,8 @@ tracking a bug's earlier state in the replay checks (owner: none).
 
 - focused-test, criteria 1 and 2: `tests/test_replay.py`, `SupportedPayloadTest`; red: nothing is
   raised.
-- focused-test, criterion 3: `tests/test_verify_expected.py`, the remaining-hours fold cases, with
-  a zero declared on closing; red: a controlled fault that drops the final reset.
+- focused-test, criterion 3: `tests/test_verify_expected.py`, the remaining-hours fold cases; red:
+  a controlled fault that drops the final reset fails the ones that close without declaring hours.
 - task-test-not-applicable, criterion 4: only a reader can judge the prose.
 - Live: Bugzilla stores 0 for such an update sent through `bzr` directly; replay refuses a scratch
   scenario that declares it, with nothing written; then `make smoke`.
