@@ -36,6 +36,13 @@ from .expected import (
 from .observed import LINKS_MAX_DEPTH, LINKS_MAX_NODES, VIEW_FIELDS, ServerReader
 
 
+# Finding D8, the ending each refusal below shares when a declared value is missing from a
+# read that answered 200.
+ANONYMOUS_READ = (
+    "A bzr without the bzr#713 fix reads without authenticating, so the reader's own key is "
+    "not applied (finding D8). Verify with bzr v0.11.0 or later, the revision this repository "
+    "has checked")
+
 # Finding D12 (bzr#719), printed when a group restriction is why a links read was refused.
 # Worded so a reader learns the cause and which bzr fixes it, because ServerReader's own
 # message blames the journal for naming a bug the fixture does not hold -- the opposite of
@@ -162,10 +169,9 @@ def check_hours_readable(bug: ExpectedBug, observed: Mapping[str, object]) -> No
     `bug history` for the same callers, and each bug whose fold expects such a row expects one of
     these fields, so the later history read by the same actor needs no check of its own. The
     check reaches only a bug with hours, so an anonymous read of a scenario declaring none can pass
-    silently. Three other checks notice one through other data: check_attachments reports a
-    declared private attachment as a divergence, check_comment_transport refuses a missing
-    declared private comment, and `Verifier._links` refuses a restricted bug's links read on
-    a bzr older than v0.10.0.
+    silently. Three other checks notice one through other data: check_comment_transport and
+    check_attachment_transport refuse a missing declared private comment or attachment, and
+    `Verifier._links` refuses a restricted bug's links read on a bzr older than v0.10.0.
     """
     for key in (ESTIMATE_KEY, REMAINING_KEY):
         if key in bug.scalars and observed.get(key) is None:
@@ -173,9 +179,7 @@ def check_hours_readable(bug: ExpectedBug, observed: Mapping[str, object]) -> No
                 f"bug {bug.alias!r} should hold {key} {bug.scalars[key]}, from events "
                 "journalled as written, but `bzr bug view` returned no value for it. Bugzilla "
                 "withholds that field, while still answering 200, from a caller outside "
-                "timetrackinggroup ('editbugs' here). A bzr without the bzr#713 fix reads "
-                "without authenticating, so the reader's own key is not applied (finding D8). "
-                "Verify with bzr v0.11.0 or later, the revision this repository has checked")
+                f"timetrackinggroup ('editbugs' here). {ANONYMOUS_READ}")
 
 
 def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> None:
@@ -195,10 +199,24 @@ def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> Non
                 f"bug {alias!r} declares private comment [{comment.marker}], journalled as "
                 "written, but `bzr comment list` did not return it to the insider. Bugzilla "
                 "withholds a private comment, while still answering 200, from a caller "
-                f"outside the {INSIDER_GROUP!r} group. A bzr without the bzr#713 fix reads "
-                "without authenticating, so the reader's own key is not applied (finding "
-                "D8). Verify with bzr v0.11.0 or later, the revision this repository has "
-                "checked")
+                f"outside the {INSIDER_GROUP!r} group. {ANONYMOUS_READ}")
+
+
+def check_attachment_transport(bug: ExpectedBug, attachments: list) -> None:
+    """The same refusal for a declared private attachment missing from the insider's read.
+
+    A missing public attachment, and one listed more than once, are left for
+    `check_attachments` to report as divergences.
+    """
+    text = "".join(str(entry.get("summary", "")) for entry in attachments)
+    for attachment in bug.attachments:
+        if attachment.private and f"[{attachment.marker}]" not in text:
+            raise VerifyError(
+                f"bug {bug.alias!r} declares private attachment {attachment.alias!r} "
+                f"[{attachment.marker}], journalled as written, but `bzr attachment list` did "
+                "not return it to the insider. Bugzilla withholds a private attachment, while "
+                f"still answering 200, from a caller outside the {INSIDER_GROUP!r} group. "
+                f"{ANONYMOUS_READ}")
 
 
 class Verifier:
@@ -365,7 +383,11 @@ class Verifier:
             findings += check_visibility(bug, outsider.comments(bug_id))
             executed += 1
         if bug.attachments:
+            attachments = reader.attachments(bug_id)
+            # Without an insider the reader was never entitled to a private attachment.
+            if self._expected.insider is not None:
+                check_attachment_transport(bug, attachments)
             findings += check_attachments(
-                bug, reader.attachments(bug_id), emails, reader.attachment_bytes)
+                bug, attachments, emails, reader.attachment_bytes)
             executed += 1
         return findings, executed
