@@ -21,11 +21,10 @@ Declare each payload in `scenarios/smoke`, on a bug that carries no other claim 
 
 - The scenario stays at 20 bugs and grows from 48 to 52 events. The four new events go before
   `restrict-refund-rounding`, which stays last and keeps its discarded reply.
-- `inv-pdf-blank` gains a milestone on its create, so that clearing it changes something.
 - Estimate and remaining time go on separate bugs: Bugzilla overwrites one with the other.
 - One offline test names the payloads, so that removing one fails without a server.
-- Counts and the pinned digest follow: `README.md`, the header of `tests/smoke_scenario.sh`,
-  `tests/test_smoke_scenario.py`.
+- Counts, the digest, the flag lists in `tests/test_verify_expected.py` and `README.md`'s list of
+  needed `bzr` changes follow.
 
 A clean extension; no ownership changes and nothing under `src/`. Excluded: scenario format
 changes, `scenarios/canonical`, new verifier checks.
@@ -40,21 +39,22 @@ changes, `scenarios/canonical`, new verifier checks.
 3. **Accepted:** a journal written against the old digest no longer loads; reset and replay.
    A denied hyphenated flag and one without a requestee stay uncovered; the issue asks for one
    request and one clear.
-4. **Covered elsewhere:** the runbook's figures (issue #107).
+4. **Covered elsewhere:** none.
 
 ## Success
 
 1. `scenarios/smoke` declares the seven table rows, with 20 bugs.
 2. `make smoke` at `bzr` v0.11.0 on a fresh fixture reports 0 divergences, 0 unverifiable and one
    reconciled event.
-3. A `bzr` that drops `--field-json` fails the smoke run.
+3. A `bzr` that drops `--field-json` from `bug create` fails `verify` on the three new creates.
+   Dropping it everywhere would also fail the old scenario, so it would prove nothing.
 4. The published counts and the digest match.
 
 ## Validation
 
 - focused-test, criteria 1 and 4 (digest): `tests/test_smoke_scenario.py`; red: the payload test
-  finds none and the digest differs; green: `python -m unittest tests.test_smoke_scenario`.
-- focused-test, criteria 2 and 3: `make smoke` live; red: through an uncommitted wrapper that
-  drops `--field-json`; green: the real `bzr`.
+  finds none and the digest differs; green: `make test`.
+- focused-test, criteria 2 and 3: `make smoke` live; red: an uncommitted wrapper that drops
+  the option from creates; green: the real `bzr`.
 - task-test-not-applicable, criterion 4 (prose counts): only a reader compares `README.md` with
-  the live run's output.
+  the runs' output.
