@@ -17,7 +17,7 @@ comment, an estimate or a remaining time missing for the same reason, `verify` s
 - The two sentences about D8 and the `bzr` to use, already in two messages, become one constant that
   the three messages share.
 - `check_attachments` does not change.
-- ADR 0015 gets a dated amendment. Finding D8, the list of refusing reads in `README.md` and the
+- ADR 0015 gets a dated amendment. Finding D8, the section on refusing reads in `README.md` and the
   docstring of `check_hours_readable` are corrected.
 - No ownership moves; this extends the existing pattern.
 
