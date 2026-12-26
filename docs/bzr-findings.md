@@ -17,7 +17,8 @@ Each entry starts with a **Last reproduced** line: the revision its behaviour wa
 at, whether that was observed or read, and what a run at v0.11.0 (`5137b98f`) showed. "The
 v0.11.0 run" there means one run on 2026-12-24: Bugzilla 5.2+ on a fresh fixture, x86_64
 Linux, `scenarios/smoke` provisioned and replayed, then each finding probed by hand. That run
-did not use `--field` or `--field-json`; trying them is issue #85.
+did not use `--field` or `--field-json`. "The issue #85 run" means a second one, on 2026-12-25 at
+the same revision and platform on a fresh fixture, which tried both and a hyphenated flag type.
 
 The rest of an entry describes the finding as it was found. Its source citations are against
 `randomparity/bzr` at `b80303b7` unless it names another revision, and a dated measurement
@@ -35,10 +36,10 @@ and what that does to this repository.
 | [D3](#d3) | defect, **fixed** | `bug view` omitted `groups`, `estimated_time` and `remaining_time` that Bugzilla returns | [bzr#641](https://github.com/randomparity/bzr/issues/641), fixed in v0.9.0 |
 | [D4](#d4) | defect (unverified) | `bug create --from-json` `alias` silently no-ops where aliases are disabled; the round trip works here | hold: unverified |
 | [D5](#d5) | defect, **fixed** | `rep_platform` was the wrong wire name; the field is `platform` | [bzr#621](https://github.com/randomparity/bzr/issues/621), fixed in v0.9.0 |
-| [G1](#g1) | gap | The `bug create --from-json` document has no `estimated_time` / `remaining_time` | — |
-| [G2](#g2) | gap | `bug update` has no `--version` | — |
-| [G3](#g3) | gap | No `--reset-target-milestone`, though `--reset-assigned-to` exists | — |
-| [G4](#g4) | design choice | `cf_*` fields are excluded from the create and update documents; since v0.10.0 `--field` accepts them | — |
+| [G1](#g1) | gap, **closed** by `--field-json` | The `bug create --from-json` document has no `estimated_time` / `remaining_time` | — |
+| [G2](#g2) | gap, **closed** by `--field` | `bug update` has no `--version` | — |
+| [G3](#g3) | gap, **closed** by `--field-json` | No `--reset-target-milestone`, though `--reset-assigned-to` exists | — |
+| [G4](#g4) | design choice | `cf_*` fields are excluded from the create and update documents; since v0.10.0 `--field-json` sets them | — |
 | [G5](#g5) | design choice | `--dupe-of` conflicts with `--status` and `--resolution` | — |
 | [G6](#g6) | gap | `--permissive` is rejected for a single bug ID | — |
 | [G9](#g9) | design choice | `bug create --from-json` silently defaults an omitted `version` to `unspecified` | — |
@@ -51,6 +52,7 @@ and what that does to this repository.
 | [D11](#d11) | defect, **fixed** | The alternate-auth retry was judged by HTTP status alone, so a policy refusal that is also 401 surfaced as `410 "You must log in"` | [bzr#715](https://github.com/randomparity/bzr/issues/715), fixed in v0.10.0 |
 | [D12](#d12) | defect, **fixed** | `bug links` reported a group-restricted bug as not found to a member who can read it through `bug view` | [bzr#719](https://github.com/randomparity/bzr/issues/719), fixed in v0.10.0 |
 | [D13](#d13) | defect | A server failure during sign-in detection is reported as a rejected API key | [bzr#1494](https://github.com/randomparity/bzr/issues/1494), open |
+| [D14](#d14) | defect (help text) | `--flag` help says `name?,!` clears a flag; that form is refused, and `nameX` clears it | not filed |
 
 ## Surface changes up to v0.11.0
 
@@ -62,7 +64,7 @@ entry or this repository mentions. *Read from source, except where marked observ
 | Output schema `2.0.0` at `b80303b7`, `2.0.1` at `63abb94e`, `2.1.0`, then `3.0.0` in v0.9.0, `3.0.8` in v0.10.0 and `3.0.10` in v0.11.0 (the last observed). The major bump is the removal of `rep_platform` ([D5](#d5)). | `f6696714`, v0.9.0 | None. Nothing in `src/` or `scripts/` reads the version, and no code reads `rep_platform`. |
 | `component update` removed, then restored for servers that advertise the `RedHat` extension. Against this fixture it is refused with exit 15 (observed). | removed `3abd56b5`, v0.9.0; restored `055f8dc1`, v0.10.0 | None. The provisioner calls only `component view` and `component create`. |
 | The create document tells an omitted `groups` from an empty one: `[]` is now sent, where it used to be dropped (a dry run at v0.11.0 shows the key). | `7c11fd9e`, v0.9.0 | None. Replay writes `groups` only when the scenario declares at least one. |
-| `--field KEY=VALUE` and `--field-json` on `bug create` and `bug update`. Names `bzr` models, which include those in [G1](#g1) to [G3](#g3), are accepted without a lookup; others, including `cf_*`, are checked against the server's field catalogue. | `a668f7f9`, v0.10.0 | Not used yet. They may reach [G1](#g1) to [G4](#g4); issue #85 owns trying them. |
+| `--field KEY=VALUE` and `--field-json` on `bug create` and `bug update`. Names `bzr` models, which include those in [G1](#g1) to [G3](#g3), are accepted without a lookup; others, including `cf_*`, are checked against the server's field catalogue. | `a668f7f9`, v0.10.0 | Replay uses `--field-json` for [G1](#g1) to [G4](#g4) (issue #85). |
 | `bug update --platform`. | `cbf48b93`, v0.9.0 | None. The scenario contract has no platform field. |
 | `bug links` on a missing or unreadable bug exits 4 with API code 101 or 102, not 2 (observed). | `2c138d5a`, v0.10.0 | None. The verifier refuses on either; see [G7](#g7) and [D12](#d12). |
 
@@ -70,9 +72,9 @@ entry or this repository mentions. *Read from source, except where marked observ
 
 ## D1
 
-**Last reproduced:** `b80303b7`, observed. Fixed in v0.9.0. Run at v0.11.0 against a server
-with no such flag type: the name now reaches Bugzilla, which answers that it does not exist.
-Setting a hyphenated flag type that does exist has not been tried.
+**Last reproduced:** `b80303b7`, observed. Fixed in v0.9.0. In the issue #85 run at v0.11.0, a
+declared `needs-info` flag type was requested with and without a requestee, granted, denied and
+cleared. Each value read back as sent.
 
 **A flag type name containing `-`, `+`, `?` or `X` could not be addressed.** *Observed against
 the running fixture by `make replay-smoke` (Bugzilla 5.2+, bzr `b80303b7`): `--flag=needs-info?`
@@ -100,10 +102,9 @@ ancestor of `63abb94e` and first released in v0.9.0. The exit 7 above therefore 
 "There is no flagtype named 'needs-info'", which is Bugzilla's answer for a name it received
 whole.
 
-**What the fixture does.** Still refuses the payload as a precondition, before any mutation,
-naming this entry. Issue #85 owns dropping the refusal, once a declared hyphenated flag type
-has been set live. `tests/replay_smoke.sh` probes the live behaviour and prints the exit code
-and message for transcription here.
+**What the fixture does.** Sends the flag. The refusal that named this entry was dropped by issue
+#85. `tests/replay_smoke.sh` still probes an undeclared `needs-info` and prints the exit code and
+message.
 
 ## G7
 
@@ -284,7 +285,7 @@ marker in the description.
 ## G1
 
 **Last reproduced:** v0.11.0, observed: a create document carrying either field exits 7 with
-"unknown field", before any request.
+"unknown field", before any request. `--field-json` beside the document sets them (below).
 
 **The `bug create --from-json` document has no `estimated_time` or `remaining_time`.**
 
@@ -293,17 +294,28 @@ declares neither, so a document carrying them is rejected outright. Bugzilla's `
 accepts both, and `bzr bug update` offers `--estimated-time` and `--remaining-time`, so the
 capability was missing only from the path that would set it at creation time.
 
-Since v0.10.0 `bug create` also takes `--field` and `--field-json`, and
-`src/types/bug/fields.rs` lists both names among those it accepts. So the values may now be
-expressible beside the document. *Read, not run;* issue #85 owns trying it.
+**Closed since v0.10.0.** `bug create` also takes `--field` and `--field-json`, and
+`src/types/bug/fields.rs` lists both names among those it accepts. In the issue #85 run,
+`--from-json` with `--field-json` stored a declared estimate, and a declared remaining time with
+no estimate, in one request.
 
-**What the fixture does.** Refuses the payload as a precondition, naming this entry, until #85
-settles that.
+Two limits are Bugzilla's, not `bzr`'s:
+
+- A new bug's remaining time is set to its estimate whenever the estimate is not zero
+  (`Bugzilla/Bug.pm:870-871`). Estimate 8.5 with remaining 6 exited 0 and stored 8.5 for both.
+  The same create over raw REST did the same.
+- An actor outside `timetrackinggroup` gets a bug with an estimate of 0 and exit 0, not an error.
+  This fixture sets that group to `editbugs`, which every account it creates is in.
+
+**What the fixture does.** Sends both. It refuses a declared remaining time that a different
+estimate would overwrite, naming Bugzilla. `verify` compares the estimate, and reports the
+remaining time as unverifiable, as it does for an update.
 
 ## G2
 
 **Last reproduced:** v0.11.0, observed: `bug update 1 --version=v1` exits 2 with "unexpected
-argument", and an update document carrying `version` exits 7 with "unknown field".
+argument", and an update document carrying `version` exits 7 with "unknown field". `--field` and
+`--field-json` set it (below).
 
 **`bug update` has no `--version`.**
 
@@ -311,50 +323,63 @@ argument", and an update document carrying `version` exits 7 with "unknown field
 while Bugzilla's `Bug.update` accepts `version`. At `b80303b7` a bug's version could be set at
 creation and never changed thereafter.
 
-Since v0.10.0 `bug update --field version=…` may do it: `version` is among the names
-`src/types/bug/fields.rs` lists. *Read, not run;* issue #85 owns trying it.
+**Closed since v0.10.0.** `version` is among the names `src/types/bug/fields.rs` lists for
+`--field`. In the issue #85 run `bug update --field=version=v2` stored the new version, with a
+history row. A name the product does not have exits 4 with `api_code` 51. A null or empty version
+exits 4 with `api_code` 50: Bugzilla requires one.
 
-**What the fixture does.** Refuses a declared `version` on `bug.update`, naming this entry,
-until #85 settles that.
+**What the fixture does.** Sends a declared `version` in `--field-json`. A null one is refused,
+naming Bugzilla's rule. `verify` compares the version and its history row.
 
 ## G3
 
 **Last reproduced:** v0.11.0, observed: `--reset-target-milestone` exits 2 with "unexpected
 argument", and an update document with `"target_milestone": null` exits 7 with "no fields to
-update".
+update". The same null in `--field-json` works (below).
 
 **No `--reset-target-milestone`, though the reset pattern exists.**
 
 `UpdateArgs` offers `--reset-assigned-to` and `--reset-qa-contact` but no equivalent for the
 target milestone, so a milestone can be set and changed but not cleared that way.
 
-Since v0.10.0 `--field target_milestone=` sends an empty string, which `bzr` documents as
-clearing a field. Whether Bugzilla accepts an empty milestone has not been checked; issue #85
-covers it.
+**Closed since v0.10.0, by one of two forms.** Both were run for issue #85:
 
-**What the fixture does.** Refuses a declared null `milestone` on `bug.update`, naming this
-entry.
+| Command | Result |
+|---|---|
+| `bug update --field-json` with `{"target_milestone": null}` | exit 0; the bug holds `---`, with a history row |
+| `bug update --field=target_milestone=` | exit 4, `api_code` 50, "You must select/enter a milestone" |
+
+The second is Bugzilla's answer. It takes a null as the product's default milestone, which is
+`---` here, and refuses an empty string (`_check_target_milestone` in `Bugzilla/Bug.pm`). So the
+empty value that `bzr` documents as clearing a field does not clear this one.
+
+**What the fixture does.** Sends a declared null `milestone` as a null in `--field-json`. `verify`
+expects `---`.
 
 ## G4
 
-**Last reproduced:** v0.11.0, observed for the create document, which exits 7 with "unknown
-field" for `cf_risk`. The `--field` route added in v0.10.0 was read, not run.
+**Last reproduced:** v0.11.0, observed: the create document exits 7 with "unknown field" for
+`cf_risk`. `--field-json` sets it on create and on update (below).
 
 **`cf_*` fields are excluded from the create and update documents by design.**
 
 At `b80303b7` `JsonCreateBug`'s doc comment states that `deny_unknown_fields` "keeps
 undesigned `cf_*` custom-field writes (issue #283) out of this path". This is a deliberate
-choice upstream, not a defect, and it is the one gap epic #1 already authorizes a workaround
-for: a single stock-REST route for per-bug custom-field assignment.
+choice upstream, not a defect. Epic #1 authorized a workaround for it, a single stock-REST route
+for per-bug custom-field assignment.
 
 The documents still exclude them, but the commands no longer do. `a668f7f9` (v0.10.0) added
 `--field` and `--field-json` to `bug create` and `bug update` for `cf_*` fields, checked
-against the server's own field catalogue (`bzr` ADR 0053). If that works against this fixture,
-the authorized REST route is no longer needed. Issue #85 owns finding out.
+against the server's own field catalogue (`bzr` ADR 0053). In the issue #85 run `--field-json`
+set text, single-select and multi-select fields on create and on update, changed them, and cleared
+the text and multi-select ones. Text came back the same as when raw REST wrote it. A field name
+the server does not have exits 7 before the write; an unknown option exits 4 with `api_code` 51.
 
-**What the fixture does.** Routes `bug.custom-field-set` through that authorized REST call,
-and refuses `custom_fields` inside a `bug.create` payload so each event stays one observable
-mutation.
+`--field-json` is needed rather than `--field`, which sends every value as a string and so cannot
+send a multi-select list.
+
+**What the fixture does.** Sends custom fields through `bzr`, both for `bug.custom-field-set` and
+inside a `bug.create`. The REST route is gone (issue #85).
 
 ## G5
 
@@ -640,9 +665,9 @@ Observed on `scenarios/smoke/` bug 12 (`inv-tax-mismatch`), `bzr --json bug hist
 Comment 31 is the `worktime-inv-tax` comment, posted by the same actor in the same second
 through a different call — confirmed by `bzr --json comment list 12`, where id 31 at
 `2026-09-02T14:20:03Z` by `triager@example.test` carries the
-`[bzr-live:smoke:worktime-inv-tax]` marker. The custom-field write is a stock-REST `PUT`
-that posts no comment at all, so the correct `comment_id` for both rows is null. The three
-earlier records on the same bug correlate correctly to null.
+`[bzr-live:smoke:worktime-inv-tax]` marker. The custom-field write was a stock-REST `PUT`
+(replay uses `bzr` for it since issue #85) that posts no comment at all, so the correct
+`comment_id` for both rows is null. The three earlier records on the same bug correlate correctly to null.
 
 The correlation key is `who` plus a second-resolution timestamp, which is not unique: a
 comment and any other change by one actor in the same second collide, and how often that happens is a
@@ -1132,3 +1157,24 @@ on the operator's authorization.
 message in the table (`_key_rejected` in `src/bzr_live/provision/adapters.py`, issue #132). That
 message also covers the second and third rows, so the advice first asks the user to check the URL,
 the admin email and `make doctor`.
+
+## D14
+
+**Last reproduced:** v0.11.0, observed in the issue #85 run.
+
+**The `--flag` help names a clearing form that `bzr` refuses.** `bzr bug update --help` says
+"`name?,!` to clear an existing flag". `bzr bug update --flag='needs-info?,!' 1` exits 7 with
+`invalid flag 'needs-info?,!': requestee must be in parentheses`. `--flag=needs-infoX` clears the
+flag, and the help does not mention `X`.
+
+**Mechanism, read at `5137b98f`.** `parse_flags` (`src/commands/runtime/input/flags.rs`) accepts
+`name[+-?X](requestee)`, with `X` to clear. The help text for `bug update`
+(`src/cli/bug/update.rs:17`, `:205`) and for three attachment flags
+(`src/cli/attachment.rs:78`, `:136`, `:303`) gives `?,!` instead. The attachment commands were not
+run.
+
+**Class: defect,** in the help text. Nothing is written, so no data is at risk.
+
+**Upstream.** Not filed.
+
+**What the fixture does.** Nothing: replay renders a cleared flag as `X`.

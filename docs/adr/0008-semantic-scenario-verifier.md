@@ -134,6 +134,12 @@ see it. A later `cc` declaration on the target does not expect them as an additi
 is in a group, `verify` does not work out who can see it: a `cc` change that names the reporter is
 reported `unverifiable`, and the final CC list is still asserted.
 
+**Amended 2026-12-25 (issue #85): the values replay can now send are folded.** Custom fields
+declared on `bug.create` are asserted, with no history row expected, because Bugzilla writes none
+at creation. A `version` update is asserted with its history row, but its order is not proven by
+chain-linking. A cleared milestone is asserted as `---`. `remaining_hours` on `bug.create` is
+reported `unverifiable`, on the same ground as on `bug.update`.
+
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
 and both drop a chartered assertion. So a waiver carries the revision it was observed at,

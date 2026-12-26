@@ -305,7 +305,7 @@ script as a named failure on stderr, whatever status bash handed it.
 runs `make smoke` with it on x86_64 Linux. No arm64 run at that revision is recorded.
 
 Use v0.11.0 or later, and treat anything older as untested. The scenario needs these `bzr`
-fixes, and v0.10.0 is the first release that has them all:
+changes, and v0.10.0 is the first release that has them all:
 
 - a component's `default_assignee` reads back as Bugzilla stored it, so provisioning can confirm
   what it wrote. Finding [D6](docs/bzr-findings.md#d6), fixed in v0.9.0;
@@ -314,6 +314,8 @@ fixes, and v0.10.0 is the first release that has them all:
 - reads authenticate, so Bugzilla does not withhold the declared estimate. Finding
   [D8](docs/bzr-findings.md#d8), fixed in v0.10.0;
 - `bug links` reads a group-restricted bug. Finding [D12](docs/bzr-findings.md#d12), fixed in
+  v0.10.0;
+- `bug update --field-json` sets custom fields. Finding [G4](docs/bzr-findings.md#g4), added in
   v0.10.0.
 
 v0.11.0 declares output schema `3.0.10`. Nothing here reads that number.

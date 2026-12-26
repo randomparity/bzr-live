@@ -33,6 +33,9 @@ directory; the admin key lives beside that directory as `<state-root>/admin.key`
 since a scenario actor may legally be named `admin`. An existing key file is reused,
 and keys never appear in ordinary output.
 
+**Amended 2026-12-25 (issue #85): two boundaries, not three.** The stock-REST route is removed.
+`bzr bug update --field-json` assigns custom fields, and replay calls it (finding G4).
+
 ## Consequences
 
 - An identical rerun is a verified no-op, and a partial run converges on rerun at
