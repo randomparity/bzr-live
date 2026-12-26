@@ -231,28 +231,27 @@ rm -rf -- state "$(pwd -P)-checkpoints"
 ## Observed durations
 
 One run of every block from [First run](#first-run) through [Boundaries](#boundaries), in order,
-in one zsh 5.9 session, on 2026-12-24, with `bzr` 0.11.0 (`5137b98f`) and scenario digest
+from one bash script on port 18107, on 2026-12-25, with this repository at `f9a1f03a`, `bzr` 0.11.0
+(`5137b98f`) and scenario digest
 `a5ff96b8fadbdd04f75030c302c002a446bb822e0eed8c8a6296a44529373a39`. The host: x86_64 Linux
 (Fedora 44), Intel Xeon w7-2495X with 48 logical CPUs, 251 GiB of memory, Docker 29.9.0, uv
-0.12.19, the checkout and `state/` on btrfs. Expect other times on other hosts.
+0.12.19, the checkout and `state/` on btrfs. Other fixtures ran on the host for part of the time.
+Expect other times on other hosts.
 
-`make up` took 47 s with most image layers already cached, and `provision` 5 m 41 s. The whole
-run took 2 h 4 min.
+`make up` took 35 s with most image layers already cached, and `provision` 6 m 29 s. The whole
+run took 2 h 7 min.
 
 | | Intake | Active triage | Release-blocker analysis | Post-release cleanup |
 | --- | --- | --- | --- | --- |
-| `replay` or `resume` | 11 m 4 s | 10 m 59 s | 13 m 9 s | 6 m 27 s |
-| `verify` | 9 m 58 s | 14 m 27 s | 18 m 2 s | 17 m 19 s |
-| checkpoint save | 44 s | 55 s | 38 s | 42 s |
-| checkpoint restore | 34 s | 41 s | 36 s | 36 s |
+| `replay` or `resume` | 12 m 48 s | 10 m 51 s | 11 m 11 s | 6 m 12 s |
+| `verify` | 11 m 28 s | 16 m 10 s | 17 m 49 s | 18 m 15 s |
+| checkpoint save | 42 s | 38 s | 39 s | 36 s |
+| checkpoint restore | 37 s | 30 s | 33 s | 32 s |
 | checks | 722 | 998 | 1,130 | 1,174 |
 | divergences | 0 | 0 | 0 | 0 |
-| unverifiable | 0 | 30 | 68 | 68 |
+| unverifiable | 0 | 0 | 0 | 0 |
 
-This run predates issues #59 and #104, which made `verify` assert estimates, remaining hours and
-logged hours instead of counting them as unverifiable. A later run should show the same checks and
-divergences, and 0 unverifiable at each boundary. Those figures are computed from the scenario with
-no fixture running; the run has not been repeated.
+The second `verify` at Intake, after its restore, took 10 m 21 s and reported the same counts.
 
 ## Not run: arm64 macOS
 

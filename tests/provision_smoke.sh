@@ -82,25 +82,16 @@ grep -q 'low' <<<"$values" || {
   exit 1
 }
 # The text field's definition must also reach bzr (criterion 5). Bugzilla omits
-# `values` for freetext fields. At v0.11.0 bzr defaults it to empty
-# (FieldDefinition::values, src/client/resources/field.rs); before cd71e173, first
-# released in v0.9.0, the model required it, so field list exited 8 (deserialize)
-# while the error body itself carried the server's definition — proof the
-# definition is exposed to bzr's transport. Accept success, or exactly that older
-# limitation: exit 8 (bzr's
-# deserialize code; usage/API/network/auth errors exit 2/4/5/9) naming our
-# field. Anything else fails the criterion.
+# `values` for freetext fields, which bzr reads as empty.
 notes_out=$(BZR_LIVE_API_KEY=$key "$BZR" --json \
   --server-url "$BASE_URL" \
   --server-api-key-env BZR_LIVE_API_KEY \
   --server-email "$ADMIN_EMAIL" \
-  field list cf_q4_notes 2>&1) && notes_ok=0 || notes_ok=$?
-if [[ $notes_ok -ne 0 ]] \
-    && { [[ $notes_ok -ne 8 ]] || ! grep -q 'cf_q4_notes' <<<"$notes_out"; }; then
+  field list cf_q4_notes 2>&1) || {
   echo "smoke failed: cf_q4_notes definition not observable through bzr" >&2
   echo "$notes_out" >&2
   exit 1
-fi
+}
 
 COMPLETED=1
 echo "provision smoke: OK"
