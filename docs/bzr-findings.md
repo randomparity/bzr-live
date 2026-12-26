@@ -52,7 +52,7 @@ and what that does to this repository.
 | [D11](#d11) | defect, **fixed** | The alternate-auth retry was judged by HTTP status alone, so a policy refusal that is also 401 surfaced as `410 "You must log in"` | [bzr#715](https://github.com/randomparity/bzr/issues/715), fixed in v0.10.0 |
 | [D12](#d12) | defect, **fixed** | `bug links` reported a group-restricted bug as not found to a member who can read it through `bug view` | [bzr#719](https://github.com/randomparity/bzr/issues/719), fixed in v0.10.0 |
 | [D13](#d13) | defect | A server failure during sign-in detection is reported as a rejected API key | [bzr#1494](https://github.com/randomparity/bzr/issues/1494), open |
-| [D14](#d14) | defect (help text) | `--flag` help says `name?,!` clears a flag; that form is refused, and `nameX` clears it | not filed |
+| [D14](#d14) | defect (help text), **fixed** | `--flag` help said `name?,!` clears a flag; that form is refused, and `nameX` clears it | fixed after v0.11.0 by [bzr PR #1174](https://github.com/randomparity/bzr/pull/1174) |
 
 ## Surface changes up to v0.11.0
 
@@ -1160,7 +1160,8 @@ the admin email and `make doctor`.
 
 ## D14
 
-**Last reproduced:** v0.11.0, observed in the issue #85 run.
+**Last reproduced:** v0.11.0, observed in the issue #85 run. Fixed after v0.11.0, in no release yet
+(checked 2026-12-25).
 
 **The `--flag` help names a clearing form that `bzr` refuses.** `bzr bug update --help` says
 "`name?,!` to clear an existing flag". `bzr bug update --flag='needs-info?,!' 1` exits 7 with
@@ -1175,6 +1176,7 @@ run.
 
 **Class: defect,** in the help text. Nothing is written, so no data is at risk.
 
-**Upstream.** Not filed.
+**Upstream. Fixed.** [bzr PR #1174](https://github.com/randomparity/bzr/pull/1174) (`3edfc0ad`,
+2026-12-04) changed all five places to `nameX`. Read from the diff, not run. No issue was filed.
 
 **What the fixture does.** Nothing: replay renders a cleared flag as `X`.
