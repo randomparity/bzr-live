@@ -17,6 +17,9 @@ ATTACHMENT_SUMMARY_BYTE_LIMIT = 255
 # (_check_target_milestone in Bugzilla/Bug.pm), and `bug view` returns it.
 DEFAULT_MILESTONE = "---"
 
+# The closed statuses among Bugzilla's stock five; the fixture adds none.
+CLOSED_STATUSES = frozenset({"RESOLVED", "VERIFIED"})
+
 # Grounds for the refusals below, at bzr v0.11.0: JsonCreateBug::into_params
 # (src/commands/bug/create_json.rs) defaults an omitted version to "unspecified";
 # UpdateArgs::status and ::resolution (src/cli/bug/update.rs) both carry
@@ -428,6 +431,16 @@ class BugUpdateHandler(ActionHandler):
                         event, field,
                         f"bzr's --{field} carries conflicts_with = \"dupe_of\", "
                         "deliberately (finding G5)")
+        # set_bug_status in Bugzilla/Bug.pm zeroes remaining_time after the same update set it.
+        # set_dup_id reaches it on a first marking. Neither runs for a state the bug already
+        # holds, but one event does not show that, so such an update is refused too.
+        remaining = values.get("remaining_hours")
+        if (remaining is not None and float(remaining) != 0
+                and ("duplicate_of" in values or values.get("status") in CLOSED_STATUSES)):
+            raise _unsupported(
+                event, "remaining_hours",
+                "Bugzilla's set_bug_status sets the remaining time to 0 when a bug closes, so "
+                f"{remaining} would be stored as 0")
 
     def build(self, context: ReplayContext, event: PlannedEvent) -> Invocation:
         values = event.expected_postcondition["values"]

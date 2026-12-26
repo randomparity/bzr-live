@@ -158,6 +158,27 @@ class SupportedPayloadTest(unittest.TestCase):
                     "bug.create", version="1.0", description="",
                     estimated_hours=estimated, remaining_hours=remaining))
 
+    def test_update_rejects_remaining_hours_that_closing_the_bug_discards(self) -> None:
+        for closing in ({"status": "RESOLVED"}, {"status": "VERIFIED"},
+                        {"duplicate_of": Reference("bug", "other")}):
+            with self.subTest(closing), self.assertRaises(ReplayError) as caught:
+                HANDLERS["bug.update"].check_supported(
+                    self._event("bug.update", remaining_hours="0.01", **closing))
+            self.assertIn("'remaining_hours'", str(caught.exception))
+            self.assertIn("0.01 would be stored as 0", str(caught.exception))
+            self.assertIn("Bugzilla", str(caught.exception))
+            self.assertNotIn("(finding ", str(caught.exception))
+
+    def test_update_accepts_remaining_hours_bugzilla_stores_as_declared(self) -> None:
+        closing = ({"status": "RESOLVED"}, {"status": "VERIFIED"},
+                   {"duplicate_of": Reference("bug", "other")})
+        for values in (
+                *({**change, "remaining_hours": zero}
+                  for change in closing for zero in ("0", "0.0", "0.00")),
+                {"remaining_hours": "3"}, {"remaining_hours": "3", "status": "IN_PROGRESS"}):
+            with self.subTest(values):
+                HANDLERS["bug.update"].check_supported(self._event("bug.update", **values))
+
     def test_update_rejects_a_null_version(self) -> None:
         event = self._event("bug.update", version=None)
         with self.assertRaises(ReplayError) as caught:
