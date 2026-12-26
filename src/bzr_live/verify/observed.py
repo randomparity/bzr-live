@@ -23,12 +23,12 @@ LINKS_MAX_DEPTH = 10
 # The explicit field list every bug read requests. Without it `bzr bug view` omits every
 # cf_* field; with it, `bug view 1 --fields id,summary,cf_risk` returns them. Requesting
 # a field bzr does not know costs only a stderr warning, so the list stays declarative.
-# groups and estimated_time need bzr a7f6ab70 or later (PR #646, closing bzr#641; first
+# groups and the two time fields need bzr a7f6ab70 or later (PR #646, closing bzr#641; first
 # released in v0.9.0); below that they warn and are dropped, which is finding D3.
 VIEW_FIELDS = (
     "id", "summary", "status", "resolution", "dupe_of", "product", "component",
     "version", "assigned_to", "keywords", "blocks", "depends_on", "cc",
-    "target_milestone", "flags", "groups", "estimated_time",
+    "target_milestone", "flags", "groups", "estimated_time", "remaining_time",
 )
 
 # Every read below uses bzr's default API mode, which is rest on this fixture (Bugzilla 5.2+), so

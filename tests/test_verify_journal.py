@@ -310,6 +310,7 @@ class ServerReaderTest(_JournalFixture):
     def test_view_fields_carry_the_two_fields_bzr_a7f6ab70_added(self) -> None:
         self.assertIn("groups", VIEW_FIELDS)
         self.assertIn("estimated_time", VIEW_FIELDS)
+        self.assertIn("remaining_time", VIEW_FIELDS)
 
     def test_a_bug_read_requests_the_declared_fields_with_the_key_off_argv(self) -> None:
         reader, run = self._reader([(0, {"id": 41, "summary": "s"}, None)])
@@ -385,7 +386,7 @@ BUG_ID = 41
 # tests/fixtures/replay-scenario would answer it. Composed from the fold rather than read
 # live: this scenario is the unit suite's, and nothing replays it into the fixture. The
 # three shapes that are not the scenario's own text -- component and version as arrays,
-# estimated_time as an f64 -- follow bzr's serializer at v0.11.0, as
+# the hours as an f64 -- follow bzr's serializer at v0.11.0, as
 # tests/test_verify_checks.py records for the live reply it does transcribe.
 BUG_VIEW_41 = {
     "id": BUG_ID,
@@ -406,6 +407,7 @@ BUG_VIEW_41 = {
                "requestee": "reporter@example.test"}],
     "groups": [],
     "estimated_time": 4.0,
+    "remaining_time": 1.75,
     "cf_risk": "high",
 }
 
@@ -417,6 +419,12 @@ HISTORY_41 = [
      "comment_id": None},
     {"when": "2026-09-02T10:00:02Z", "who": "triager@example.test", "field": "cf_risk",
      "old_value": "---", "new_value": "high", "comment_id": None},
+    {"when": "2026-09-02T10:00:01Z", "who": "triager@example.test",
+     "field": "remaining_time", "old_value": "0.00", "new_value": "3", "comment_id": None},
+    {"when": "2026-09-02T10:00:06Z", "who": "triager@example.test",
+     "field": "work_time", "old_value": "", "new_value": "1.25", "comment_id": None},
+    {"when": "2026-09-02T10:00:06Z", "who": "triager@example.test",
+     "field": "remaining_time", "old_value": "3.00", "new_value": "1.75", "comment_id": None},
     {"when": "2026-09-02T10:00:03Z", "who": "triager@example.test",
      "field": "flagtypes.name", "old_value": "",
      "new_value": "review?(reporter@example.test)", "comment_id": None},
@@ -499,10 +507,9 @@ class VerifierRunTest(_JournalFixture):
         self.assertEqual(code, 0)
         # The exact count, not a pattern: a pattern passes for an implementation that
         # skipped the bug entirely, which is the failure the summary exists to expose.
-        # Four unverifiable: the missing insider role, remaining_hours, worktime, and the
-        # attachment description's history.
+        # Two unverifiable: the missing insider role and the attachment description's history.
         self.assertEqual(
-            self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 4 unverifiable")
+            self.out[-1], f"verify: {CHECKS_RUN} checks, 0 divergences, 2 unverifiable")
         # One spawn per executed family and one download; the two skipped families cost none.
         self.assertEqual(len(run.calls), CHECKS_RUN + 1)
         self.assertNotIn("--recursive", " ".join(sum((c["argv"] for c in run.calls), [])))
@@ -531,7 +538,7 @@ class VerifierRunTest(_JournalFixture):
             [f"verify: {FIXTURE}: checkout-race: summary: declared Checkout races when "
              "two carts submit, observed Something else"])
         self.assertEqual(
-            self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 4 unverifiable")
+            self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 2 unverifiable")
 
     def test_wrong_attachment_bytes_diverge_whatever_the_list_reply_carries(self) -> None:
         # An older bzr's list reply can carry `data`; only the download is compared.
@@ -539,7 +546,7 @@ class VerifierRunTest(_JournalFixture):
         code, _run = self._run([*AGREEING[:4], (0, listed, None), (0, b"tampered", None)])
         self.assertEqual(code, 1)
         self.assertEqual(
-            self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 4 unverifiable")
+            self.out[-1], f"verify: {CHECKS_RUN} checks, 1 divergences, 2 unverifiable")
         self.assertEqual(sum("sha256: declared" in line for line in self.out), 1)
 
     def test_the_insider_downloads_a_declared_attachment(self) -> None:
@@ -614,7 +621,7 @@ class VerifierRunTest(_JournalFixture):
         self.assertEqual(verifier.run(), 0)
         self.assertEqual([line for line in self.out if marker in line], [])
         # The visibility family still runs and still proves the outsider cannot see it.
-        self.assertEqual(self.out[-1], "verify: 6 checks, 0 divergences, 4 unverifiable")
+        self.assertEqual(self.out[-1], "verify: 6 checks, 0 divergences, 2 unverifiable")
 
     def _verifier(self, replies):
         """A Verifier over canned replies, returned unrun so the fold can be substituted."""
@@ -654,6 +661,14 @@ class VerifierRunTest(_JournalFixture):
             self.assertIn("bzr#713", message)
             self.assertIn("without authenticating", message)
             self.assertIn("v0.11.0", message)
+
+    def test_an_absent_remaining_time_the_scenario_fixes_is_refused(self) -> None:
+        withheld = {key: value for key, value in BUG_VIEW_41.items()
+                    if key != "remaining_time"}
+        with self.assertRaises(VerifyError) as caught:
+            self._run(self._swap(AGREEING, 0, withheld))
+        self.assertIn("remaining_time", str(caught.exception))
+        self.assertIn("finding D8", str(caught.exception))
 
     def test_an_absent_estimate_nobody_declared_is_not_refused(self) -> None:
         self.assertNotIn(
@@ -777,14 +792,14 @@ class VerifyThroughTest(_JournalFixture):
             self._complete(self._event(name), resolved_ids=ids)
 
     def test_later_events_are_neither_required_nor_expected(self) -> None:
-        self._journal("create-checkout-race", "update-triage")
+        self._journal("create-checkout-race")
         _, _history, links, comments, *_attachments = AGREEING
         # The flag is declared after the cut.
         view = (0, {**BUG_VIEW_41, "flags": []}, None)
-        verifier, run = self._through("update-triage", [view, links, comments])
+        verifier, run = self._through("create-checkout-race", [view, links, comments])
         self.assertEqual(verifier.run(), 0)
-        # view, links, comments: the update changes no value, so no history is read, and the
-        # attachment is declared after the cut.
+        # view, links, comments: Bugzilla writes no history for a creation, so none is read, and
+        # the attachment is declared after the cut.
         self.assertEqual(len(run.calls), 3)
         bug = verifier._expected.bugs["checkout-race"]
         self.assertEqual(bug.attachments, ())
@@ -793,12 +808,13 @@ class VerifyThroughTest(_JournalFixture):
     def test_history_is_read_for_a_change_before_the_cut_only(self) -> None:
         self._journal("create-checkout-race", "update-triage", "comment-triage",
                       "attach-notes", "worktime-triage", "custom-field-triage")
-        risk = [record for record in HISTORY_41 if record["field"] == "cf_risk"]
+        before = [record for record in HISTORY_41
+                  if record["field"] in ("cf_risk", "work_time", "remaining_time")]
         attachment = {
             **ATTACHMENTS_41[0], "is_obsolete": False,
             "summary": ATTACHMENTS_41[0]["summary"].replace("Superseded triage", "Triage")}
         # view, history, links, comments, attachments, download
-        for history, status in ((risk, 0), ([], 1)):
+        for history, status in ((before, 0), (before[1:], 1)):
             with self.subTest(status=status):
                 verifier, run = self._through("custom-field-triage", [
                     (0, {**BUG_VIEW_41, "flags": []}, None), (0, history, None),

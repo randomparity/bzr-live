@@ -4,6 +4,7 @@ import hashlib
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from decimal import Decimal
 from itertools import permutations
 
 from . import Finding
@@ -43,10 +44,10 @@ def _alias(bug_id: object, alias_of: Mapping[int, str]) -> str:
 def _same(declared: str, observed: object) -> bool:
     """A declared scalar against the value `bzr bug view` returns for it.
 
-    Three of the built-ins are not text on the wire (Bug in bzr src/types/bug.rs at
+    Four of the built-ins are not text on the wire (Bug in bzr src/types/bug.rs at
     v0.11.0). `component` and `version` deserialize through
-    `deserialize_optional_string_list` and serialize back as arrays, and `estimated_time`
-    is an f64, so a scenario's "8" arrives as 8.0. Unwrapping a
+    `deserialize_optional_string_list` and serialize back as arrays, and `estimated_time`,
+    like `remaining_time`, is an f64, so a scenario's "8" arrives as 8.0. Unwrapping a
     one-element array and comparing numbers as numbers compares the value the scenario
     declared; a genuinely different value still diverges.
     """
@@ -299,21 +300,29 @@ def _shapes(bug: ExpectedBug) -> dict[str, object]:
 
     `ExpectedChange` fixes one representation per field, so any declared change for a
     field settles how every observed record for it is keyed: a number for a generated-id
-    field, a frozenset for a comma-joined set field, a string otherwise.
+    field, a Decimal for hours, a frozenset for a comma-joined set field, a string otherwise.
     """
     return {change.field: change.value for change in bug.history}
 
 
-def _observed_key(record: Mapping[str, object], shapes: Mapping[str, object]) -> tuple:
+def _observed_keys(record: Mapping[str, object],
+                   shapes: Mapping[str, object]) -> list[tuple]:
+    """One key per write in a record of hours, and one per record of any other field."""
     field = record["field"]
     declared = shapes.get(field, "")
     if isinstance(declared, int):
         # depends_on and blocks carry comma-joined generated ids, so only the attribution
         # is assertable; check_links proves the edge itself.
-        return (record["who"], field)
+        return [(record["who"], field)]
+    if isinstance(declared, Decimal):
+        # Numbers hold no spaces, so a join of same-second rows still shows each one. Bugzilla
+        # subtracts logged hours in floating point: 99999.99 less 99999.98 read back as
+        # 0.0100000000093132, where the column holds 0.01.
+        return [(record["who"], field, round(Decimal(hours), 2))
+                for hours in re.findall(r"-?\d+(?:\.\d+)?", str(record["new_value"]))]
     if isinstance(declared, frozenset):
-        return (record["who"], field, frozenset(str(record["new_value"]).split(", ")))
-    return (record["who"], field, record["new_value"])
+        return [(record["who"], field, frozenset(str(record["new_value"]).split(", ")))]
+    return [(record["who"], field, record["new_value"])]
 
 
 def _declared_key(change: ExpectedChange, who: str) -> tuple:
@@ -382,7 +391,8 @@ def _attribution(bug: ExpectedBug, records: list,
                  emails: Mapping[str, str]) -> list[Finding]:
     """Multiset containment of the declared changes in the observed records."""
     shapes = _shapes(bug)
-    observed = Counter(_observed_key(record, shapes) for record in records)
+    observed = Counter(
+        key for record in records for key in _observed_keys(record, shapes))
     declared: dict[tuple, list[ExpectedChange]] = {}
     for change in bug.history:
         declared.setdefault(_declared_key(change, emails[change.actor]), []).append(change)
@@ -391,7 +401,7 @@ def _attribution(bug: ExpectedBug, records: list,
         who, field = key[:2]
         seen = observed[key]
         if seen < len(changes):
-            joined = _joined(changes, [
+            joined = not isinstance(changes[0].value, Decimal) and _joined(changes, [
                 record for record in records if (record["who"], record["field"]) == (who, field)])
             findings.append(Finding(
                 "unverifiable" if joined else "divergence", bug.alias, field,
@@ -454,7 +464,8 @@ def check_history(bug: ExpectedBug, records: list, observed_fields: Mapping[str,
     records the scenario never declared: the inverse `blocks` edge, the `cc` record
     beside a flag requestee, and the status and resolution a duplicate marking drives.
     Ordering is reconstructed by chain-linking; no assertion compares a `when`. A change found
-    only beside other text, in a record that joins several writes, is unverifiable.
+    only beside other text, in a record that joins several writes, is unverifiable, except for
+    hours, which are read out of the join.
 
     `observed_fields` is the `bug view` reply the field check already read, which supplies
     each chain field's current value as the tail anchor. `emails` projects a declared

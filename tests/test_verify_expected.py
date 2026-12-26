@@ -10,6 +10,7 @@ from bzr_live.verify.expected import (
 
 ROOT = Path(__file__).resolve().parents[1]
 SMOKE = ROOT / "scenarios" / "smoke"
+HOURS = {"estimated_time", "remaining_time", "work_time"}
 GROUPS_UPDATE = ROOT / "tests" / "fixtures" / "verify-groups-update"
 
 
@@ -62,38 +63,78 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         self.assertIn("status", bug.unasserted)
         self.assertIn("resolution", bug.unasserted)
 
-    def test_the_estimate_is_asserted_and_the_other_time_claims_are_not(self) -> None:
-        # Issue #59: bzr v0.11.0 reads estimated_time back. Bugzilla decrements
-        # remaining_time by logged work, so that one still cannot be asserted.
+    def test_hours_are_asserted_with_the_rows_bugzilla_writes(self) -> None:
         bug = self.expected.bugs["cart-double-charge"]
-        self.assertEqual(bug.scalars["estimated_time"], "8")
+        self.assertEqual(self._hours(bug), [
+            ("estimated_time", "8"), ("remaining_time", "6"),
+            ("work_time", "2.5"), ("remaining_time", "3.5")])
+        self.assertEqual({c.actor for c in bug.history if c.field in HOURS}, {"developer"})
         self.assertEqual(
-            {name for name, _ in bug.unverifiable}, {"remaining_hours", "worktime"})
-        # No history row is claimed, although Bugzilla writes one: at bzr v0.11.0 (2026-12-24)
-        # a declared 8 read back as estimated_time "0.00" -> "8".
-        self.assertNotIn("estimated_time", {change.field for change in bug.history})
+            (bug.scalars["estimated_time"], bug.scalars["remaining_time"]), ("8", "3.5"))
+        self.assertEqual(bug.unverifiable, ())
+
+    @staticmethod
+    def _hours(bug):
+        return [(c.field, str(c.value)) for c in bug.history if c.field in HOURS]
+
+    def test_remaining_hours_follow_what_bugzilla_does_to_them(self) -> None:
+        # Each result was read back at bzr v0.11.0 on 2026-12-25 (issue #104), except the
+        # repeated marking, which was run against Bugzilla's own set_all.
+        closed = {"status": "RESOLVED", "resolution": "FIXED"}
+        marked = {"duplicate_of": Reference("bug", "cart-empty-crash")}
+        for name, updates, rows, final in (
+            ("logging more than remains", [{"hours": "7"}], ["0"], "0"),
+            ("logging nothing", [{"hours": "0"}], [], "6"),
+            ("the value it holds", [{"remaining_hours": "6.00"}], [], "6.00"),
+            ("closing beats a declared value", [{**closed, "remaining_hours": "4"}],
+             ["0"], "0"),
+            ("a value set once closed", [closed, {"remaining_hours": "2"}], ["0", "2"], "2"),
+            ("another closed status",
+             [closed, {"remaining_hours": "2"}, {"status": "VERIFIED"}], ["0", "2", "0"], "0"),
+            ("the same closed status",
+             [closed, {"remaining_hours": "2"}, closed], ["0", "2"], "2"),
+            ("an open status", [{"status": "IN_PROGRESS"}], [], "6"),
+            ("a first duplicate marking", [marked], ["0"], "0"),
+            ("a repeated marking", [marked, {"remaining_hours": "5"}, marked],
+             ["0", "5"], "5"),
+        ):
+            with self.subTest(name):
+                bug = self._fold_first_create(updates, remaining_hours="6")
+                self.assertEqual(
+                    [value for field, value in self._hours(bug)
+                     if field == "remaining_time"], rows)
+                self.assertEqual(bug.scalars["remaining_time"], final)
+
+    def test_a_bug_that_declares_no_hours_asserts_none(self) -> None:
+        bug = self._fold_first_create([{"status": "RESOLVED", "resolution": "FIXED"}])
+        self.assertEqual(self._hours(bug), [])
+        self.assertFalse(HOURS & set(bug.scalars))
 
     def _fold_first_create(self, updates=(), **created):
-        """The smoke scenario's first create, redeclared, then updates to that bug."""
+        """The smoke scenario's first create, redeclared, then updates to that bug.
+
+        An update holding `hours` is work logged on it instead.
+        """
         scenario = load_scenario(str(SMOKE))
         create = next(e for e in scenario.events if e.action == "bug.create")
         update = next(e for e in scenario.events if e.action == "bug.update")
+        work = next(e for e in scenario.events if e.action == "bug.worktime")
         postcondition = create.expected_postcondition
         events = [replace(create, expected_postcondition={
             **postcondition, "values": {**postcondition["values"], **created}})]
-        events += [replace(update, expected_postcondition={
-            **update.expected_postcondition, "target": create.creates, "values": values})
-            for values in updates]
+        for values in updates:
+            event = work if "hours" in values else update
+            events.append(replace(event, expected_postcondition={
+                **event.expected_postcondition, "target": create.creates, "values": values}))
+        events.insert(0, next(e for e in scenario.events if e.name == "create-cart-empty-crash"))
         return fold(replace(scenario, events=tuple(events))).bugs[create.creates.name]
 
     def test_an_estimate_declared_on_create_is_asserted(self) -> None:
         bug = self._fold_first_create(estimated_hours="3.5")
         self.assertEqual(bug.scalars["estimated_time"], "3.5")
-        self.assertEqual(bug.unverifiable, ())
-
-    def test_remaining_hours_declared_on_create_are_reported_unverifiable(self) -> None:
-        bug = self._fold_first_create(remaining_hours="6")
-        self.assertEqual([name for name, _ in bug.unverifiable], ["remaining_hours"])
+        # A new bug's remaining time is its estimate, and a creation writes no history row.
+        self.assertEqual(bug.scalars["remaining_time"], "3.5")
+        self.assertEqual(bug.history, ())
 
     def test_custom_fields_declared_on_create_are_asserted_without_history(self) -> None:
         bug = self._fold_first_create(custom_fields=(
@@ -122,8 +163,7 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         self.assertEqual(unset.history, ())
 
     def test_one_bug_declares_a_group_so_the_live_tier_asserts_it(self) -> None:
-        # UNVERIFIABLE_FIELDS says so; this pins the claim rather than leaving it prose
-        # (issue #42).
+        # make smoke compares it against a live reply (issue #42).
         restricted = [
             alias for alias, bug in self.expected.bugs.items() if "groups" in bug.names]
         self.assertEqual(restricted, ["pay-refund-rounding"])
