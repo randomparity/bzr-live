@@ -500,7 +500,7 @@ the fix the provisioner refuses the readback with `component:cart differs in dec
 confirm what it wrote. `5fb99362` is where this defect stops; it was never a proven floor for
 `make smoke`. When this entry was written the reason was the output schema: that revision
 declares `0.6.1`, and `src/bzr_live/replay/actions.py` was then written against `b80303b7`, which
-declares `2.0.0`. `README.md` now asks for v0.11.0 or later and lists this fix as one of the four
+declares `2.0.0`. `README.md` now asks for v0.11.0 or later and lists this fix among those
 the smoke scenario needs. This entry is why `tests/smoke_scenario.sh` prints the
 `bzr` revision as its first line: the same scenario passes or fails on that revision alone,
 and an entry recorded against the wrong one would be a false report.
@@ -774,12 +774,14 @@ it with the declared value. Where the field is absent, `verify` stops and names 
 `remaining_time`. That catches an anonymous read only when the scenario declares hours or logs
 them. `check_comment_transport` stops the run in the same
 way when a declared private comment is missing from the insider's read, which uses the default
-mode since 2026-12-25 (issue #145). A declared private attachment is missing from an anonymous
-reply, which `check_attachments` reports as a divergence rather than a refusal (read, not run). A
+mode since 2026-12-25 (issue #145). `check_attachment_transport` does the same for a declared
+private attachment missing from the insider's `attachment list` reply (issue #157, 2026-12-26). A
 restricted bug exposes an anonymous read on a `bzr` older than v0.10.0 ([D12](#d12)). On a later one
-it depends on whether `bzr` retries a header-auth read that gets a 401: v0.11.0 does, which hides
-it, and `0381ad21` does not (read from the source). A scenario that declares none of these can pass
-silently.
+it depends on whether `bzr` retries a header-auth read that gets a 401: `0381ad21` does not, and
+v0.11.0 does, which hides it unless another bug links to the restricted one. `bug links` on
+that other bug looks up its links with a search, and an anonymous one gets a 200 without the
+restricted bug, so nothing is retried and `verify` reports a divergence (all read from the source,
+not run). A scenario that declares none of these can pass silently.
 
 **Class: defect** — the probe's success signal does not discriminate, and it overrides a
 server response that was correct.

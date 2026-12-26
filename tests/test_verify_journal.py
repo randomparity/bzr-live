@@ -22,7 +22,13 @@ from bzr_live.scenario import (
     load_scenario,
 )
 from bzr_live.verify import VerifyError
-from bzr_live.verify.expected import ExpectedBug, ExpectedComment, ExpectedScenario, fold
+from bzr_live.verify.expected import (
+    ExpectedAttachment,
+    ExpectedBug,
+    ExpectedComment,
+    ExpectedScenario,
+    fold,
+)
 from bzr_live.verify.observed import (
     LINKS_MAX_DEPTH,
     LINKS_MAX_NODES,
@@ -31,6 +37,7 @@ from bzr_live.verify.observed import (
 )
 from bzr_live.verify.runner import (
     Verifier,
+    check_attachment_transport,
     check_comment_transport,
     check_link_bound,
     check_reader_keys,
@@ -293,6 +300,36 @@ class CommentTransportTest(unittest.TestCase):
             ExpectedComment(self.MARKER, "triager", False, None)))
         self.assertIsNone(check_comment_transport(
             self.ALIAS, public, [{"text": "The token leaks."}]))
+
+
+class AttachmentTransportTest(unittest.TestCase):
+    ALIAS = "pay-token-leak"
+    MARKER = "bzr-live:smoke:attach-token-log"
+
+    def _bug(self, *, private: bool) -> ExpectedBug:
+        return replace(_bug(self.ALIAS), attachments=(ExpectedAttachment(
+            alias="token-log", bug=self.ALIAS, marker=self.MARKER, author="admin-ops",
+            summary=f"Token log [{self.MARKER}]", content_type="text/plain",
+            private=private, obsolete=False, sha256=""),))
+
+    def test_a_listed_private_attachment_passes_however_often(self) -> None:
+        # More than once is check_attachments' divergence to report.
+        entry = {"id": 7, "summary": f"Token log [{self.MARKER}]"}
+        for reply in ([entry], [entry, entry]):
+            with self.subTest(entries=len(reply)):
+                self.assertIsNone(
+                    check_attachment_transport(self._bug(private=True), reply))
+
+    def test_a_missing_private_attachment_names_the_anonymous_read(self) -> None:
+        with self.assertRaises(VerifyError) as caught:
+            check_attachment_transport(
+                self._bug(private=True), [{"id": 8, "summary": "Another file"}])
+        for part in (f"'{self.ALIAS}'", "'token-log'", f"[{self.MARKER}]", "finding D8",
+                     "bzr#713", "v0.11.0"):
+            self.assertIn(part, str(caught.exception))
+
+    def test_a_missing_public_attachment_is_not_a_transport_gap(self) -> None:
+        self.assertIsNone(check_attachment_transport(self._bug(private=False), []))
 
 
 class ServerReaderTest(_JournalFixture):
@@ -573,6 +610,29 @@ class VerifierRunTest(_JournalFixture):
         for part in (str(FIXTURE), f"[{marker}]", "finding D8"):
             self.assertIn(part, message)
         self.assertEqual(self.out, [])
+
+    def _private_attachment_verifier(self, insider: str | None) -> Verifier:
+        """A Verifier whose one attachment is private and missing from the list reply."""
+        self.keys.store_actor_key("reporter", "SECRET-KEY-reporter")
+        verifier = self._verifier(self._swap(AGREEING, 4, []))
+        bug = self.expected.bugs["checkout-race"]
+        verifier._expected = replace(self.expected, insider=insider, bugs={
+            "checkout-race": replace(
+                bug, attachments=(replace(bug.attachments[0], private=True),))})
+        return verifier
+
+    def test_a_private_attachment_missing_from_the_insiders_read_stops_the_run(self) -> None:
+        with self.assertRaises(VerifyError) as caught:
+            self._private_attachment_verifier("reporter").run()
+        message = str(caught.exception)
+        for part in (str(FIXTURE), "[bzr-live:replay-demo:attach-notes]", "finding D8"):
+            self.assertIn(part, message)
+        self.assertEqual(self.out, [])
+
+    def test_a_private_attachment_with_no_insider_is_not_a_transport_gap(self) -> None:
+        # The reader is the outsider, who may not see it, so its absence says nothing of bzr.
+        self.assertEqual(self._private_attachment_verifier(None).run(), 1)
+        self.assertIn("1 divergences", self.out[-1])
 
     def test_a_failed_download_stops_the_run_with_bzrs_message(self) -> None:
         refused = b'{"error": {"api_code": 304, "message": "not authorized"}}'
