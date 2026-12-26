@@ -133,8 +133,11 @@ statements here are out of date.**
 - The limit in the amendment above is out of date. An anonymous read is exposed by a declared
   estimate, private comment or private attachment. A restricted bug exposes one on a `bzr` older
   than v0.10.0 (finding D12). On a later one it depends on whether `bzr` retries a header-auth
-  read that gets a 401: v0.11.0 does, which hides it, and `0381ad21` does not (read from the
-  source). XML-RPC no longer matters, because `comment list` now uses the default transport. A
+  read that gets a 401: `0381ad21` does not, and v0.11.0 does, which hides it unless another bug
+  links to the restricted one. `bug links` on that other bug looks up its links with a search, and
+  an anonymous one gets a 200 without the restricted bug, so nothing is retried and `verify` reports
+  a divergence (all read from the source, not run).
+  XML-RPC no longer matters, because `comment list` now uses the default transport. A
   missing private comment is refused, naming finding D8 and `bzr#713`. A missing private
   attachment is reported as a divergence: `check_attachments` has no such refusal, and issue #145
   did not add one. A scenario that declares none of these can still pass silently.
