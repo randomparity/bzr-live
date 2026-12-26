@@ -49,7 +49,6 @@ except ProvisionError as exc:
 cleanup() {
   local status=$?
   trap '' INT TERM HUP  # a second Ctrl-C must not stop the restore
-  rm -rf -- "$STATE"
   # A subshell, so that no failure inside it can end the trap early.
   if ! (bridge permissive); then
     echo "search policy smoke: could not restore the permissive policy; see README.md" >&2
@@ -59,6 +58,8 @@ cleanup() {
     echo "search policy smoke: exited before finishing; see the error above" >&2
     status=1
   fi
+  # After the restore, so that neither a slow nor a failed removal can prevent it.
+  rm -rf -- "$STATE" || [ "$status" -ne 0 ] || status=1
   exit "$status"
 }
 trap cleanup EXIT
