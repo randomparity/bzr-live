@@ -8,8 +8,8 @@
 - Rows: `work_time` `""` to `2.50`, `estimated_time` `8.00` to `10.5`, `remaining_time` `8.00`
   to `5.5`. One subtraction gave `0.0100000000093132`.
 - Bugzilla joins one actor's same-second rows for a field, in no fixed order: `0.00 10.50` to
-  `12 0`. Nine quick logs read back as two rows holding all nine values.
-- Logging hours lowers the remaining time, down to 0. Closing a bug, changing its closed status
+  `12 0`. Nine quick logs read back as two rows holding all nine.
+- Logging lowers the remaining time, to 0 at least. Closing a bug, changing its closed status
   or first marking it a duplicate zeroes it, over a value in the same update. Creation writes no row
   and copies a non-zero estimate to it.
 - Only members of `timetrackinggroup` read these rows and fields.
@@ -21,7 +21,7 @@
   waivers go.
 - `verify` compares the final remaining time on a bug that declares either value at creation,
   declares remaining hours later, or logs hours.
-- History compares hours as numbers. Each number in a record counts as one written value,
+- History compares numbers. Each number in a record counts as one written value,
   rounded to the column's two decimals, so joins change nothing.
 - The refusal for a missing estimate also covers a missing remaining time. The history read uses
   the same actor, and each expected hours row implies one of those two checks.
