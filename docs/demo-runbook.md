@@ -9,6 +9,9 @@ root of this checkout.
 
 - What [README.md](../README.md#prerequisites) lists for the fixture.
 - [uv](https://docs.astral.sh/uv/) with Python 3.11, and a `python3` on `PATH`.
+- `trash` on macOS (`trash -s` stops on an error), or `gio` on Linux, for recoverable
+  removal of runner state and checkpoints. Check that the utility is available before
+  starting. These files retain their fabricated credentials in Trash until you empty it.
 - A `bzr` binary of v0.11.0 or later, named by `BZR_LIVE_BZR`. An older one cannot read the
   links of a restricted bug ([finding D12](bzr-findings.md#d12)).
 - Port 8080 free on loopback. If you change `BZ_PORT` in `.env`, add `--base-url` to every
@@ -190,13 +193,23 @@ and [ADR 0005](adr/0005-cold-fixture-checkpoints.md).
 
 ## Starting over
 
-To replay from the beginning, reset the database, then remove the journal in `state/`, which no
-longer describes it, and the saved checkpoints, whose names a save would refuse to reuse:
+To replay from the beginning, reset the database, then move the journal in `state/`, which no
+longer describes it, and the saved checkpoints to Trash. A save refuses to reuse their names:
 
 ```sh
 CONFIRM_RESET=1 make reset &&
 make up &&
-rm -rf -- "${STATE:?set the session up first}" "${STORE:?set the session up first}" &&
+(
+  for cleanup_path in "${STATE:?set the session up first}" "${STORE:?set the session up first}"; do
+    if [ -e "$cleanup_path" ]; then
+      case "$(uname -s)" in
+        Darwin) trash -s "$cleanup_path" ;;
+        Linux) gio trash -- "$cleanup_path" ;;
+        *) printf 'Cleanup requires macOS trash or Linux gio.\n' >&2; exit 1 ;;
+      esac || exit "$?"
+    fi
+  done
+) &&
 mkdir -m 700 "$STORE" &&
 uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --bzr "$BZR"
 ```
@@ -219,13 +232,25 @@ it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
 
 ## Full cleanup
 
-This removes the containers, volumes, locally built image, `.env`, API keys and saved
-checkpoints of this checkout, from its root in any shell. See
+This removes the containers, volumes, locally built image and `.env`, then moves this
+checkout's API keys and saved checkpoints to Trash. Run it from the checkout root in any
+shell; it needs no variables or functions from First run. Missing directories are skipped,
+and a failed move stops cleanup. See
 [Lifecycle commands](../README.md#lifecycle-commands).
 
 ```sh
 CONFIRM_CLEAN=1 make clean &&
-rm -rf -- state "$(pwd -P)-checkpoints"
+(
+  for cleanup_path in "$(pwd -P)/state" "$(pwd -P)-checkpoints"; do
+    if [ -e "$cleanup_path" ]; then
+      case "$(uname -s)" in
+        Darwin) trash -s "$cleanup_path" ;;
+        Linux) gio trash -- "$cleanup_path" ;;
+        *) printf 'Cleanup requires macOS trash or Linux gio.\n' >&2; exit 1 ;;
+      esac || exit "$?"
+    fi
+  done
+)
 ```
 
 ## Observed durations
