@@ -86,15 +86,13 @@ def replay_last_event() -> None:
         for event in scenario.events if settled else earlier:
             common = (scenario.digest, event.name, 1, event.actor, event.action_class,
                       event.expected_postcondition, event.reconciliation_marker)
-            boundary = ("bugzilla-rest-custom-field"
-                        if event.action == "bug.custom-field-set" else "bzr")
             ids = ({f"bug:{target}": 1}
                    if event.creates is not None and event.creates.name == target else {})
             output = {"groups": ["restricted"], "estimated_time": 1.5, "remaining_time": 0.5}
             store.write_in_flight(InFlightRecord(*common), known_secrets=())
             store.replace_completed(
                 CompletedRecord(
-                    *common, InvocationMetadata(boundary, event.action, (), ()), output,
+                    *common, InvocationMetadata("bzr", event.action, (), ()), output,
                     -1 if event.name == settled else 0, ids, "advance"),
                 known_secrets=())
     if settled:

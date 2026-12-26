@@ -3,22 +3,18 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
 
 from ..provision.adapters import (
     BUG_ABSENT_CODES,
-    BUG_CUSTOM_FIELD_BOUNDARY,
     BzrClient,
     _KEY_ENV,
-    assign_bug_custom_fields,
 )
 from ..provision.keys import KeyStore
 from ..scenario import PlannedEvent, PlannedResource, Reference, ValidatedScenario
 
 KEY_ENV = _KEY_ENV
-REST_BOUNDARY = BUG_CUSTOM_FIELD_BOUNDARY
 
 
 class ReplayError(Exception):
@@ -29,15 +25,13 @@ class ReplayContext:
     """Credentials, symbolic identity, and the scratch workspace for one run."""
 
     def __init__(self, scenario: ValidatedScenario, keys: KeyStore, *, bzr_path: str,
-                 base_url: str, workspace: str | Path, run=subprocess.run,
-                 opener=urllib.request.urlopen) -> None:
+                 base_url: str, workspace: str | Path, run=subprocess.run) -> None:
         self._scenario = scenario
         self._keys = keys
         self._bzr_path = bzr_path
         self._base_url = base_url
         self._workspace = Path(workspace)
         self._run = run
-        self._opener = opener
         self._clients: dict[str, BzrClient] = {}
         self._keys_seen: dict[str, str] = {}
         self._ids: dict[str, int] = {}
@@ -141,17 +135,8 @@ class ReplayContext:
         return self._write_private(
             f"{directory.name}/{Path(asset.path).name}", asset.content)
 
-    # --- the REST boundary -------------------------------------------------
-
-    def rest(self, actor: Reference, bug_id: int, values: dict) -> object:
-        return assign_bug_custom_fields(
-            self._base_url, self.actor_key(actor), bug_id, values, opener=self._opener)
-
-    # --- invoking the boundary --------------------------------------------
+    # --- invoking bzr -----------------------------------------------------
 
     def invoke(self, actor: Reference, invocation):
-        """Send a built invocation to the boundary its metadata names."""
-        if invocation.metadata.mutation_boundary == REST_BOUNDARY:
-            return self.rest(actor, invocation.target_id, dict(invocation.values))
         return self.client(actor).write(
             list(invocation.args), list(invocation.positionals) or None)

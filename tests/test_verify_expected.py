@@ -73,19 +73,53 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         # a declared 8 read back as estimated_time "0.00" -> "8".
         self.assertNotIn("estimated_time", {change.field for change in bug.history})
 
-    def test_an_estimate_declared_on_create_is_asserted(self) -> None:
-        # The loader accepts this; the replay engine refuses it (finding G1), so no
-        # committed scenario declares one and the fold is driven directly.
+    def _fold_first_create(self, updates=(), **created):
+        """The smoke scenario's first create, redeclared, then updates to that bug."""
         scenario = load_scenario(str(SMOKE))
         create = next(e for e in scenario.events if e.action == "bug.create")
+        update = next(e for e in scenario.events if e.action == "bug.update")
         postcondition = create.expected_postcondition
-        estimated = replace(create, expected_postcondition={
-            **postcondition,
-            "values": {**postcondition["values"], "estimated_hours": "3.5"}})
-        expected = fold(replace(scenario, events=(estimated,)))
-        bug = expected.bugs[create.creates.name]
+        events = [replace(create, expected_postcondition={
+            **postcondition, "values": {**postcondition["values"], **created}})]
+        events += [replace(update, expected_postcondition={
+            **update.expected_postcondition, "target": create.creates, "values": values})
+            for values in updates]
+        return fold(replace(scenario, events=tuple(events))).bugs[create.creates.name]
+
+    def test_an_estimate_declared_on_create_is_asserted(self) -> None:
+        bug = self._fold_first_create(estimated_hours="3.5")
         self.assertEqual(bug.scalars["estimated_time"], "3.5")
         self.assertEqual(bug.unverifiable, ())
+
+    def test_remaining_hours_declared_on_create_are_reported_unverifiable(self) -> None:
+        bug = self._fold_first_create(remaining_hours="6")
+        self.assertEqual([name for name, _ in bug.unverifiable], ["remaining_hours"])
+
+    def test_custom_fields_declared_on_create_are_asserted_without_history(self) -> None:
+        bug = self._fold_first_create(custom_fields=(
+            {"field": Reference("custom-field", "risk"), "value": "high"},
+            {"field": Reference("custom-field", "subsystem"), "value": ("cart", "payment")}))
+        self.assertEqual(bug.custom_fields, {
+            "cf_risk": "high", "cf_subsystem": frozenset({"cart", "payment"})})
+        self.assertEqual(bug.history, ())
+
+    def test_an_updated_version_is_asserted_with_its_history(self) -> None:
+        bug = self._fold_first_create(
+            [{"version": Reference("version", "v9")}], version=Reference("version", "v1"))
+        self.assertEqual(bug.scalars["version"], "v9")
+        self.assertEqual(
+            [(c.field, c.value, c.chain) for c in bug.history], [("version", "v9", False)])
+
+    def test_a_cleared_milestone_is_asserted_as_the_default(self) -> None:
+        m1 = Reference("milestone", "m1")
+        bug = self._fold_first_create([{"milestone": None}], milestone=m1)
+        self.assertEqual(bug.scalars["target_milestone"], "---")
+        self.assertEqual(
+            [(c.field, c.value) for c in bug.history], [("target_milestone", "---")])
+        # A bug that never had one already holds the default, so Bugzilla records nothing.
+        unset = self._fold_first_create([{"milestone": None}], milestone=None)
+        self.assertEqual(unset.scalars["target_milestone"], "---")
+        self.assertEqual(unset.history, ())
 
     def test_one_bug_declares_a_group_so_the_live_tier_asserts_it(self) -> None:
         # UNVERIFIABLE_FIELDS says so; this pins the claim rather than leaving it prose

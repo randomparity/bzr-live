@@ -8,7 +8,6 @@ import stat
 import subprocess
 import tempfile
 import unittest
-import urllib.error
 from pathlib import Path
 
 from bzr_live.provision import adapters, keys
@@ -16,7 +15,6 @@ from bzr_live.provision.adapters import (
     BridgeClient,
     BzrClient,
     ProvisionError,
-    assign_bug_custom_fields,
 )
 from bzr_live.provision.executor import (
     SYSTEM_GROUPS,
@@ -45,7 +43,6 @@ class RoutingTests(unittest.TestCase):
                 "flag-type": "bridge",
             },
         )
-        self.assertEqual(adapters.BUG_CUSTOM_FIELD_BOUNDARY, "bugzilla-rest-custom-field")
 
     def test_project_name_matches_lifecycle_derivation(self) -> None:
         # scripts/lifecycle: printf '%s' "$ROOT" | openssl dgst -sha256; first 12 hex.
@@ -340,51 +337,6 @@ class BridgeClientTests(unittest.TestCase):
             client.call("get-keyword", {"name": "q4-hot"})
         self.assertIn("bzr-live-abc", str(ctx.exception))
         self.assertIn("--project-root", str(ctx.exception))
-
-
-class RestAdapterTests(unittest.TestCase):
-    def test_put_shape_carries_key_in_body(self) -> None:
-        captured = {}
-
-        def fake_opener(request):
-            captured["url"] = request.full_url
-            captured["method"] = request.get_method()
-            captured["body"] = json.loads(request.data.decode())
-            return io.BytesIO(json.dumps({"bugs": [{"id": 7}]}).encode())
-
-        assign_bug_custom_fields(
-            "http://127.0.0.1:8080/", "k3y", 7, {"cf_q4_risk": "low"},
-            opener=fake_opener,
-        )
-        self.assertEqual(captured["url"], "http://127.0.0.1:8080/rest/bug/7")
-        self.assertEqual(captured["method"], "PUT")
-        self.assertEqual(captured["body"], {"cf_q4_risk": "low", "api_key": "k3y"})
-
-    def test_error_body_raises_without_key(self) -> None:
-        def fake_opener(request):
-            return io.BytesIO(json.dumps({"error": True, "message": "nope"}).encode())
-
-        with self.assertRaises(ProvisionError) as ctx:
-            assign_bug_custom_fields(
-                "http://127.0.0.1:8080/", "k3y", 7, {"cf_x": "v"}, opener=fake_opener)
-        self.assertNotIn("k3y", str(ctx.exception))
-
-    def test_non_int_bug_id_is_rejected(self) -> None:
-        with self.assertRaises(ProvisionError):
-            assign_bug_custom_fields("http://127.0.0.1:8080/", "k", "7", {"cf_x": "v"})
-
-    def test_http_error_maps_to_provision_error_without_key(self) -> None:
-        def raising_opener(request):
-            raise urllib.error.HTTPError(
-                request.full_url, 401, "Unauthorized", {},
-                io.BytesIO(b'{"error": true, "message": "auth"}'))
-
-        with self.assertRaises(ProvisionError) as ctx:
-            assign_bug_custom_fields(
-                "http://127.0.0.1:8080/", "k3y", 7, {"cf_x": "v"},
-                opener=raising_opener)
-        self.assertIn("401", str(ctx.exception))
-        self.assertNotIn("k3y", str(ctx.exception))
 
 
 def _flags(args):
