@@ -52,5 +52,6 @@
   {"kind": "custom-field", "name": "tracker", "field_type": "text"},
 
   {"kind": "flag-type", "name": "review", "description": "Code review requested", "target": "bug"},
-  {"kind": "flag-type", "name": "signoff", "description": "Release sign-off", "target": "bug"}
+  {"kind": "flag-type", "name": "signoff", "description": "Release sign-off", "target": "bug"},
+  {"kind": "flag-type", "name": "needs-info", "description": "Waiting on an answer from the requestee", "target": "bug"}
 ]}

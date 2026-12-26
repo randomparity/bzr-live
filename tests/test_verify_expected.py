@@ -246,10 +246,11 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         self.assertIn(ExpectedFlag("review", "?", "releaser"), bug.flags)
 
     def test_a_managed_flag_type_a_bug_never_declares_folds_as_absent(self) -> None:
-        review, signoff = (ExpectedFlag(name, "X", None) for name in ("review", "signoff"))
+        review, signoff, needs_info = (
+            ExpectedFlag(name, "X", None) for name in ("review", "signoff", "needs-info"))
         self.assertIn(signoff, self.expected.bugs["pay-retry-loop"].flags)
         bug = self.expected.bugs["cart-empty-crash"]
-        self.assertEqual(set(bug.flags), {review, signoff})
+        self.assertEqual(set(bug.flags), {review, signoff, needs_info})
         self.assertEqual(bug.history, ())
 
     def test_an_attachment_flag_type_is_not_expected_on_a_bug(self) -> None:
@@ -261,7 +262,8 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         events = tuple(e for e in scenario.events if e.name != "flag-signoff-grant")
         bug = fold(replace(scenario, resources=resources, events=events)).bugs[
             "pay-retry-loop"]
-        self.assertEqual(bug.flags, (ExpectedFlag("review", "?", "releaser"),))
+        self.assertCountEqual(bug.flags, [
+            ExpectedFlag("needs-info", "X", None), ExpectedFlag("review", "?", "releaser")])
 
     def test_reader_roles_come_from_declared_groups(self) -> None:
         self.assertEqual(self.expected.insider, "admin-ops")
@@ -474,7 +476,7 @@ class NetChangeHistoryTest(unittest.TestCase):
             "flag-signoff-grant", {"flag_type": review}, {"flag_type": review, "status": "X"})
         self.assertEqual(
             sorted((flag.name, flag.status) for flag in bug.flags),
-            [("review", "X"), ("signoff", "+")])
+            [("needs-info", "X"), ("review", "X"), ("signoff", "+")])
         self.assertEqual(
             [c.value for c in bug.history if c.field == "flagtypes.name"],
             ["signoff+", "review+", ""])

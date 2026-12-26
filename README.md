@@ -244,17 +244,19 @@ Smoke scenario
 --------------
 
 `scenarios/smoke/` is the committed 20-bug scenario. It spans two products and four
-components with five actors, and its 48 events exercise every supported action: a
+components with five actors, and its 52 events exercise every supported action: a
 cross-product dependency chain three deep, a diamond spanning both products, a duplicate
 pair, a reopening cycle, public and private comments, attachments with an obsolescence,
-flags with and without a requestee, work time, keywords, milestones, a bug restricted to a
-group, and text, single-select and multi-select custom fields.
+flags with and without a requestee, a hyphenated flag requested and cleared, work time,
+keywords, a changed version, milestones set and cleared, a bug restricted to a group, and
+text, single-select and multi-select custom fields. Three bugs are created with an estimate,
+a remaining time and custom fields respectively.
 
 Two tiers prove it. The offline tier needs no server and runs with the rest of the suite:
 
     uv run --python 3.11 python -m unittest tests.test_smoke_scenario
 
-Fifteen assertions cover the topology and coverage invariants, including the scenario
+Sixteen assertions cover the topology and coverage invariants, including the scenario
 digest, which is pinned so that editing the fixture is a deliberate change. Six are guards:
 the insider group behind private comments, the 255-byte attachment summary ceiling, the rule
 that any create declaring an assignee or a dependency edge is filed by an actor declaring
@@ -283,7 +285,7 @@ stops the stack, `make smoke` now stops and restarts Compose twice.
 The replay loses one reply on purpose. A small wrapper forwards every call to `bzr` unchanged,
 but after the update that restricts `pay-refund-rounding` has committed it discards the reply
 and exits non-zero, so the replay must settle that event from an authenticated read of the
-restricted bug. The replay therefore reports 47 executed and 1 reconciled. The check that
+restricted bug. The replay therefore reports 51 executed and 1 reconciled. The check that
 follows reopens the journal and fails unless exactly one event was reconciled and its
 `estimated_time` and `remaining_time` came back as floats. It also fails unless the wrapper
 recorded that it discarded the reply and the reconciled event is `restrict-refund-rounding`, so a
@@ -315,15 +317,17 @@ changes, and v0.10.0 is the first release that has them all:
   [D8](docs/bzr-findings.md#d8), fixed in v0.10.0;
 - `bug links` reads a group-restricted bug. Finding [D12](docs/bzr-findings.md#d12), fixed in
   v0.10.0;
-- `bug update --field-json` sets custom fields. Finding [G4](docs/bzr-findings.md#g4), added in
-  v0.10.0.
+- a flag type name may contain a hyphen. Finding [D1](docs/bzr-findings.md#d1), fixed in v0.9.0;
+- `bug create --field-json` sets hours and custom fields, and `bug update --field-json` sets custom
+  fields, a version and a cleared milestone. Findings [G1](docs/bzr-findings.md#g1) to
+  [G4](docs/bzr-findings.md#g4), added in v0.10.0.
 
 v0.11.0 declares output schema `3.0.10`. Nothing here reads that number.
 `src/bzr_live/replay/actions.py` refuses a reply shape it does not recognise rather than
 absorbing it. The script prints the `bzr` revision as its first line because the same scenario
 can pass or fail on that revision alone.
 
-A passing run reports 70 checks, 0 divergences and 0 unverifiable: every declared value on all 20
+A passing run reports 73 checks, 0 divergences and 0 unverifiable: every declared value on all 20
 bugs is asserted.
 
 The live tier proves both that the parts compose and that the state they leave behind is
