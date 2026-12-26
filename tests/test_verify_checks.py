@@ -1336,6 +1336,13 @@ class AttachmentCheckTest(unittest.TestCase):
             findings[0].detail,
             "[bzr-live:smoke:attach-triage-notes] declared once, observed 0 times")
 
+    def test_a_marker_observed_twice_diverges(self) -> None:
+        findings = check_attachments(
+            self.bug, [ATTACHMENTS_1[0], ATTACHMENTS_1[0]], self.emails, self.fail)
+        self.assertEqual(
+            [finding.detail for finding in findings],
+            ["[bzr-live:smoke:attach-triage-notes] declared once, observed 2 times"])
+
     def test_corrupted_content_names_both_digests(self) -> None:
         # Lost, altered at the end, and not decodable as text.
         for content in (b"", ATTACHMENT_BYTES.rstrip(), b"\xff\xfe\x00"):
