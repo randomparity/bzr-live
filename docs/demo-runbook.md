@@ -52,8 +52,12 @@ import json, sys
 print(next(b["id"] for b in json.load(sys.stdin)["data"] if b["summary"] == sys.argv[1]))
 ' "$1"
 }
+git rev-parse HEAD
 "$BZR" --version
 ```
+
+Record both revisions with the results. If the CLI omits its commit, use the revision
+from its build. Keep the digest and event from each acceptance check.
 
 `bz` acts as `rosa-marin`, the release manager, who belongs to every group the scenario
 declares. Bug ids differ between runs, so `bug_id` looks one up by its exact summary.
@@ -78,11 +82,14 @@ uv run python -m bzr_live.provision scenarios/canonical --state-root "$STATE" --
 | Post-release cleanup | `post-release-cleanup-closed` | open 4.0 work moved to 4.1; the end |
 
 Each section below continues from the one above it: replay up to the event, verify, save a
-checkpoint, run the demo, and restore the checkpoint. `verify` must report `0 divergences`; the
-`&&` keeps a failed step from saving a checkpoint under the boundary's name. If a replay is
-interrupted, run its block again with `resume` in place of `replay`.
-The claims `verify` counts as unverifiable are recorded in [bzr-findings.md](bzr-findings.md)
-or against a tracking issue, and each printed line gives its reason.
+checkpoint, run the demo, and restore the checkpoint. `verify --acceptance` requires at
+least 722 checks at Intake, 998 at Active triage, 1130 at Release-blocker analysis and
+1174 at Post-release cleanup. Each report must have zero divergences and zero unverifiable
+findings. Stop on a refusal, a failed check or a missing `acceptance passed` line.
+Run one block at a time. The `&&` skips verification if replay fails. Before saving,
+check that verification exited successfully and printed `acceptance passed: canonical`
+with the expected event and digest.
+If replay is interrupted, run its block again with `resume` in place of `replay`.
 Saving and restoring stop and restart the stack by themselves.
 
 To return to a boundary later, run its `restore` command in a session set up as above.
@@ -91,7 +98,12 @@ To return to a boundary later, run its `restore` command in a session set up as 
 
 ```sh
 uv run python -m bzr_live.replay replay scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed
+```
+
+After confirming acceptance at `intake-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save intake-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -116,14 +128,19 @@ again to show the fixture matches the scenario.
 
 ```sh
 scripts/checkpoint restore intake-closed --store "$STORE" --runner-state "$STATE"
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed
 ```
 
 ### Active triage
 
 ```sh
 uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed
+```
+
+After confirming acceptance at `active-triage-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save active-triage-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -143,7 +160,12 @@ scripts/checkpoint restore active-triage-closed --store "$STORE" --runner-state 
 
 ```sh
 uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed
+```
+
+After confirming acceptance at `release-blocker-analysis-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save release-blocker-analysis-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -165,7 +187,12 @@ scripts/checkpoint restore release-blocker-analysis-closed --store "$STORE" --ru
 
 ```sh
 uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
-uv run python -m bzr_live.replay verify scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed
+```
+
+After confirming acceptance at `post-release-cleanup-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save post-release-cleanup-closed --store "$STORE" --runner-state "$STATE"
 ```
 

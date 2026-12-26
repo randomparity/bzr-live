@@ -176,6 +176,17 @@ scenario. A finding may instead be
 path; those are counted, printed with their reason, and do not fail the run. Each one is
 recorded in [docs/bzr-findings.md](docs/bzr-findings.md) or against a tracking issue.
 
+For a reviewed fixture, add `--acceptance` to the verify command above. It requires a
+completed report with at least 73 checks for smoke, zero divergences and zero unverifiable
+findings. The [canonical runbook](docs/demo-runbook.md#boundaries) gives the four release
+floors. Other digests or boundaries have no reviewed baseline and fail acceptance.
+Omit the switch for exploration.
+
+To change a baseline, compare the findings and counts before and after the change on
+fresh fixtures. Include both revisions, the digest, boundary and reason for the change
+in the PR. Review the affected entries in `src/bzr_live/verify/acceptance.py` alongside
+the scenario, tests and documentation. Keep missing coverage visible until that review.
+
 One narrow class refuses instead of being waived: a read blocked by a `bzr` defect this
 repository has filed. Four reads are in it today, and `verify` stops on any of them, naming
 the defect and its upstream issue rather than reporting an unverifiable claim:
@@ -330,8 +341,9 @@ v0.11.0 declares output schema `3.0.10`. Nothing here reads that number.
 absorbing it. The script prints the `bzr` revision as its first line because the same scenario
 can pass or fail on that revision alone.
 
-A passing run reports 73 checks, 0 divergences and 0 unverifiable: every declared value on all 20
-bugs is asserted.
+Both verifications must pass acceptance independently, before saving the checkpoint and
+after restoring it. Keep the printed fixture revision and `bzr` version with the results.
+If the binary omits the commit, record the source revision from its build as well.
 
 The live tier proves both that the parts compose and that the state they leave behind is
 the one the scenario declares.
