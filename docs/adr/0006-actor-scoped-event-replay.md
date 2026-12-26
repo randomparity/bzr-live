@@ -232,13 +232,19 @@ marked *at the floor* below, were taken on 2026-09-05 at `63abb94e`. Repeated on
   answered 200 to it.
 - **Time fields on a readable bug.** They now come back. `cart-double-charge`, which is
   unrestricted, returned `estimated_time` 8.0, so the rule above describes a `bzr` without the
-  D8 fix. The always-retry entry for `estimated_hours` has not been changed.
+  D8 fix. The always-retry entry for `estimated_hours` was changed later; see the next note.
 - **The masked refusal.** It is gone. The refused `groups` writes below, removal included, now
   report `api_code 120` with Bugzilla's own message (finding D11, fixed in v0.10.0).
 - **The create and update paths.** They still differ in the same way: as `triager`, the
   `restricted` update is refused, now as 120, and the create is allowed.
 - **The reporter's read.** Unchanged: `triager` read the restricted bug it had filed, and
   `developer` got `api_code 102` through `bzr` and over raw REST.
+
+**Amended 2026-12-25 (issue #104): a declared `estimated_hours` is reconciled by reading it back.**
+It leaves the always-retry set and is compared with `estimated_time` as a number. A different value,
+or a missing one, still retries, so a `bzr` without the D8 fix behaves as before. `remaining_hours`
+stays in the set: Bugzilla takes logged work off it and sets it to 0 when the bug closes, so the
+declared value need not be what the bug holds after its own update.
 
 Not repeated: the raw `PUT /rest/bug/4` reply quoted under *Considered & rejected*, taken on
 2026-09-05 without `bzr`.

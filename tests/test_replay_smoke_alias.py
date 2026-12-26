@@ -6,6 +6,7 @@ Runs the real script with `uv` and `bzr` stubbed, so no fixture is involved.
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -16,9 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # `uv run --python 3.11 python ...`: the provision, replay and scenario reads are
 # faked; every other `python -c` in the script runs for real.
-UV_STUB = f"""#!{sys.executable}
+UV_STUB = """\
 import json, os, sys
 from pathlib import Path
+assert sys.executable == os.environ["STUB_PYTHON"]
 args = sys.argv[5:]
 if args[0] == "-m":
     state = Path(args[args.index("--state-root") + 1])
@@ -26,8 +28,8 @@ if args[0] == "-m":
     keys.mkdir(parents=True, exist_ok=True)
     journal.mkdir(parents=True, exist_ok=True)
     for actor in ("triager", "reporter"):
-        (keys / f"{{actor}}.key").write_text("stub-key")
-    (journal / "create.1.json").write_text(json.dumps({{"resolved_ids": {{"bug:a": 7}}}}))
+        (keys / f"{actor}.key").write_text("stub-key")
+    (journal / "create.1.json").write_text(json.dumps({"resolved_ids": {"bug:a": 7}}))
 elif "server_alias" in args[1]:
     print("demo-alias demo create bug:a")
 elif "actors" in args[1]:
@@ -36,8 +38,9 @@ else:
     os.execv(sys.executable, [sys.executable, *args])
 """
 
-BZR_STUB = f"""#!{sys.executable}
+BZR_STUB = """\
 import os, sys
+assert sys.executable == os.environ["STUB_PYTHON"]
 if "create" in sys.argv:
     sys.stderr.write(os.environ["DUP_STDERR"])
     sys.exit(int(os.environ["DUP_STATUS"]))
@@ -54,21 +57,38 @@ def error(api_code, kind="api"):
 
 
 class ReplaySmokeDuplicateAliasTest(unittest.TestCase):
-    def run_smoke(self, status, stderr, view_reply=VIEW_REPLY):
+    def run_smoke(self, status, stderr, view_reply=VIEW_REPLY, *, python=sys.executable):
         with tempfile.TemporaryDirectory() as sandbox_name:
             sandbox = Path(sandbox_name)
             for name, body in (("uv", UV_STUB), ("bzr", BZR_STUB)):
                 stub = sandbox / name
-                stub.write_text(body)
+                stub.with_suffix(".py").write_text(body)
+                stub.write_text(f'#!/bin/sh\nexec {shlex.quote(str(python))} "$0.py" "$@"\n')
                 stub.chmod(0o755)
             env = dict(os.environ, BZ_PORT="8080", TMPDIR=sandbox_name,
                        BZR_LIVE_BZR=str(sandbox / "bzr"),
                        PATH=os.pathsep.join([sandbox_name, os.environ["PATH"]]),
                        DUP_STATUS=str(status), DUP_STDERR=stderr,
-                       VIEW_REPLY=view_reply)
+                       VIEW_REPLY=view_reply, STUB_PYTHON=str(python))
             return subprocess.run(
                 ["bash", str(ROOT / "tests" / "replay_smoke.sh")], cwd=ROOT, env=env,
                 capture_output=True, text=True, timeout=60, check=False)
+
+    def test_selected_python_paths(self):
+        with tempfile.TemporaryDirectory() as interpreter_dir:
+            for name in ("python", "python with spaces"):
+                python = Path(interpreter_dir) / name
+                python.symlink_to(sys.executable)
+                with self.subTest(python=name):
+                    done = self.run_smoke(4, error(103), python=python)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertIn("replay smoke: OK", done.stdout)
+                    done = self.run_smoke(4, error(102), python=python)
+                    self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                    self.assertIn("expected exit 4 with api_code 103", done.stderr)
+                    done = self.run_smoke(4, error(103), '{"id": 7}', python=python)
+                    self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                    self.assertIn("missing schema_version and data", done.stderr)
 
     def test_the_duplicate_alias_refusal_passes(self):
         for stderr in (error(103), WARNING + error(103)):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from types import MappingProxyType
 
 from ..provision.executor import custom_field_name
@@ -20,25 +21,6 @@ INSIDER_GROUP = "admin"
 CHAIN_FIELDS = frozenset(
     {"status", "resolution", "assigned_to", "target_milestone", "summary"})
 
-# Declared field -> the reason it cannot be asserted. Printed verbatim by the report.
-# 'groups' is NOT here, and that is measured rather than inferred from bzr a7f6ab70
-# (PR #646, closing bzr#641). At v0.11.0 (2026-12-24, issue #52) a default-transport bug view
-# returns [] for an unrestricted bug and the real group list for a restricted one, and bzr's
-# first request for the bug is already authenticated.
-# scenarios/smoke's restrict-refund-rounding declares one (issue #42), so make smoke compares
-# it against a live reply. That needs a bzr carrying the bzr#719 fix: without it the same
-# bug's links read stops the run under finding D12 (ADR 0015).
-UNVERIFIABLE_FIELDS: Mapping[str, str] = {
-    "remaining_hours":
-        "Bugzilla decrements remaining_time by logged work, so the declared value is not "
-        "the fixture's final state; PR #23 excludes asserting against it",
-}
-# Measured at bzr v0.11.0 (2026-12-24, issue #52): the insider's bug history returns logged hours
-# as work_time rows, 2.50 and 1.75 on scenarios/smoke, and a read with no key omits them. So the
-# reason is that no check compares them, not that bzr or Bugzilla withholds them.
-WORKTIME_UNVERIFIABLE = (
-    "logged hours are readable in bug history by a member of timetrackinggroup (issue #22), "
-    "but this verifier does not compare them; the work-time comment is asserted instead")
 # Measured at bzr v0.11.0 (issue #78). Bugzilla stores a value over 254 characters as two
 # bugs_activity rows, and get_activity joins one actor's same-second rows for one field, in
 # no fixed order. A 255-byte summary read back whole, reversed, or as two records, and two
@@ -69,8 +51,10 @@ _SCALARS: Mapping[str, tuple[str, str]] = {
 }
 # The closed statuses among Bugzilla's stock five; the fixture adds none.
 _CLOSED = frozenset({"RESOLVED", "VERIFIED"})
-# The bzr bug view key a declared `estimated_hours` lands in.
+# Declared hours -> the bzr bug view key, also the bzr history field name, they land in.
 ESTIMATE_KEY = "estimated_time"
+REMAINING_KEY = "remaining_time"
+_HOURS = {"estimated_hours": ESTIMATE_KEY, "remaining_hours": REMAINING_KEY}
 # Set-valued declared fields that compare by name or email.
 _NAME_SETS = ("cc", "keywords", "groups")
 # Set-valued declared fields whose members are bug aliases.
@@ -114,10 +98,10 @@ class ExpectedChange:
     actor: str                      # actor alias
     field: str                      # bzr history field name
     # A frozenset for a _NAME_SETS field (the added members, compared as a set against the
-    # observed value split on ", "), a string for a scalar, and the number of ids added for an
-    # _EDGE_SETS field, whose ids are generated. The representation follows the field, never the
-    # rule behind it.
-    value: str | frozenset[str] | int
+    # observed value split on ", "), a string for a scalar, a Decimal for hours, and the number of
+    # ids added for an _EDGE_SETS field, whose ids are generated. The representation follows the
+    # field, never the rule behind it.
+    value: str | frozenset[str] | int | Decimal
     chain: bool
     # What a flag or custom field write took away: the only trace a write that added nothing
     # leaves when Bugzilla joins it to another.
@@ -214,9 +198,11 @@ def _create(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
         if values[key] is not None:
             bug.scalars[view_key] = _project(values[key], emails)
     if values["estimated_hours"] is not None:
-        bug.scalars[ESTIMATE_KEY] = values["estimated_hours"]
+        # run_create_validators in Bugzilla/Bug.pm copies the estimate over the remaining time.
+        # check_supported refuses the one declared remaining time that would change.
+        bug.scalars[ESTIMATE_KEY] = bug.scalars[REMAINING_KEY] = values["estimated_hours"]
     if values["remaining_hours"] is not None:
-        _waive(bug, "remaining_hours", UNVERIFIABLE_FIELDS["remaining_hours"])
+        bug.scalars[REMAINING_KEY] = values["remaining_hours"]
     for assignment in values["custom_fields"]:
         raw = assignment["value"]
         bug.custom_fields[custom_field_name(assignment["field"].name)] = (
@@ -294,6 +280,26 @@ def _update_edges(bug: _Bug, actor: str, key: str, raw: object,
         bug.history.append(ExpectedChange(actor, key, added, False))
 
 
+def _set_hours(bug: _Bug, actor: str, key: str, hours: str) -> None:
+    """Set an estimate or remaining time, both 0 on a new bug, with the row a change writes."""
+    changed = Decimal(hours) != Decimal(bug.scalars.get(key, "0"))
+    bug.scalars[key] = hours
+    if changed:
+        bug.history.append(ExpectedChange(actor, key, Decimal(hours), False))
+
+
+def _zeroes_remaining(bug: _Bug, values: Mapping[str, object]) -> bool:
+    """Whether an update makes Bugzilla set the remaining time to 0.
+
+    set_bug_status in Bugzilla/Bug.pm does so for a closed status the bug does not hold, and
+    set_dup_id reaches it only on a bug that is not a duplicate yet. Both run after a remaining
+    time in the same update is set, so the 0 wins.
+    """
+    status = values.get("status")
+    return (status in _CLOSED and status != bug.scalars.get("status", bug.defaults["status"])
+            or "duplicate_of" in values and bug.scalars.get("resolution") != "DUPLICATE")
+
+
 def _waive(bug: _Bug, key: str, reason: str) -> None:
     if (key, reason) not in bug.unverifiable:
         bug.unverifiable.append((key, reason))
@@ -313,7 +319,7 @@ def _imply_cc(duplicate: _Bug, target: _Bug, emails: Mapping[str, str]) -> None:
 
 def _update_other(bug: _Bug, key: str, raw: object, declared: Mapping[str, object],
                   bugs: dict[str, _Bug], emails: Mapping[str, str]) -> None:
-    """The declared update keys that are neither a scalar, a name set, nor an edge set.
+    """The declared update keys that are neither a scalar, hours, a name set, nor an edge set.
 
     A key the contract gains needs an arm here or in one of those tables. Without one the
     verifier would confirm a bug on a field it never checked.
@@ -328,13 +334,6 @@ def _update_other(bug: _Bug, key: str, raw: object, declared: Mapping[str, objec
             if bug.scalars.get("resolution") != "DUPLICATE":
                 bug.scalars.update(status="RESOLVED", resolution="DUPLICATE")
             bug.unasserted.update({"status", "resolution"})
-    elif key == "estimated_hours":
-        # Not in _SCALARS, because that also claims a history row, and none is asserted.
-        # Bugzilla does write one: at bzr v0.11.0 (2026-12-24, issue #52) a declared 8 read
-        # back as estimated_time "0.00" -> "8".
-        bug.scalars[ESTIMATE_KEY] = raw
-    elif key == "remaining_hours":
-        _waive(bug, key, UNVERIFIABLE_FIELDS[key])
 
 
 def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],
@@ -342,15 +341,21 @@ def _update(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             emails: Mapping[str, str]) -> None:
     bug = _bug_of(event, values, bugs, attachments)
     actor = event.actor.name
+    zeroed = _zeroes_remaining(bug, values)
     for key, raw in values.items():
         if key in _SCALARS:
             _update_scalar(bug, actor, key, raw, emails)
+        elif key in _HOURS:
+            _set_hours(bug, actor, _HOURS[key],
+                       "0" if zeroed and key == "remaining_hours" else raw)
         elif key in _NAME_SETS:
             _update_names(bug, actor, key, raw, emails)
         elif key in _EDGE_SETS:
             _update_edges(bug, actor, key, raw, bugs)
         else:
             _update_other(bug, key, raw, values, bugs, emails)
+    if zeroed and REMAINING_KEY in bug.scalars:
+        _set_hours(bug, actor, REMAINING_KEY, "0")
     # A status or resolution declared after a duplicate marking is the scenario's again.
     bug.unasserted.difference_update(values)
     reopened = "status" in values and values["status"] not in _CLOSED
@@ -376,9 +381,12 @@ def _worktime(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str,
     bug = _bug_of(event, values, bugs, attachments)
     bug.comments.append(ExpectedComment(
         event.reconciliation_marker, event.actor.name, False, None))
-    row = ("worktime", WORKTIME_UNVERIFIABLE)
-    if row not in bug.unverifiable:
-        bug.unverifiable.append(row)
+    hours = Decimal(values["hours"])
+    if hours:
+        bug.history.append(ExpectedChange(event.actor.name, "work_time", hours, False))
+    # add_comment in Bugzilla/Bug.pm takes logged hours off the remaining time, down to 0.
+    left = Decimal(bug.scalars.get(REMAINING_KEY, "0")) - hours
+    _set_hours(bug, event.actor.name, REMAINING_KEY, str(max(left, Decimal(0))))
 
 
 def _attach(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _Bug],

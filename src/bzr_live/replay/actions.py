@@ -45,29 +45,13 @@ _UPDATE_NO_CLEAR = {
 # v0.11.0), so clap rejects either pairing at parse time.
 _UPDATE_DUPE_CONFLICTS = ("status", "resolution")
 
-# Neither field confirms, on two grounds that were never the same -- one shared rationale
-# over both is what let a stale premise cover them together until issue #27 split it.
-#
-# estimated_hours: Bugzilla gates the time-tracking fields on timetrackinggroup (editbugs
-# here) and omits them from an otherwise-successful 200 for a caller that has not cleared
-# it, so finding D8's unauthenticated read never sees the value and no error status fires
-# bzr's alternate-auth retry. That is a bzr older than v0.10.0, which fixed D8; at v0.11.0
-# `bug view` returns estimated_time on restricted and unrestricted bugs alike (measured
-# 2026-12-24, issue #52), and the entry has not been revisited since.
-# Even on an older bzr this is a floor over the common case, not an absolute: a
-# group-restricted bug 401s the whole read, so that retry does fire, authenticates, and
-# brings the time fields back with it (measured at 63abb94e on 2026-09-05). Three bugs in
-# this repository are restricted -- one in scenarios/smoke (issue #42) and one in each of the
-# verify-cc-order and verify-groups-update fixtures -- and none declares a time field, so
-# every bug that reaches this table is anonymously readable and the floor is what the code
-# assumes.
-#
-# remaining_hours: Bugzilla decrements remaining_time by logged work, so the declared
-# value is not the fixture's final state. Bugzilla's own model, surviving any bzr fix.
+# remaining_hours: Bugzilla takes logged work off remaining_time, and closing the bug sets it to 0,
+# so the declared value need not be the fixture's state. Bugzilla's own model, surviving any bzr
+# fix.
 #
 # check_supported has already refused the None forms (resolution, version, duplicate_of) that
 # would otherwise need a place here too.
-_UPDATE_ALWAYS_RETRY = ("estimated_hours", "remaining_hours")
+_UPDATE_ALWAYS_RETRY = ("remaining_hours",)
 
 # Declared field -> (bzr bug view key, projection of the declared value for comparison).
 # Reference values compare after resolution, per the spec's "Reconciliation" section.
@@ -81,6 +65,8 @@ _UPDATE_COMPARE = {
                   DEFAULT_MILESTONE if value is None else value.name),
     # bzr returns the version as a one-element list.
     "version": ("version", lambda context, value: [value.name]),
+    # bzr returns a float, or null when Bugzilla withholds the field, which equals no estimate.
+    "estimated_hours": ("estimated_time", lambda context, value: float(value)),
 }
 
 # Bugzilla list fields compare as sets: the delta bzr applies is order-independent.

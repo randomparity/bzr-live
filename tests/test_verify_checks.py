@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from bzr_live.scenario import Reference, load_scenario
+from bzr_live.verify import Finding
 from bzr_live.verify.checks import (
     chain_order,
     check_attachments,
@@ -30,11 +31,11 @@ SMOKE = ROOT / "scenarios" / "smoke"
 # Three shapes are not what reading the scenario would suggest, and each is taken from
 # bzr's Bug serializer (src/types/bug.rs at v0.11.0) rather than guessed: `component` and
 # `version` deserialize through deserialize_optional_string_list and come back as arrays;
-# `estimated_time` is an f64, so the scenario's declared "8" arrives as 8.0.
+# the two times are f64s, so the scenario's declared "8" arrives as 8.0.
 #
-# Recorded on 2026-09-02, except `estimated_time`, which that day's bzr could not read and which
-# comes from the 2026-12-24 read at v0.11.0. That read returned the other values unchanged, with
-# the members of `keywords` and `cf_subsystem` in the other order.
+# Recorded on 2026-09-02, except `estimated_time` and `remaining_time`, which that day's bzr could
+# not read and which come from the 2026-12-24 read at v0.11.0. That read returned the other values
+# unchanged, with the members of `keywords` and `cf_subsystem` in the other order.
 BUG_VIEW_1 = {
     "id": 1,
     "summary": "Checkout charges twice when two tabs submit one cart",
@@ -53,6 +54,7 @@ BUG_VIEW_1 = {
     "flags": [],
     "groups": [],
     "estimated_time": 8.0,
+    "remaining_time": 3.5,
     "cf_risk": "high",
     "cf_subsystem": ["payment", "cart"],
     "cf_tracker": "OPS-1042",
@@ -140,6 +142,11 @@ class FieldCheckTest(unittest.TestCase):
         finding = self._only(estimated_time=6.0)
         self.assertEqual(finding.check, "estimated_time")
         self.assertEqual(finding.detail, "declared 8, observed 6.0")
+
+    def test_a_differing_remaining_time_diverges(self) -> None:
+        finding = self._only(remaining_time=6.0)
+        self.assertEqual(finding.check, "remaining_time")
+        self.assertEqual(finding.detail, "declared 3.5, observed 6.0")
 
     def test_a_differing_assignee_diverges(self) -> None:
         finding = self._only(assigned_to="triager@example.test")
@@ -249,13 +256,11 @@ class FieldCheckTest(unittest.TestCase):
         self.assertEqual(self._check(bug=bug, status="CONFIRMED", resolution=""), [])
 
     def test_each_unverifiable_entry_is_reported_with_its_reason(self) -> None:
-        findings = self._check()
-        self.assertTrue(all(f.kind == "unverifiable" for f in findings), findings)
-        self.assertEqual([f.check for f in findings],
-                         ["remaining_hours", "worktime"])
-        self.assertEqual({f.subject for f in findings}, {"cart-double-charge"})
-        self.assertEqual([f.detail for f in findings],
-                         [reason for _field, reason in self.bug.unverifiable])
+        self.assertEqual(self._check(), [])
+        bug = replace(self.bug, unverifiable=(("cc", "one reason"), ("groups", "another")))
+        self.assertEqual(self._check(bug=bug), [
+            Finding("unverifiable", "cart-double-charge", "cc", "one reason"),
+            Finding("unverifiable", "cart-double-charge", "groups", "another")])
 
     def test_no_finding_detail_carries_a_bare_bug_id(self) -> None:
         duplicate = replace(self.bug, duplicate_of="inv-tax-mismatch")
@@ -520,6 +525,67 @@ class HistoryCheckTest(unittest.TestCase):
         record = _record("2026-09-02T14:20:04Z", "developer", "cc", "",
                          "b@example.test, a@example.test")
         self.assertEqual(self._history(bug, [record]), [])
+
+
+class HoursHistoryTest(unittest.TestCase):
+    """Hours rows, joined or not, against the fold of estimates and logged work (issue #104).
+
+    Rows and joins in this shape were read live at bzr v0.11.0 on 2026-12-25.
+    """
+
+    ROWS = (
+        ("developer", "estimated_time", "0.00", "8"),
+        ("developer", "remaining_time", "0.00", "6"),
+        ("developer", "work_time", "", "2.50"),
+        ("developer", "remaining_time", "6.00", "3.5"),
+    )
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        expected = fold(load_scenario(str(SMOKE)))
+        bug = expected.bugs["cart-double-charge"]
+        cls.bug = replace(bug, history=tuple(
+            change for change in bug.history if change.field.endswith("_time")))
+        cls.emails = expected.actor_emails
+
+    def _check(self, *rows, bug=None):
+        return check_history(
+            bug or self.bug, [_record("2026-12-26T03:11:33Z", *row) for row in rows],
+            {}, self.emails)
+
+    def test_hours_match_as_numbers_whether_or_not_rows_are_joined(self) -> None:
+        estimate, first, work, last = self.ROWS
+        for name, rows in {
+            "apart": self.ROWS,
+            "reversed": self.ROWS[::-1],
+            "joined": (estimate, work, (*first[:2], "0.00 6.00", "6 3.5")),
+            "joined backwards": (estimate, work, (*first[:2], "6.00 0.00", "3.5 6")),
+            "a float's tail": (estimate, first, work, (*last[:3], "3.5000000000093132")),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self._check(*rows), [])
+
+    def test_equal_hours_logged_twice_need_two_values(self) -> None:
+        bug = replace(self.bug, history=2 * tuple(
+            change for change in self.bug.history if change.field == "work_time"))
+        twice = ("developer", "work_time", "", "2.50 2.50")
+        self.assertEqual(self._check(twice, bug=bug), [])
+        finding, = self._check(self.ROWS[2], bug=bug)
+        self.assertEqual((finding.kind, finding.check), ("divergence", "work_time"))
+        self.assertIn("observed 1 of 2", finding.detail)
+
+    def test_wrong_hours_diverge_even_beside_other_values(self) -> None:
+        estimate, first, _work, last = self.ROWS
+        for name, row in {
+            "another value": ("developer", "work_time", "", "2.75"),
+            "another actor": ("triager", "work_time", "", "2.50"),
+            "a join without it": ("developer", "work_time", "", "2.75 12.50"),
+            "no number": ("developer", "work_time", "", ""),
+        }.items():
+            with self.subTest(name):
+                finding, = self._check(estimate, first, last, row)
+                self.assertEqual((finding.kind, finding.check), ("divergence", "work_time"))
+                self.assertIn("developer@example.test | work_time | 2.5", finding.detail)
 
 
 class AssigneeResetTest(unittest.TestCase):
