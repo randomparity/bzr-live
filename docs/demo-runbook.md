@@ -233,9 +233,9 @@ it are stale ([ADR 0006](adr/0006-actor-scoped-event-replay.md)): start over.
 ## Full cleanup
 
 This removes the containers, volumes, locally built image and `.env`, then moves this
-checkout's API keys and saved checkpoints to Trash. Run it from the checkout root in any
-shell. It needs no variables or functions from First run. Missing directories are skipped,
-and a failed move stops cleanup. See
+checkout's API keys and saved checkpoints to Trash. Run it from a fresh Bash or zsh session
+at the checkout root. It needs no variables or functions from First run. Missing directories
+are skipped, and a failed move stops cleanup. See
 [Lifecycle commands](../README.md#lifecycle-commands).
 
 ```sh
@@ -291,8 +291,7 @@ used a local Linux arm64 daemon and both images were `linux/arm64`, with Docker 
 Compose 5.8.1. The run used uv 0.14.0 with Python 3.11.15. The separate `python3` on `PATH`
 was 3.9.6, and the lifecycle scripts used Bash 3.2.57. The checkout and runner state were on APFS.
 
-`make up` took 15 s with most image layers cached, and provisioning took 4 m 22 s. The complete
-run took 2 h 0 m 47 s.
+`make up` took 15 s, and provisioning took 4 m 22 s. The complete run took 2 h 0 m 47 s.
 
 | | Intake | Active triage | Release-blocker analysis | Post-release cleanup |
 | --- | --- | --- | --- | --- |
