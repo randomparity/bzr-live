@@ -8,7 +8,7 @@ bzr holds the one bug the last event restricts. The stub ends the script at its 
 with `CHECK_PASSED`, so that status means the reconciled-event check let the run through.
 
 The checkpoint probe's own read needs bzr's success envelope (issue #116). Those cases let the
-verify stage pass, and a `python3` that does nothing stands in for `scripts/checkpoint`.
+verify stage pass, and a `python3` that records save and restore stands in for `scripts/checkpoint`.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from bzr_live.scenario import (
 ROOT = Path(__file__).resolve().parent.parent
 RESTRICT_EVENT = "restrict-refund-rounding"
 CHECK_PASSED = 42
+SMOKE_DIGEST = load_scenario(ROOT / "scenarios/smoke").digest
 
 # Called as `uv run --python 3.11 python <args>`.
 UV = f"""#!/bin/sh
@@ -42,9 +43,30 @@ case "$1 $2 $3" in
   "-m bzr_live.replay replay") shift 3
     exec "{sys.executable}" -c \\
       'from tests.test_smoke_reply_loss import replay_last_event; replay_last_event()' "$@" ;;
-  "-m bzr_live.replay verify") exit "$STANDIN_VERIFY" ;;
+  "-m bzr_live.replay resume") exit 0 ;;
+  "-m bzr_live.replay verify")
+    if [ "$STANDIN_VERIFY" != 0 ]; then exit "$STANDIN_VERIFY"; fi
+    case " $* " in *" --acceptance "*) ;; *) exit 10 ;; esac
+    stage=before
+    if test -e "$STANDIN_COMMITTED.restore"; then stage=after
+    elif test -e "$STANDIN_COMMITTED.save"; then exit 14
+    fi
+    touch "$STANDIN_COMMITTED.$stage"
+    if test "$stage" = "$STANDIN_MISSING"; then exit 0; fi
+    echo "acceptance passed: smoke {RESTRICT_EVENT} {SMOKE_DIGEST}"
+    exit 0
+    ;;
 esac
 exec "{sys.executable}" "$@"
+"""
+
+CHECKPOINT = """#!/bin/sh
+case "$2" in
+  save) test -e "$STANDIN_COMMITTED.before" || exit 11 ;;
+  restore) test -e "$STANDIN_COMMITTED.save" || exit 12 ;;
+  *) exit 13 ;;
+esac
+touch "$STANDIN_COMMITTED.$2"
 """
 
 # STANDIN_COMMITTED is a path whose existence is the restriction having reached the server.
@@ -56,7 +78,14 @@ case " $* " in
     if [ "$STANDIN_COMMITS" = yes ]; then : >"$STANDIN_COMMITTED"; fi
     echo '{"schema_version": "3.0.10", "data": {}}'
     exit "$STANDIN_EXIT" ;;
+  *" bug update "*) for arg in "$@"; do
+    case "$arg" in --summary=*) printf '%s' "${arg#--summary=}" >"$STANDIN_COMMITTED.probe" ;; esac
+  done ;;
   *" bug view "*)
+    if test -e "$STANDIN_COMMITTED.probe"; then
+      printf '{"schema_version":"3","data":{"summary":"%s"}}\\n' "$(cat "$STANDIN_COMMITTED.probe")"
+      exit 0
+    fi
     if [ -z "$SMOKE_REAL_BZR" ]; then echo "$STANDIN_PROBE_REPLY"; exit; fi
     groups=
     if [ -e "$STANDIN_COMMITTED" ]; then groups='"restricted"'; fi
@@ -102,10 +131,10 @@ def replay_last_event() -> None:
 
 class SmokeReplyLossTest(unittest.TestCase):
     def _smoke(self, *, commits: bool, exit_status: int, settled: str = "",
-               probe_reply: str = ""):
+               probe_reply: str = "", missing: str = ""):
         with tempfile.TemporaryDirectory() as directory:
             sandbox = Path(directory)
-            for name, body in (("uv", UV), ("bzr", BZR), ("python3", "#!/bin/sh\n")):
+            for name, body in (("uv", UV), ("bzr", BZR), ("python3", CHECKPOINT)):
                 (sandbox / name).write_text(body, encoding="utf-8")
                 (sandbox / name).chmod(0o755)
             env = dict(
@@ -114,7 +143,7 @@ class SmokeReplyLossTest(unittest.TestCase):
                 STANDIN_COMMITTED=str(sandbox / "committed"),
                 STANDIN_COMMITS="yes" if commits else "no",
                 STANDIN_EXIT=str(exit_status), STANDIN_SETTLED=settled,
-                STANDIN_PROBE_REPLY=probe_reply,
+                STANDIN_PROBE_REPLY=probe_reply, STANDIN_MISSING=missing,
                 STANDIN_VERIFY="0" if probe_reply else str(CHECK_PASSED))
             env.pop("SMOKE_REAL_BZR", None)
             done = subprocess.run(
@@ -122,10 +151,25 @@ class SmokeReplyLossTest(unittest.TestCase):
                 capture_output=True, text=True, timeout=120, check=False)
             return done, f"exit {done.returncode}\n{done.stdout}\n{done.stderr}"
 
+    def test_both_verifications_required(self):
+        for missing in ("before", "after", ""):
+            with self.subTest(missing=missing):
+                done, context = self._smoke(
+                    commits=True, exit_status=0, missing=missing,
+                    probe_reply='{"schema_version":"3","data":{"id":7}}')
+                self.assertEqual(done.returncode, int(bool(missing)), context)
+                if missing:
+                    self.assertIn("missing verification", done.stderr, context)
+                    self.assertIn(missing, done.stderr, context)
+                else:
+                    self.assertEqual(done.stdout.count("acceptance passed"), 2, context)
+
     def test_a_discarded_reply_passes(self) -> None:
         done, context = self._smoke(commits=True, exit_status=0)
         self.assertIn(f"reconciled {RESTRICT_EVENT}", done.stdout, context)
         self.assertEqual(done.returncode, CHECK_PASSED, context)
+        self.assertIn("before-save", done.stderr, context)
+        self.assertIn("deficit", done.stderr, context)
 
     def test_a_committed_write_whose_bzr_failed_does_not_pass(self) -> None:
         done, context = self._smoke(commits=True, exit_status=7)

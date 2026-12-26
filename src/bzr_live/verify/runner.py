@@ -243,7 +243,7 @@ class Verifier:
         self._out = out
         self._expected = fold(scenario)
 
-    def run(self) -> int:
+    def report(self) -> tuple[int, Counter[str]]:
         # One wrapping site, so every precondition refusal and every unreadable bug names
         # the scenario path without threading it through each message.
         try:
@@ -262,7 +262,11 @@ class Verifier:
         kinds = Counter(finding.kind for finding in findings)
         self._out(f"verify: {executed} checks, {kinds['divergence']} divergences, "
                   f"{kinds['unverifiable']} unverifiable")
-        return 1 if kinds["divergence"] else 0
+        return executed, kinds
+
+    def run(self) -> int:
+        _, kinds = self.report()
+        return int(bool(kinds["divergence"]))
 
     def _reader(self, alias: str | None) -> ServerReader | None:
         if alias is None:

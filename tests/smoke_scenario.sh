@@ -75,14 +75,17 @@ BASE_URL="http://127.0.0.1:${BZ_PORT:-8080}/"
 # (the comment above _CREATE_UNSUPPORTED, src/bzr_live/replay/actions.py). BZR_LIVE_BZR is operator-selected and may be a
 # different one, so a run whose output does not name the revision cannot tell a live
 # finding from a stale one. This is the first line for that reason.
-echo "smoke scenario: bzr under test: $("$BZR" --version)"
+BZR_VERSION=$("$BZR" --version)
+echo "smoke scenario: bzr under test: $BZR_VERSION"
+echo "smoke scenario: bzr-live revision"
+git rev-parse HEAD
 
 # Read the counts from the loaded scenario rather than hardcoding them, so no reported
 # figure can drift from the fixture. The scenario path goes in as argv rather than being
 # interpolated into the Python source, so a path containing a quote cannot alter it.
 # Assign first and split second: `read ... <<<"$(...)"` takes its status from `read`, and
 # an empty substitution still supplies one newline for it to consume successfully, so a
-# scenario that fails to load would set three empty counts and print
+# scenario that fails to load would set empty counts and print
 # "provisioning  resources ( actors)" before continuing. A plain assignment propagates the
 # substitution's status, so `set -e` stops here with the loader's own
 # `<file>:<line>:<json-path>: <message>` as the last thing on the terminal.
@@ -91,9 +94,9 @@ import sys
 from bzr_live.scenario import load_scenario
 s = load_scenario(sys.argv[1])
 print(len(s.events), len(s.resources),
-      sum(1 for r in s.resources if r.kind == "actor"))
+      sum(1 for r in s.resources if r.kind == "actor"), s.digest, s.events[-1].name)
 ' "$SCENARIO")
-read -r EVENT_COUNT RESOURCE_COUNT ACTOR_COUNT <<<"$COUNTS"
+read -r EVENT_COUNT RESOURCE_COUNT ACTOR_COUNT DIGEST EVENT <<<"$COUNTS"
 
 echo "smoke scenario: provisioning $RESOURCE_COUNT resources ($ACTOR_COUNT actors)"
 uv run --python 3.11 python -m bzr_live.provision "$SCENARIO" \
@@ -181,14 +184,25 @@ for field in ("estimated_time", "remaining_time"):
     print(f"  {name}: {field} = {value!r} ({type(value).__name__})")
 ' "$SCENARIO" "$STATE/state"
 
-# The verifier runs in the same state root as the replay: it reads the journal that run
-# wrote for every server identity, and the actor API keys provisioning minted. No pipe and
-# no `|| true` -- a divergence must fail the script under `set -e`, which is the point of
-# the stage.
+# Require fresh evidence even if a launcher exits successfully without running verify.
+verify_smoke() {
+  local output status=0
+  output=$(uv run --python 3.11 python -m bzr_live.replay verify "$SCENARIO" --acceptance \
+    --state-root "$STATE/state" --bzr "$BZR" --base-url "$BASE_URL") || status=$?
+  printf '%s\n' "$output"
+  if [ "$status" -ne 0 ]; then
+    echo "smoke $1 $EVENT $DIGEST: verifier exit $status, deficit unavailable to launcher" >&2
+    return "$status"
+  fi
+  if [[ ${output##*$'\n'} != "acceptance passed: smoke $EVENT $DIGEST" ]]; then
+    echo "smoke $1 $EVENT $DIGEST: missing verification, deficit=73" >&2
+    return 1
+  fi
+}
+
 VERIFY_START=$(date +%s%N)
 echo "smoke scenario: verifying the replayed scenario"
-uv run --python 3.11 python -m bzr_live.replay verify "$SCENARIO" \
-  --state-root "$STATE/state" --bzr "$BZR" --base-url "$BASE_URL"
+verify_smoke before-save
 VERIFY_ELAPSED=$(elapsed_since "$VERIFY_START")
 echo "smoke scenario: verified in ${VERIFY_ELAPSED}s"
 
@@ -279,8 +293,7 @@ scripts/checkpoint restore smoke --store "$STORE" --runner-state "$STATE/state"
 
 RESTORE_START=$(date +%s%N)
 echo "smoke scenario: re-verifying the restored fixture"
-uv run --python 3.11 python -m bzr_live.replay verify "$SCENARIO" \
-  --state-root "$STATE/state" --bzr "$BZR" --base-url "$BASE_URL"
+verify_smoke after-restore
 RESTORE_ELAPSED=$(elapsed_since "$RESTORE_START")
 echo "smoke scenario: re-verified the restored fixture in ${RESTORE_ELAPSED}s"
 
