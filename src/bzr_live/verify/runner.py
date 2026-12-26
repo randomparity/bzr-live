@@ -219,6 +219,17 @@ def check_attachment_transport(bug: ExpectedBug, attachments: list) -> None:
                 f"{ANONYMOUS_READ}")
 
 
+def split_at(
+        scenario: ValidatedScenario, through: str | None,
+) -> tuple[ValidatedScenario, tuple[PlannedEvent, ...]]:
+    """Keep the whole scenario digest on the prefix the journal covers."""
+    if through is None:
+        return scenario, ()
+    require_declared(scenario, through)
+    end = [event.name for event in scenario.events].index(through) + 1
+    return replace(scenario, events=scenario.events[:end]), scenario.events[end:]
+
+
 class Verifier:
     """One replayed scenario checked against the fixture its journal was written for."""
 
@@ -226,22 +237,14 @@ class Verifier:
                  store: JournalStore, scenario_dir: str, keys: KeyStore, *,
                  through: str | None = None,
                  out: Callable[[str], None] = print) -> None:
-        # The events past `through` are cut from what resolve_ids and the fold see. The
-        # digest stays the whole scenario's, which is what the journal was written under.
-        self._later: tuple[PlannedEvent, ...] = ()
-        if through is not None:
-            require_declared(scenario, through)
-            end = [event.name for event in scenario.events].index(through) + 1
-            self._later = scenario.events[end:]
-            scenario = replace(scenario, events=scenario.events[:end])
+        self._scenario, self._later = split_at(scenario, through)
         self._through = through
-        self._scenario = scenario
         self._context = context
         self._store = store
         self._scenario_dir = scenario_dir
         self._keys = keys
         self._out = out
-        self._expected = fold(scenario)
+        self._expected = fold(self._scenario)
 
     def report(self) -> tuple[int, Counter[str]]:
         # One wrapping site, so every precondition refusal and every unreadable bug names

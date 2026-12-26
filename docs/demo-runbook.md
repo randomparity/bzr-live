@@ -91,6 +91,8 @@ check that verification exited successfully and printed `acceptance passed: cano
 with the expected event and digest.
 If replay is interrupted, run its block again with `resume` in place of `replay`.
 Saving and restoring stop and restart the stack by themselves.
+After each acceptance check, use [the pinned checkout](#resolve-expected-ids-from-a-pinned-checkout)
+to resolve expected IDs before any demo edits.
 
 To return to a boundary later, run its `restore` command in a session set up as above.
 
@@ -212,6 +214,47 @@ bz bug list --target-milestone pay-m-4-1
 scripts/checkpoint restore post-release-cleanup-closed --store "$STORE" --runner-state "$STATE"
 ```
 
+## Resolve expected IDs from a pinned checkout
+
+Run this example **after** strict acceptance and before changing the fixture.
+Pass the same `$STATE` and replace the event argument with the exact accepted
+event from the table. Use the complete scenario from that checkout. A journal
+cannot prove that verification passed or detect a database reset. After a
+reset, [start over](#starting-over) with a fresh state root.
+
+```sh
+uv run python - "$STATE" release-blocker-analysis-closed <<'PY'
+import sys
+from pathlib import Path
+from bzr_live.scenario import JournalStore, load_scenario
+from bzr_live.verify import canonical
+
+state, event = sys.argv[1:]
+scenario = load_scenario("scenarios/canonical")
+with JournalStore(Path(state) / "journal" / scenario.name) as store:
+    ids = canonical.resolve(scenario, store, event)
+if event in canonical.PAYMENTS:
+    four, next_release = canonical.PAYMENTS[event]
+    pay40 = {ids[alias] for alias in four}
+    pay41 = {ids[alias] for alias in next_release}
+    print(event, sorted(pay40), sorted(pay41))
+    if event == "release-blocker-analysis-closed":
+        print("depth 3", ids[canonical.STOREFRONT], ids[canonical.EXPORT])
+    else:
+        print("signed off", sorted(ids[a] for a in canonical.TRACKERS))
+else:
+    print(event, ids[canonical.REPORT if event == "intake-closed" else canonical.CART])
+PY
+```
+
+Use these IDs as the expected results for Rosa Marin independently of the demo
+queries. Intake identifies the list-price report, then triage identifies the
+merged cart. At analysis, the storefront tracker reaches the export bug at
+depth three. At cleanup, the six trackers have sign-off before resolution.
+For both payments sets include closed bugs. Compare exact IDs and check for
+duplicates. Keep the analysis sets for comparison in the same replay. The
+37/0 split becomes 27/10, and the ten leaving 4.0 must be the ten entering 4.1.
+
 ## Checkpoint recovery
 
 A restore replaces the database, Bugzilla's data and `state/` together, so it also recovers
@@ -253,7 +296,7 @@ The canonical files are generated
 
 ```sh
 scripts/generate-canonical-scenario
-uv run --python 3.11 python -m unittest tests.test_canonical_scenario
+uv run --python 3.11 python -m unittest tests.test_canonical_scenario tests.test_canonical_release
 git status --short scenarios
 ```
 
