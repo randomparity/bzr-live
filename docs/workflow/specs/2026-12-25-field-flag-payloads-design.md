@@ -9,22 +9,22 @@ probes at `bzr` v0.11.0 (`5137b98f`) stored each of these through `bzr`, with on
 
 ## Scope
 
-- `bug.create`: hours and `custom_fields` go in a `--field-json` document beside
-  `--from-json`, in one request. Remaining hours stay refused beside an estimate other than
-  `0`, now on Bugzilla's grounds.
-- `bug.update`: `version`, and a null `milestone` as JSON null, go in `--field-json`. Bugzilla
-  then stores the product's default milestone, `---`. A null `version` stays refused on
-  Bugzilla's grounds.
+- `bug.create`: hours and `custom_fields` go in `--field-json` beside `--from-json`, in one
+  request. Remaining hours that a different estimate would overwrite stay refused, on
+  Bugzilla's grounds. The null-`version` refusal drops the premise G9 retracted.
+- `bug.update`: `version`, and a null `milestone` as JSON null, go in `--field-json`, and
+  reconcile compares both. Bugzilla stores the cleared milestone as `---`, also a new bug's
+  default. A null `version` stays refused, on Bugzilla's grounds.
 - `bug.flag`: the name check goes.
-- `bug.custom-field-set`: `bzr bug update --field-json`. Current owner: the REST helper in
-  `provision/adapters.py`. New owner: `BugCustomFieldHandler`. Its one caller,
-  `ReplayContext.rest`, goes with the helper, its exports, the HTTP opener and the journal's
+- `bug.custom-field-set`: `bzr bug update --field-json`, owned by `BugCustomFieldHandler`
+  instead of the REST helper in `provision/adapters.py`. The helper goes, with its one caller,
+  `ReplayContext.rest`, its exports, the HTTP opener and the journal's
   `bugzilla-rest-custom-field` value. No compatibility path stays.
 - `verify` folds the released values: create-time custom fields; `version` on update, with its
   history row but no ordering claim; a cleared milestone as `---`. Create-time remaining hours
   are reported unverifiable, as on update.
-- Records: the register, dated notes in ADRs 0002, 0004, 0006 and 0008, and the README's
-  `bzr` version list.
+- Records: the register, dated notes in ADRs 0002, 0004, 0006, 0008 and 0009, and the
+  README's `bzr` version list.
 
 Excluded: upstream filing, scenario format or committed scenario changes, `AGENTS.md`.
 
@@ -43,7 +43,7 @@ Excluded: upstream filing, scenario format or committed scenario changes, `AGENT
 ## Success
 
 1. Each released payload builds the arguments above and is stored live.
-2. The two remaining refusals name Bugzilla.
+2. The overwritten-hours and null-`version`-on-update refusals name Bugzilla.
 3. `verify` asserts the released values, or says it does not check them.
 4. No REST write path is left in `src/`.
 5. D1 and G1 to G4 record the live results.
@@ -51,7 +51,7 @@ Excluded: upstream filing, scenario format or committed scenario changes, `AGENT
 ## Validation
 
 - focused-test, criteria 1 and 2: `tests/test_replay.py` build, reconcile and refusal cases;
-  red: the refusals raise. Green: `python -m unittest tests.test_replay`.
+  red: the refusals raise, and an unapplied version update advances.
 - focused-test, criterion 3: `tests/test_verify_expected.py` fold cases; red: values absent.
 - focused-test, criterion 4: `tests/test_journal.py` rejects the old boundary value; red: it
   is accepted.
