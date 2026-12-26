@@ -262,8 +262,8 @@ class FoldSmokeScenarioTest(unittest.TestCase):
         events = tuple(e for e in scenario.events if e.name != "flag-signoff-grant")
         bug = fold(replace(scenario, resources=resources, events=events)).bugs[
             "pay-retry-loop"]
-        self.assertEqual(set(bug.flags), {
-            ExpectedFlag("needs-info", "X", None), ExpectedFlag("review", "?", "releaser")})
+        self.assertCountEqual(bug.flags, [
+            ExpectedFlag("needs-info", "X", None), ExpectedFlag("review", "?", "releaser")])
 
     def test_reader_roles_come_from_declared_groups(self) -> None:
         self.assertEqual(self.expected.insider, "admin-ops")

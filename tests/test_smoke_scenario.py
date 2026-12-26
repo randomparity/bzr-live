@@ -41,7 +41,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from bzr_live.replay.actions import HANDLERS
+from bzr_live.replay.actions import DEFAULT_MILESTONE, HANDLERS
+from bzr_live.verify.expected import fold
 
 from tests.scenario_guards import ScenarioGuards, blocks_graph, paths
 
@@ -128,9 +129,12 @@ class SmokeScenarioTest(ScenarioGuards, unittest.TestCase):
             return [event.expected_postcondition["values"]
                     for event in self.scenario.events if event.action == action]
 
-        creates, updates = values_of("bug.create"), values_of("bug.update")
+        creates = values_of("bug.create")
         hyphenated = {values["status"] for values in values_of("bug.flag")
                       if "-" in values["flag_type"].name}
+        # The changes the verifier expects: an update that restates a value makes none.
+        changed = {(change.field, change.value) for bug in fold(self.scenario).bugs.values()
+                   for change in bug.history if isinstance(change.value, str)}
         declared = {
             # Bugzilla overwrites the remaining time when a create gives both, so each hours
             # field is proven only on a create that omits the other.
@@ -139,9 +143,8 @@ class SmokeScenarioTest(ScenarioGuards, unittest.TestCase):
             "remaining_hours on create": any(
                 v["remaining_hours"] and v["estimated_hours"] is None for v in creates),
             "custom_fields on create": any(v["custom_fields"] for v in creates),
-            "version on update": any("version" in v for v in updates),
-            "null milestone on update": any(
-                v.get("milestone", "undeclared") is None for v in updates),
+            "version on update": any(field == "version" for field, _ in changed),
+            "null milestone on update": ("target_milestone", DEFAULT_MILESTONE) in changed,
             "hyphenated flag requested": "?" in hyphenated,
             "hyphenated flag cleared": "X" in hyphenated,
         }
