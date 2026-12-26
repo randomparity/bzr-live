@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from ..provision.executor import custom_field_name
-from ..replay.actions import render_attachment_summary
+from ..replay.actions import DEFAULT_MILESTONE, render_attachment_summary
 from ..scenario import PlannedEvent, Reference, ValidatedScenario
 
 # containers/bugzilla/checksetup_answers.txt:31 sets $answer{'insidergroup'} = 'admin',
@@ -65,6 +65,7 @@ _SCALARS: Mapping[str, tuple[str, str]] = {
     "resolution": ("resolution", "resolution"),
     "assignee": ("assigned_to", "assigned_to"),
     "milestone": ("target_milestone", "target_milestone"),
+    "version": ("version", "version"),
 }
 # The closed statuses among Bugzilla's stock five; the fixture adds none.
 _CLOSED = frozenset({"RESOLVED", "VERIFIED"})
@@ -175,7 +176,8 @@ class _Bug:
     # What Bugzilla gives a new bug, by bzr bug view key, where a scenario can declare the same
     # value. Kept out of `scalars`, which check_fields asserts. Every reporter here has editbugs,
     # so the status is CONFIRMED.
-    defaults: dict[str, str] = field(default_factory=lambda: {"status": "CONFIRMED"})
+    defaults: dict[str, str] = field(default_factory=lambda: {
+        "status": "CONFIRMED", "target_milestone": DEFAULT_MILESTONE})
 
 
 def _project(value: Reference, emails: Mapping[str, str]) -> str:
@@ -213,6 +215,12 @@ def _create(event: PlannedEvent, values: Mapping[str, object], bugs: dict[str, _
             bug.scalars[view_key] = _project(values[key], emails)
     if values["estimated_hours"] is not None:
         bug.scalars[ESTIMATE_KEY] = values["estimated_hours"]
+    if values["remaining_hours"] is not None:
+        _waive(bug, "remaining_hours", UNVERIFIABLE_FIELDS["remaining_hours"])
+    for assignment in values["custom_fields"]:
+        raw = assignment["value"]
+        bug.custom_fields[custom_field_name(assignment["field"].name)] = (
+            frozenset(raw) if isinstance(raw, tuple) else raw)
     for key in _NAME_SETS:
         if values[key]:
             bug.names[key] = {_project(ref, emails) for ref in values[key]}
@@ -244,8 +252,9 @@ def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
     view_key, history_field = _SCALARS[key]
     value = _project(raw, emails) if isinstance(raw, Reference) else raw
     default = bug.defaults.get(view_key)
-    if key == "assignee" and raw is None:
-        # Bugzilla resets to the component's default assignee and records that login.
+    if raw is None:
+        # Bugzilla resets to the component's default assignee, or to the default milestone,
+        # and records that value. Only an assignee can have no known default.
         if default is None:
             bug.scalars.pop(view_key, None)
             _waive(bug, view_key, DEFAULT_ASSIGNEE_UNVERIFIABLE)
@@ -255,7 +264,8 @@ def _update_scalar(bug: _Bug, actor: str, key: str, raw: object,
     bug.scalars[view_key] = value
     # Bugzilla writes no row for a value that does not change.
     if value != held:
-        bug.history.append(ExpectedChange(actor, history_field, value, True))
+        bug.history.append(ExpectedChange(
+            actor, history_field, value, history_field in CHAIN_FIELDS))
 
 
 def _update_names(bug: _Bug, actor: str, key: str, raw: object,
@@ -305,12 +315,8 @@ def _update_other(bug: _Bug, key: str, raw: object, declared: Mapping[str, objec
                   bugs: dict[str, _Bug], emails: Mapping[str, str]) -> None:
     """The declared update keys that are neither a scalar, a name set, nor an edge set.
 
-    Silently ignoring anything else is safe ONLY because
-    `src/bzr_live/replay/actions.py`'s `_UPDATE_UNSUPPORTED` refuses `version` before any
-    mutation, so no journalled run can carry one. `groups` was in that set until issue
-    #27 and is now folded through `_update_names`. Any key a future change releases from
-    that refusal table needs an arm here too, or the verifier will quietly stop asserting
-    it -- confirming a bug on a field it never checked.
+    A key the contract gains needs an arm here or in one of those tables. Without one the
+    verifier would confirm a bug on a field it never checked.
     """
     if key == "duplicate_of":
         _imply_cc(bug, bugs[raw.name], emails)

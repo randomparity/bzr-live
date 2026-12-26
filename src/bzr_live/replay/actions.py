@@ -5,12 +5,17 @@ from collections.abc import Mapping
 
 from ..provision.executor import custom_field_name
 from ..scenario import InvocationMetadata, JsonValue, PlannedEvent
-from .context import KEY_ENV, REST_BOUNDARY, ReplayContext, ReplayError
+from .context import KEY_ENV, ReplayContext, ReplayError
 
 # Bugzilla declares attachments.description TINYTEXT at Bugzilla/DB/Schema.pm:505 -- read
 # from this fixture's own image (BUGZILLA_VERSION "5.2+") -- a MySQL 255-BYTE column, so the
 # check measures encoded bytes and not code points.
 ATTACHMENT_SUMMARY_BYTE_LIMIT = 255
+
+# What Bugzilla stores for a bug with no milestone: the product's default milestone, which is
+# this name for every product the provisioner creates. Clearing a milestone stores it too
+# (_check_target_milestone in Bugzilla/Bug.pm), and `bug view` returns it.
+DEFAULT_MILESTONE = "---"
 
 # Grounds for the refusals below, at bzr v0.11.0: JsonCreateBug::into_params
 # (src/commands/bug/create_json.rs) defaults an omitted version to "unspecified";
@@ -23,21 +28,12 @@ ATTACHMENT_SUMMARY_BYTE_LIMIT = 255
 # charging bzr for a constraint it did not impose corrupts the register as surely as hiding
 # a real gap does. Neither kind tells the author how to route around the boundary.
 _CREATE_UNSUPPORTED = {
-    "custom_fields": "bzr excludes cf_* from bug create by design (finding G4)",
-    "estimated_hours": "bzr bug create --from-json has no estimated_time field, "
-                       "though Bugzilla accepts one (finding G1)",
-    "remaining_hours": "bzr bug create --from-json has no remaining_time field, "
-                       "though Bugzilla accepts one (finding G1)",
     "duplicate_of": "Bugzilla's own Bug.create has no dupe_of field",
-}
-_UPDATE_UNSUPPORTED = {
-    "version": "bzr bug update has no version flag, though Bugzilla accepts one "
-               "(finding G2)",
 }
 _UPDATE_NO_CLEAR = {
     "resolution": "Bugzilla clears the resolution on transition to an open status, "
                   "so declare that status change instead",
-    "milestone": "bzr offers --reset-assigned-to but no milestone reset (finding G3)",
+    "version": "Bugzilla requires every bug to have a version, and a product has no default",
     # Bugzilla's, not bzr's: Bug.update types dupe_of as int with no null form, and
     # clear_resolution -- which calls _clear_dup_id -- throws unless the bug is already
     # open (Bugzilla/Bug.pm:2933-2939, WebService/Bug.pm:3935-3942, verified against the
@@ -69,8 +65,8 @@ _UPDATE_DUPE_CONFLICTS = ("status", "resolution")
 # remaining_hours: Bugzilla decrements remaining_time by logged work, so the declared
 # value is not the fixture's final state. Bugzilla's own model, surviving any bzr fix.
 #
-# check_supported has already refused version and the None forms (resolution, milestone,
-# duplicate_of) that would otherwise need a place here too.
+# check_supported has already refused the None forms (resolution, version, duplicate_of) that
+# would otherwise need a place here too.
 _UPDATE_ALWAYS_RETRY = ("estimated_hours", "remaining_hours")
 
 # Declared field -> (bzr bug view key, projection of the declared value for comparison).
@@ -81,7 +77,10 @@ _UPDATE_COMPARE = {
     "resolution": ("resolution", lambda context, value: value),
     "assignee": ("assigned_to", lambda context, value: context.actor_email(value)),
     "duplicate_of": ("dupe_of", lambda context, value: context.resolve(value)),
-    "milestone": ("target_milestone", lambda context, value: value.name),
+    "milestone": ("target_milestone", lambda context, value:
+                  DEFAULT_MILESTONE if value is None else value.name),
+    # bzr returns the version as a one-element list.
+    "version": ("version", lambda context, value: [value.name]),
 }
 
 # Bugzilla list fields compare as sets: the delta bzr applies is order-independent.
@@ -115,8 +114,6 @@ class Invocation:
     metadata: InvocationMetadata
     args: tuple[str, ...] = ()
     positionals: tuple[str, ...] = ()
-    target_id: int | None = None            # bug id, for the REST boundary
-    values: Mapping[str, object] | None = None   # REST body, without the api_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +139,27 @@ def _bzr(operation: str, args, positionals=()) -> Invocation:
     return Invocation(
         InvocationMetadata("bzr", operation, args + positionals, (KEY_ENV,)),
         args, positionals)
+
+
+def _custom_values(assignments) -> dict[str, JsonValue]:
+    """Declared custom-field assignments as the cf_* names and JSON values Bugzilla takes."""
+    return {
+        custom_field_name(assignment["field"].name):
+            list(assignment["value"]) if isinstance(assignment["value"], tuple)
+            else assignment["value"]
+        for assignment in assignments
+    }
+
+
+def _field_args(context: ReplayContext, event: PlannedEvent,
+                fields: dict[str, JsonValue]) -> list[str]:
+    """The option for fields bzr has no dedicated flag or document key for.
+
+    `--field-json` rather than `--field`, which can carry neither a list nor a null.
+    """
+    if not fields:
+        return []
+    return [f"--field-json={context.json_file(f'fields-{event.name}', fields)}"]
 
 
 def _delta(declared: list, observed: list) -> tuple[list, list]:
@@ -298,7 +316,6 @@ def _unsupported(event: PlannedEvent, field: str, limitation: str) -> ReplayErro
 
 class ActionHandler:
     action = ""
-    boundary = "bzr"
 
     @staticmethod
     def check_supported(event: PlannedEvent) -> None:
@@ -331,8 +348,17 @@ class BugCreateHandler(ActionHandler):
         if values.get("version") is None:
             raise _unsupported(
                 event, "version",
-                "bzr silently substitutes the version 'unspecified', which this "
-                "fixture's products do not declare (finding G9)")
+                "bzr sends the version 'unspecified' for a create that states none, "
+                "a value this scenario never declared (finding G9)")
+        # run_create_validators in Bugzilla/Bug.pm copies a true estimate over
+        # remaining_time, and "0" is the one estimate Perl reads as false.
+        estimated, remaining = values.get("estimated_hours"), values.get("remaining_hours")
+        if (remaining is not None and estimated not in (None, "0")
+                and float(remaining) != float(estimated)):
+            raise _unsupported(
+                event, "remaining_hours",
+                f"Bugzilla sets a new bug's remaining time to its estimate, so {remaining} "
+                f"would be stored as {estimated}")
         # Not an append, but its text lands in the corpus the append reconcilers search:
         # Bugzilla stores the description as comment 0 (Bugzilla/Bug.pm:828 inserts it
         # through Comment->insert_create_data; sub comments numbers from 0), and
@@ -368,7 +394,13 @@ class BugCreateHandler(ActionHandler):
             if collection:
                 document[key] = collection
         path = context.json_file(f"create-{event.name}", document)
-        return _bzr("bug create", ["bug", "create", f"--from-json={path}"])
+        fields = _custom_values(values["custom_fields"])
+        for key, name in (("estimated_hours", "estimated_time"),
+                          ("remaining_hours", "remaining_time")):
+            if values[key] is not None:
+                fields[name] = values[key]
+        return _bzr("bug create", [
+            "bug", "create", f"--from-json={path}", *_field_args(context, event, fields)])
 
     def resolved_ids(self, event: PlannedEvent, output: JsonValue) -> dict[str, int]:
         bug = _bug_object(output)
@@ -400,9 +432,6 @@ class BugUpdateHandler(ActionHandler):
     @staticmethod
     def check_supported(event: PlannedEvent) -> None:
         values = event.expected_postcondition["values"]
-        for field, fix in _UPDATE_UNSUPPORTED.items():
-            if field in values:
-                raise _unsupported(event, field, fix)
         for field, fix in _UPDATE_NO_CLEAR.items():
             if field in values and values[field] is None:
                 raise _unsupported(event, field, fix)
@@ -436,8 +465,14 @@ class BugUpdateHandler(ActionHandler):
                 else f"--assignee={context.actor_email(values['assignee'])}")
         if values.get("duplicate_of") is not None:
             args.append(f"--dupe-of={context.resolve(values['duplicate_of'])}")
+        fields: dict[str, JsonValue] = {}
+        if "version" in values:
+            fields["version"] = values["version"].name
         if values.get("milestone") is not None:
             args.append(f"--target-milestone={values['milestone'].name}")
+        elif "milestone" in values:
+            fields["target_milestone"] = None
+        args += _field_args(context, event, fields)
         for key, flag in (
             ("estimated_hours", "--estimated-time"),
             ("remaining_hours", "--remaining-time"),
@@ -588,21 +623,13 @@ class BugWorktimeHandler(ActionHandler):
 
 class BugCustomFieldHandler(ActionHandler):
     action = "bug.custom-field-set"
-    boundary = "bugzilla-rest-custom-field"
 
     def build(self, context: ReplayContext, event: PlannedEvent) -> Invocation:
         values = event.expected_postcondition["values"]
         bug_id = context.resolve(values["bug"])
-        body = {
-            custom_field_name(assignment["field"].name):
-                list(assignment["value"]) if isinstance(assignment["value"], tuple)
-                else assignment["value"]
-            for assignment in values["values"]
-        }
-        return Invocation(
-            InvocationMetadata(
-                REST_BOUNDARY, f"PUT rest/bug/{bug_id}", tuple(sorted(body)), ()),
-            target_id=bug_id, values=body)
+        fields = _custom_values(values["values"])
+        return _bzr("bug update", [
+            "bug", "update", *_field_args(context, event, fields)], [bug_id])
 
     def reconcile(self, context: ReplayContext, event: PlannedEvent) -> Reconciliation:
         values = event.expected_postcondition["values"]
@@ -611,10 +638,8 @@ class BugCustomFieldHandler(ActionHandler):
         if bug is None:
             return Reconciliation(
                 "retry", bug, {}, f"event {event.name!r}: bug {bug_id} is unreadable")
-        for assignment in values["values"]:
-            key = custom_field_name(assignment["field"].name)
-            declared = assignment["value"]
-            if isinstance(declared, tuple):
+        for key, declared in _custom_values(values["values"]).items():
+            if isinstance(declared, list):
                 matches = set(declared) == set(bug.get(key) or [])
             else:
                 matches = declared == bug.get(key)
@@ -627,22 +652,6 @@ class BugCustomFieldHandler(ActionHandler):
 
 class BugFlagHandler(ActionHandler):
     action = "bug.flag"
-
-    @staticmethod
-    def check_supported(event: PlannedEvent) -> None:
-        # A bzr older than v0.9.0 took the FIRST of + - ? X as the status character, so a
-        # hyphenated slug like `needs-info` rendered `--flag=needs-info?` and parsed as name
-        # `needs` (finding D1). At v0.11.0 status_position in bzr
-        # src/commands/runtime/input/flags.rs takes the final character, or the one before a
-        # trailing `(requestee)`. The refusal stays until issue #85 decides it from a live
-        # run. Uppercase X cannot occur in a slug, so the hyphen is the case that matters.
-        name = event.expected_postcondition["values"]["flag_type"].name
-        if any(character in name for character in "+-?X"):
-            raise _unsupported(
-                event, "flag_type",
-                f"bzr cannot address the flag type name {name!r}: its flag parser takes "
-                "the first of + - ? X as the status character, so the name is truncated. "
-                "Bugzilla permits such names (finding D1)")
 
     def build(self, context: ReplayContext, event: PlannedEvent) -> Invocation:
         values = event.expected_postcondition["values"]

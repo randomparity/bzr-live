@@ -135,16 +135,13 @@ class _JournalFixture(unittest.TestCase):
                   digest: str | None = None) -> None:
         """Journal one event exactly as a completed earlier run would have."""
         digest = self.scenario.digest if digest is None else digest
-        boundary = (
-            "bugzilla-rest-custom-field" if event.action == "bug.custom-field-set"
-            else "bzr")
         self.store.write_in_flight(InFlightRecord(
             digest, event.name, 1, event.actor, event.action_class,
             event.expected_postcondition, event.reconciliation_marker))
         self.store.replace_completed(CompletedRecord(
             digest, event.name, 1, event.actor, event.action_class,
             event.expected_postcondition, event.reconciliation_marker,
-            InvocationMetadata(boundary, "earlier run", (), (KEY_ENV,)),
+            InvocationMetadata("bzr", "earlier run", (), (KEY_ENV,)),
             {}, 0, dict(resolved_ids), next_action))
 
     def _journal_every_event(self) -> None:

@@ -42,7 +42,6 @@ _REFERENCE_KINDS = {
     "custom-field", "keyword", "flag-type", "asset", "bug", "attachment",
 }
 _NEXT_ACTIONS = {"advance", "reconcile", "retry", "stop"}
-_BOUNDARIES = {"bzr", "bugzilla-rest-custom-field"}
 _ATTEMPT_FILE = re.compile(r"([a-z][a-z0-9-]{0,62})\.([0-9]{6})\.json\Z", re.ASCII)
 _ENVIRONMENT_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z", re.ASCII)
 _SENSITIVE_SEGMENTS = {
@@ -348,13 +347,13 @@ def _validate_common(record: InFlightRecord | CompletedRecord) -> None:
 
 @dataclass(frozen=True, slots=True)
 class InvocationMetadata:
-    mutation_boundary: Literal["bzr", "bugzilla-rest-custom-field"]
+    mutation_boundary: Literal["bzr"]
     operation: str
     arguments: tuple[str, ...]
     environment_names: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        if self.mutation_boundary not in _BOUNDARIES:
+        if self.mutation_boundary != "bzr":
             raise _journal_error("$.invocation.mutation_boundary", "unsupported mutation boundary")
         if not isinstance(self.operation, str) or not self.operation.strip():
             raise _journal_error("$.invocation.operation", "must be a non-empty string")
@@ -411,14 +410,6 @@ class CompletedRecord:
         _validate_common(self)
         if not isinstance(self.invocation, InvocationMetadata):
             raise _journal_error("$.invocation", "must be invocation metadata")
-        action = self.expected_postcondition["action"]
-        expected_boundary = (
-            "bugzilla-rest-custom-field" if action == "bug.custom-field-set" else "bzr"
-        )
-        if self.invocation.mutation_boundary != expected_boundary:
-            raise _journal_error(
-                "$.invocation.mutation_boundary", "does not match the expected action"
-            )
         if type(self.exit_status) is not int:
             raise _journal_error("$.exit_status", "must be an integer")
         if not isinstance(self.resolved_ids, Mapping):

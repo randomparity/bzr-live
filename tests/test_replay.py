@@ -140,47 +140,31 @@ class SupportedPayloadTest(unittest.TestCase):
         event.expected_postcondition = {"action": action, "values": values}
         return event
 
-    def test_create_rejects_custom_fields(self) -> None:
-        event = self._event("bug.create", version="1.0", custom_fields=({"field": 1},))
-        with self.assertRaises(ReplayError) as caught:
-            HANDLERS["bug.create"].check_supported(event)
-        self.assertIn("custom_fields", str(caught.exception))
-        self.assertIn("finding G4", str(caught.exception))
+    def test_create_rejects_remaining_hours_the_estimate_overwrites(self) -> None:
+        for estimated, remaining in (("8", "6"), ("0.0", "6")):
+            event = self._event("bug.create", version="1.0", description="",
+                                estimated_hours=estimated, remaining_hours=remaining)
+            with self.subTest(estimated=estimated), self.assertRaises(ReplayError) as caught:
+                HANDLERS["bug.create"].check_supported(event)
+            self.assertIn("remaining_hours", str(caught.exception))
+            self.assertIn("Bugzilla", str(caught.exception))
+            self.assertNotIn("(finding ", str(caught.exception))
 
-    def test_create_rejects_estimated_hours(self) -> None:
-        event = self._event("bug.create", version="1.0", estimated_hours="3.5")
-        with self.assertRaises(ReplayError) as caught:
-            HANDLERS["bug.create"].check_supported(event)
-        self.assertIn("estimated_hours", str(caught.exception))
-        self.assertIn("finding G1", str(caught.exception))
+    def test_create_accepts_hours_bugzilla_stores_as_declared(self) -> None:
+        for estimated, remaining in (
+                ("8", None), (None, "6"), ("0", "6"), ("8", "8.0")):
+            with self.subTest(estimated=estimated, remaining=remaining):
+                HANDLERS["bug.create"].check_supported(self._event(
+                    "bug.create", version="1.0", description="",
+                    estimated_hours=estimated, remaining_hours=remaining))
 
-    def test_create_rejects_remaining_hours(self) -> None:
-        event = self._event("bug.create", version="1.0", remaining_hours="1.0")
-        with self.assertRaises(ReplayError) as caught:
-            HANDLERS["bug.create"].check_supported(event)
-        self.assertIn("remaining_hours", str(caught.exception))
-        self.assertIn("finding G1", str(caught.exception))
-
-    def test_update_rejects_version(self) -> None:
-        event = self._event("bug.update", version=object())
+    def test_update_rejects_a_null_version(self) -> None:
+        event = self._event("bug.update", version=None)
         with self.assertRaises(ReplayError) as caught:
             HANDLERS["bug.update"].check_supported(event)
         self.assertIn("version", str(caught.exception))
-        self.assertIn("finding G2", str(caught.exception))
-
-    def test_update_rejects_a_null_milestone(self) -> None:
-        event = self._event("bug.update", milestone=None)
-        with self.assertRaises(ReplayError) as caught:
-            HANDLERS["bug.update"].check_supported(event)
-        self.assertIn("milestone", str(caught.exception))
-        self.assertIn("finding G3", str(caught.exception))
-
-    def test_flag_rejects_a_hyphenated_flag_type_name(self) -> None:
-        event = self._event("bug.flag", flag_type=Reference("flag-type", "needs-info"))
-        with self.assertRaises(ReplayError) as caught:
-            HANDLERS["bug.flag"].check_supported(event)
-        self.assertIn("needs-info", str(caught.exception))
-        self.assertIn("finding D1", str(caught.exception))
+        self.assertIn("Bugzilla", str(caught.exception))
+        self.assertNotIn("(finding ", str(caught.exception))
 
     def test_create_rejects_a_null_version(self) -> None:
         event = self._event("bug.create", version=None)
@@ -188,6 +172,7 @@ class SupportedPayloadTest(unittest.TestCase):
             HANDLERS["bug.create"].check_supported(event)
         self.assertIn("version", str(caught.exception))
         self.assertIn("finding G9", str(caught.exception))
+        self.assertNotIn("do not declare", str(caught.exception))
 
     def test_create_accepts_a_supported_payload(self) -> None:
         # The loader always sets `description`, defaulting to "" (`_create_payload` in
@@ -199,8 +184,7 @@ class SupportedPayloadTest(unittest.TestCase):
         # Issue #27 removed this refusal: every clause of its premise is dead. Measured
         # at v0.11.0 (2026-12-24) against a provisioned fixture, `bug update --groups-add`
         # exits 0 and `bug view --fields=id,groups` reads the group list back on the
-        # default transport. version stays refused -- test_update_rejects_version covers
-        # it.
+        # default transport.
         HANDLERS["bug.update"].check_supported(
             self._event("bug.update", groups=()))
 
@@ -296,6 +280,10 @@ class SupportedPayloadTest(unittest.TestCase):
             "bug.create", "bug.update", "bug.comment", "bug.attach", "bug.worktime",
             "bug.custom-field-set", "bug.flag", "attachment.update"})
 
+    def test_a_hyphenated_flag_type_name_is_supported(self) -> None:
+        HANDLERS["bug.flag"].check_supported(
+            self._event("bug.flag", flag_type=Reference("flag-type", "needs-info")))
+
 
 class _FakeRun:
     """Stands in for subprocess.run: records calls, returns queued CompletedProcess."""
@@ -357,6 +345,59 @@ class BuildTest(unittest.TestCase):
         self.assertTrue(body.endswith("\n\n[bzr-live:replay-demo:comment-triage]"))
         self.assertEqual(invocation.metadata.mutation_boundary, "bzr")
         self.assertEqual(invocation.metadata.environment_names, ("BZR_LIVE_API_KEY",))
+
+    @staticmethod
+    def _declaring(event, **values):
+        postcondition = event.expected_postcondition
+        return dataclasses.replace(event, expected_postcondition=freeze_planned(
+            {**postcondition, "values": {**postcondition["values"], **values}}))
+
+    @staticmethod
+    def _field_json(invocation):
+        paths = [a.split("=", 1)[1] for a in invocation.args if a.startswith("--field-json=")]
+        return [json.loads(Path(path).read_text(encoding="utf-8")) for path in paths]
+
+    def test_create_sends_hours_and_custom_fields_beside_the_document(self) -> None:
+        event = self._declaring(
+            self._event("create-checkout-race"), estimated_hours="8", remaining_hours="8",
+            custom_fields=(
+                {"field": Reference("custom-field", "q4-risk"), "value": "low"},
+                {"field": Reference("custom-field", "areas"), "value": ("ui", "db")}))
+        invocation = HANDLERS["bug.create"].build(self.context, event)
+        self.assertEqual(self._field_json(invocation), [{
+            "estimated_time": "8", "remaining_time": "8",
+            "cf_q4_risk": "low", "cf_areas": ["ui", "db"]}])
+        self.assertEqual(
+            [a.split("=")[0] for a in invocation.args],
+            ["bug", "create", "--from-json", "--field-json"])
+
+    def test_a_create_without_them_sends_no_field_document(self) -> None:
+        invocation = HANDLERS["bug.create"].build(
+            self.context, self._event("create-checkout-race"))
+        self.assertEqual(self._field_json(invocation), [])
+
+    def test_update_sends_a_version_and_a_cleared_milestone(self) -> None:
+        self.context.adopt({"bug:checkout-race": 41})
+        update = self._event("update-triage")
+        update = dataclasses.replace(update, expected_postcondition=freeze_planned({
+            **update.expected_postcondition,
+            "values": {"summary": "new", "version": Reference("version", "v1"),
+                       "milestone": None}}))
+        self.run.replies = [(0, {"id": 41}, None)]
+        invocation = HANDLERS["bug.update"].build(self.context, update)
+        self.assertEqual(
+            self._field_json(invocation), [{"version": "v1", "target_milestone": None}])
+        self.assertIn("--summary=new", invocation.args)
+        self.assertFalse([a for a in invocation.args if "--target-milestone" in a])
+
+    def test_custom_field_set_goes_through_bug_update(self) -> None:
+        self.context.adopt({"bug:checkout-race": 41})
+        invocation = HANDLERS["bug.custom-field-set"].build(
+            self.context, self._event("custom-field-triage"))
+        self.assertEqual(self._field_json(invocation), [{"cf_risk": "high"}])
+        self.assertEqual(invocation.metadata.operation, "bug update")
+        self.assertEqual(invocation.metadata.mutation_boundary, "bzr")
+        self.assertEqual(invocation.positionals, ("41",))
 
     def test_create_json_carries_the_server_alias_and_no_cf_fields(self) -> None:
         event = self._event("create-checkout-race")
@@ -699,6 +740,19 @@ class ReconcileTest(unittest.TestCase):
             self._context(run), self._event("update-triage"))
         self.assertEqual(result.next_action, "retry")
 
+    def test_a_version_and_a_cleared_milestone_are_compared(self) -> None:
+        # `bug view` returns the version as a one-element list, and a cleared milestone as
+        # the product default. A field reconcile does not compare would advance unwritten.
+        event = self._set_event(
+            {"version": Reference("version", "v2"), "milestone": None})
+        for version, milestone, verdict in (
+                ("v2", "---", "advance"), ("v1", "---", "retry"), ("v2", "m1", "retry")):
+            with self.subTest(version=version, milestone=milestone):
+                run = _FakeRun([(0, {"id": 41, "version": [version],
+                                     "target_milestone": milestone}, None)])
+                result = HANDLERS["bug.update"].reconcile(self._context(run), event)
+                self.assertEqual(result.next_action, verdict)
+
     def _groups_set_event(self, declared):
         marker = "bzr-live:replay-demo:update-groups"
         return PlannedEvent(
@@ -738,9 +792,8 @@ class ReconcileTest(unittest.TestCase):
         self.assertIn("groups", result.detail)
 
     def test_set_retries_on_a_declared_estimated_hours(self) -> None:
-        # estimated_hours has no update-path coverage otherwise -- every existing mention
-        # is on the bug.create G1 path -- so this pins criterion 4: the field stays in
-        # _UPDATE_ALWAYS_RETRY even when every other declared field reads back.
+        # estimated_hours has no update-path coverage otherwise, so this pins that the field
+        # stays in _UPDATE_ALWAYS_RETRY even when every other declared field reads back.
         run = _FakeRun([(0, {"id": 41, "summary": "Checkout races when two carts submit"},
                          None)])
         marker = "bzr-live:replay-demo:update-estimate"
@@ -824,21 +877,6 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(result.next_action, "retry")
 
 
-class _FakeOpener:
-    """Stands in for urllib.request.urlopen: records requests, returns a JSON body."""
-
-    def __init__(self, payload=None):
-        self.requests: list[dict] = []
-        self._payload = {"bugs": [{"id": 41}]} if payload is None else payload
-
-    def __call__(self, request):
-        self.requests.append({
-            "url": request.full_url,
-            "body": json.loads(request.data.decode("utf-8")),
-        })
-        return io.BytesIO(json.dumps(self._payload).encode("utf-8"))
-
-
 class _RecordingStore:
     """Delegates to a real JournalStore, recording every write's known_secrets.
 
@@ -901,27 +939,27 @@ class _EngineFixture(unittest.TestCase):
         return dataclasses.replace(self.scenario, events=events)
 
     def _unsupported(self):
-        """The fixture scenario with a create bzr's --from-json cannot carry.
+        """The fixture scenario with a create that Bugzilla would not store as declared.
 
-        `estimated_hours` is finding G1: bzr's create JSON has no `estimated_time`.
-        The fixture itself declares none, because it must be replayable end to end,
-        so precondition 2's wiring needs a scenario that puts one back.
+        An estimate overwrites `remaining_hours` on create. The fixture itself declares
+        neither, because it must be replayable end to end, so precondition 2's wiring
+        needs a scenario that puts them back.
         """
         create = self._event(self.scenario, "create-checkout-race")
         postcondition = dict(create.expected_postcondition)
         postcondition["values"] = dict(
-            postcondition["values"], estimated_hours="4.5")
+            postcondition["values"], estimated_hours="4.5", remaining_hours="2")
         create = dataclasses.replace(
             create, expected_postcondition=freeze_planned(postcondition))
         return dataclasses.replace(
             self.scenario,
             events=(create,) + tuple(self.scenario.events[1:]))
 
-    def _engine(self, run, scenario=None, *, opener=None, store=None):
+    def _engine(self, run, scenario=None, *, store=None):
         scenario = self._trimmed() if scenario is None else scenario
         context = ReplayContext(
             scenario, self.keys, bzr_path="bzr", base_url="http://127.0.0.1:8080/",
-            workspace=self.workspace, run=run, opener=opener or _FakeOpener())
+            workspace=self.workspace, run=run)
         return ReplayEngine(
             scenario, context, self.store if store is None else store,
             self.journal_dir, out=self.out.append)
@@ -943,19 +981,16 @@ class _EngineFixture(unittest.TestCase):
     def _completed(self, event, next_action: str, resolved_ids=(), *,
                    attempt: int = 1, exit_status: int = 0):
         self._in_flight(event, attempt=attempt)
-        boundary = (
-            "bugzilla-rest-custom-field" if event.action == "bug.custom-field-set"
-            else "bzr")
         record = CompletedRecord(
             self.scenario.digest, event.name, attempt, event.actor, event.action_class,
             event.expected_postcondition, event.reconciliation_marker,
-            InvocationMetadata(boundary, "earlier run", (), (KEY_ENV,)),
+            InvocationMetadata("bzr", "earlier run", (), (KEY_ENV,)),
             {}, exit_status, dict(resolved_ids), next_action)
         self.store.replace_completed(record)
         return record
 
     def _full_run_replies(self, create_reply=None):
-        """The ten bzr replies one clean replay of the eight-event fixture consumes."""
+        """The eleven bzr replies one clean replay of the eight-event fixture consumes."""
         return [
             (4, None, 100),                      # pristine sweep: the alias is absent
             (4, None, 100),                      # the create's own pre-execution check
@@ -965,6 +1000,7 @@ class _EngineFixture(unittest.TestCase):
             (0, {"id": 5}, None),                # comment add
             (0, {"id": 7}, None),                # attachment upload
             (0, {}, None),                       # bug update --work-time
+            (0, {}, None),                       # bug update --field-json
             (0, {}, None),                       # bug update --flag
             (0, {}, None),                       # attachment update
         ]
@@ -975,8 +1011,7 @@ class EngineTest(_EngineFixture):
 
     def test_replay_executes_every_event_in_order(self) -> None:
         run = _FakeRun(self._full_run_replies())
-        opener = _FakeOpener()
-        engine = self._engine(run, opener=opener)
+        engine = self._engine(run)
         self.assertEqual(engine.replay(), [
             ("executed", "create-checkout-race"),
             ("executed", "update-triage"),
@@ -987,21 +1022,19 @@ class EngineTest(_EngineFixture):
             ("executed", "flag-review"),
             ("executed", "obsolete-notes"),
         ])
-        # Every event reached its own boundary operation, in scenario order, and the
-        # one REST event addressed the bug the create resolved.
+        # Every event reached its own bzr operation, in scenario order.
         self.assertEqual(
             [self.store.read(event.name).invocation.operation
              for event in self.scenario.events],
             ["bug create", "bug update", "comment add", "attachment upload",
-             "bug update", "PUT rest/bug/41", "bug update", "attachment update"])
+             "bug update", "bug update", "bug update", "attachment update"])
         for event in self.scenario.events:
             record = self.store.read(event.name)
             self.assertIsInstance(record, CompletedRecord)
             self.assertEqual(record.next_safe_action, "advance")
             self.assertEqual(record.exit_status, 0)
             self.assertEqual(record.attempt, 1)
-        self.assertEqual(len(run.calls), 10)
-        self.assertEqual(len(opener.requests), 1)
+        self.assertEqual(len(run.calls), 11)
         self.assertEqual(
             self.out[-1],
             "summary: 8 executed, 0 reconciled, 0 resumed, 0 already complete")
@@ -1085,14 +1118,13 @@ class EngineTest(_EngineFixture):
         self.assertIsNone(self.store.read("create-checkout-race"))
 
     def test_an_unsupported_payload_stops_before_any_mutation(self) -> None:
-        # A create declaring estimated_hours, which bzr's create JSON cannot carry.
+        # A create whose estimate would overwrite its declared remaining hours.
         # Precondition 2 binds both subcommands, so neither may reach the network.
         run = _FakeRun()
         for replay_or_resume in ("replay", "resume"):
             with self.assertRaises(ReplayError) as caught:
                 getattr(self._engine(run, self._unsupported()), replay_or_resume)()
-            self.assertIn("estimated_hours", str(caught.exception))
-            self.assertIn("finding G1", str(caught.exception))
+            self.assertIn("remaining_hours", str(caught.exception))
         self.assertEqual(run.calls, [])
         self.assertIsNone(self.store.read("create-checkout-race"))
 
@@ -1399,9 +1431,8 @@ class EngineTest(_EngineFixture):
         # journal write that dropped known_secrets would leave it in the record file.
         run = _FakeRun(self._full_run_replies(
             create_reply={"id": 41, "note": "created by SECRET-KEY-reporter"}))
-        opener = _FakeOpener()
         store = _RecordingStore(self.store)
-        engine = self._engine(run, opener=opener, store=store)
+        engine = self._engine(run, store=store)
         self.assertEqual(len(engine.replay()), 8)
         keys = {"SECRET-KEY-reporter", "SECRET-KEY-triager"}
         written = sorted(path for path in os.listdir(self.journal_dir)
@@ -1424,9 +1455,6 @@ class EngineTest(_EngineFixture):
             for argument in call["argv"]:
                 self.assertNotIn("SECRET-KEY", argument)
             self.assertTrue(call["env"][KEY_ENV].startswith("SECRET-KEY-"))
-        # ... and reaches REST only in the JSON body, never the query string.
-        self.assertEqual(opener.requests[0]["body"]["api_key"], "SECRET-KEY-triager")
-        self.assertNotIn("SECRET-KEY", opener.requests[0]["url"])
 
 
 class ThroughTest(_EngineFixture):
@@ -1450,11 +1478,9 @@ class ThroughTest(_EngineFixture):
             re.escape(str(self.scratch)) + ".*",
             lambda match: Path(match.group()).read_text(encoding="utf-8"), argument)
 
-    def _sent(self, run, opener) -> tuple:
-        return (
-            [[self._content(argument) for argument in call["argv"]]
-             for call in run.calls],
-            opener.requests)
+    def _sent(self, run) -> list:
+        return [[self._content(argument) for argument in call["argv"]]
+                for call in run.calls]
 
     def _journal(self) -> list:
         records = []
@@ -1472,15 +1498,13 @@ class ThroughTest(_EngineFixture):
         """Run (command, options) steps over one journal and one fixture."""
         self._new_journal()
         run = _FakeRun(self._full_run_replies())
-        opener = _FakeOpener()
         statuses = [
-            self._process(run, command, opener=opener, **options)
-            for command, options in steps]
-        return statuses, self._sent(run, opener), self._journal()
+            self._process(run, command, **options) for command, options in steps]
+        return statuses, self._sent(run), self._journal()
 
-    def _process(self, run, command: str, scenario=None, *, opener=None, **options):
+    def _process(self, run, command: str, scenario=None, **options):
         self.workspace = tempfile.mkdtemp(dir=self.scratch)
-        engine = self._engine(run, scenario, opener=opener)
+        engine = self._engine(run, scenario)
         return getattr(engine, command)(**options)
 
     def test_stopping_after_any_event_then_resuming_equals_one_replay(self) -> None:
@@ -1517,12 +1541,10 @@ class ThroughTest(_EngineFixture):
         replies = self._full_run_replies()[:5]
         self._process(_FakeRun(replies), "replay", through="update-triage")
         run = _FakeRun()
-        opener = _FakeOpener()
         self.assertEqual(
-            self._process(run, "resume", opener=opener, through="update-triage"),
+            self._process(run, "resume", through="update-triage"),
             [("skipped", "create-checkout-race"), ("skipped", "update-triage")])
         self.assertEqual(run.calls, [])
-        self.assertEqual(opener.requests, [])
 
     def test_resume_through_settles_an_in_flight_record(self) -> None:
         self._new_journal()

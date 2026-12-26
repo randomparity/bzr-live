@@ -157,6 +157,20 @@ together with `status` or `resolution` (G5); a `bug.flag` whose flag-type name c
 `+ - ? X` (D1); and any attachment description whose rendered summary would exceed 255
 **bytes** once its marker is appended.
 
+**Amended 2026-12-25 (issue #85): `bzr` v0.11.0 can send most of what that table refused.** Each
+payload below was stored by a live run and is no longer refused:
+
+- `bug.create` with `estimated_hours`, `remaining_hours` or `custom_fields`, in `--field-json`
+  beside the create document, still one request;
+- `bug.update` with `version`, or a null `milestone`, in `--field-json`. Reconciliation compares
+  both. A cleared milestone reads back as `---`;
+- `bug.flag` with a hyphenated flag type.
+
+Two refusals are added on Bugzilla's grounds: a null `version` on `bug.update`, and a
+`remaining_hours` on `bug.create` that a different, non-zero estimate would overwrite. A null
+`version` on `bug.create` stays refused because `bzr` would send `unspecified`, a value the
+scenario never declared (G9). `bug.custom-field-set` also goes through `bzr` now.
+
 **Amended after the `groups` readback was measured (issue #27): `bug.update` carrying
 `groups` is no longer refused, and the rejected alternative below is withdrawn with it.**
 The refusal read "`bzr bug view` does not return groups, so no delta can be computed and no

@@ -64,6 +64,9 @@ bug finish, then discards its reply. CI runs it, but only for changes touching t
 event in-run, not through `resume`, so the tests here remain the only proof of recovery after a
 killed runner.
 
+**Amended 2026-12-25 (issue #85): there is no REST custom-field boundary.** Custom fields go through
+`bzr`, so the double now refuses `bug.custom-field-set` as an unmodelled `bug update` argument.
+
 ## Consequences
 
 - The double is a second model of the boundary and can drift from the real one, and that

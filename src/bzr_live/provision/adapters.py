@@ -4,8 +4,6 @@ import hashlib
 import json
 import os
 import subprocess
-import urllib.error
-import urllib.request
 
 
 class ProvisionError(Exception):
@@ -30,10 +28,6 @@ BOUNDARIES: dict[str, str] = {
     "keyword": "bridge",
     "flag-type": "bridge",
 }
-
-# Per-bug custom-field assignment is the sole stock-REST operation (journal boundary
-# vocabulary, ADR 0002).
-BUG_CUSTOM_FIELD_BOUNDARY = "bugzilla-rest-custom-field"
 
 
 def compose_project_name(root: str) -> str:
@@ -262,41 +256,3 @@ class BridgeClient:
         if reply != {"policy": policy}:
             raise ProvisionError(
                 f"bridge did not confirm the {policy} search policy: {reply!r}")
-
-
-def assign_bug_custom_fields(base_url: str, api_key: str, bug_id: int,
-                             values: dict, opener=urllib.request.urlopen) -> object:
-    """The sole stock-REST operation: per-bug custom-field assignment.
-
-    The key rides the JSON body (`api_key` param) — the pinned Bugzilla has no auth
-    header, and a query-string key would land in the container's access log.
-    """
-    if not isinstance(bug_id, int) or isinstance(bug_id, bool):
-        raise ProvisionError("bug id must be an integer")
-    body = dict(values)
-    body["api_key"] = api_key
-    request = urllib.request.Request(
-        f"{base_url.rstrip('/')}/rest/bug/{bug_id}",
-        data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="PUT",
-    )
-    try:
-        with opener(request) as response:
-            raw = response.read()
-    except urllib.error.HTTPError as exc:
-        # Bugzilla returns error bodies with 4xx/5xx; read the body, never the key.
-        detail = exc.read().decode("utf-8", "replace")[:500]
-        raise ProvisionError(
-            f"REST custom-field assignment failed (HTTP {exc.code}): {detail}") from None
-    except urllib.error.URLError as exc:
-        raise ProvisionError(
-            f"REST custom-field assignment failed: {exc.reason}") from None
-    try:
-        payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise ProvisionError("REST custom-field reply was not JSON") from None
-    if isinstance(payload, dict) and payload.get("error"):
-        raise ProvisionError(
-            f"REST custom-field assignment failed: {payload.get('message', 'unknown')}")
-    return payload

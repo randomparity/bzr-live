@@ -76,6 +76,10 @@ The package performs no Bugzilla mutation, network request, or subprocess invoca
 runner code may execute only from a `ValidatedScenario` and must delegate supported
 mutations to `bzr` (apart from the separate, epic-authorized narrow custom-field adapter).
 
+**Amended 2026-12-25 (issue #85): `bzr` is the only mutation boundary.** The custom-field adapter
+named above is removed, because `bzr` v0.10.0 and later writes custom fields. The journal rejects
+any other boundary value, so a journal written through the adapter no longer loads.
+
 ## Consequences
 
 - Malformed fixtures, duplicate identities, bad dependency graphs, wrong-kind references,
