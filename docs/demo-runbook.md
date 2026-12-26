@@ -86,7 +86,9 @@ checkpoint, run the demo, and restore the checkpoint. `verify --acceptance` requ
 least 722 checks at Intake, 998 at Active triage, 1130 at Release-blocker analysis and
 1174 at Post-release cleanup. Each report must have zero divergences and zero unverifiable
 findings. Stop on a refusal, a failed check or a missing `acceptance passed` line.
-The `&&` keeps a failing command from saving a checkpoint under the boundary's name.
+Run one block at a time. The `&&` skips verification if replay fails. Before saving,
+check that verification exited successfully and printed `acceptance passed: canonical`
+with the expected event and digest.
 If replay is interrupted, run its block again with `resume` in place of `replay`.
 Saving and restoring stop and restart the stack by themselves.
 
@@ -96,7 +98,12 @@ To return to a boundary later, run its `restore` command in a session set up as 
 
 ```sh
 uv run python -m bzr_live.replay replay scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
-uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed
+```
+
+After confirming acceptance at `intake-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save intake-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -128,7 +135,12 @@ uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state
 
 ```sh
 uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
-uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through active-triage-closed
+```
+
+After confirming acceptance at `active-triage-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save active-triage-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -148,7 +160,12 @@ scripts/checkpoint restore active-triage-closed --store "$STORE" --runner-state 
 
 ```sh
 uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
-uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through release-blocker-analysis-closed
+```
+
+After confirming acceptance at `release-blocker-analysis-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save release-blocker-analysis-closed --store "$STORE" --runner-state "$STATE"
 ```
 
@@ -170,7 +187,12 @@ scripts/checkpoint restore release-blocker-analysis-closed --store "$STORE" --ru
 
 ```sh
 uv run python -m bzr_live.replay resume scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
-uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed &&
+uv run python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through post-release-cleanup-closed
+```
+
+After confirming acceptance at `post-release-cleanup-closed`, save the checkpoint.
+
+```sh
 scripts/checkpoint save post-release-cleanup-closed --store "$STORE" --runner-state "$STATE"
 ```
 
