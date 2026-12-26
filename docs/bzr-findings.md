@@ -177,13 +177,12 @@ ancestor of v0.11.0 (`5137b98f`), the oldest revision `README.md` supports, so t
 not reproduce at any revision this repository supports.
 
 **What still depends on the defect — nothing, for `groups`.** `src/bzr_live/verify/`
-asserts `groups` and `estimated_time` rather than waiving them, because it runs at the
+asserts `groups` and both time fields rather than waiving them, because it runs at the
 supported revision. `src/bzr_live/replay/actions.py` **has now been revisited**, under
 issue #27: the refusal is gone and a declared `groups` set on `bug.update` is executed as
-an add/remove delta and confirmed by set comparison. The two time fields stay
-never-confirming, but no longer on this entry's grounds — `estimated_hours` under
-[D8](#d8), `remaining_hours` under Bugzilla's own decrement of `remaining_time` by logged
-work. See ADR 0006.
+an add/remove delta and confirmed by set comparison. A declared `estimated_hours` is confirmed
+by reading it back since issue #104. `remaining_hours` still never confirms, but not on this
+entry's grounds: Bugzilla itself changes `remaining_time` when work is logged or the bug closes. See ADR 0006.
 
 **The `groups` half is now observed, not read from source.** Measured at `63abb94e`
 against a freshly installed fixture provisioned from `scenarios/smoke`, as `admin-ops`:
@@ -211,11 +210,9 @@ these three fields.
 
 **What the fixture does.** Executes a declared `groups` set on `bug.update` as an add/remove
 delta against observed state and confirms it by set comparison, exactly as it does `cc` and
-`keywords`. Treats `estimated_hours` and `remaining_hours` as fields that never confirm and
-therefore always re-apply — on two distinct grounds, neither of them this entry: Bugzilla
-withholds `estimated_time` from an unauthenticated read ([D8](#d8), fixed in v0.10.0; the
-replay rule has not been revisited), and decrements `remaining_time` by logged work so the
-declared value is never the final state. See ADR 0006.
+`keywords`. Confirms a declared `estimated_hours` by comparing it with `estimated_time` as a
+number. Always re-applies `remaining_hours`, because Bugzilla changes `remaining_time` itself.
+`verify` asserts both, with the logged hours and their history rows. See ADRs 0006 and 0008.
 
 ## D5
 
@@ -308,8 +305,7 @@ Two limits are Bugzilla's, not `bzr`'s:
   This fixture sets that group to `editbugs`, which every account it creates is in.
 
 **What the fixture does.** Sends both. It refuses a declared remaining time that a different
-estimate would overwrite, naming Bugzilla. `verify` compares the estimate, and reports the
-remaining time as unverifiable, as it does for an update.
+estimate would overwrite, naming Bugzilla. `verify` compares both.
 
 ## G2
 
@@ -774,8 +770,9 @@ shapes ADR 0008 verified, so it is reported here and not taken.
 **The verifier no longer waives `estimated_hours` for this** (issue #59, 2026-12-24). At
 `bzr 0.11.0 (5137b98f)` the default `bug view` returns `estimated_time`, so `verify` compares
 it with the declared value. Where the field is absent, `verify` stops and names this entry
-(`check_estimate_readable` in `src/bzr_live/verify/runner.py`). That catches an anonymous read
-only when the scenario declares an estimate. `check_comment_transport` stops the run in the same
+(`check_hours_readable` in `src/bzr_live/verify/runner.py`). Since issue #104 it does the same for
+`remaining_time`. That catches an anonymous read only when the scenario declares hours or logs
+them. `check_comment_transport` stops the run in the same
 way when a declared private comment is missing from the insider's read, which uses the default
 mode since 2026-12-25 (issue #145). A declared private attachment is missing from an anonymous
 reply, which `check_attachments` reports as a divergence rather than a refusal (read, not run). A

@@ -140,6 +140,35 @@ at creation. A `version` update is asserted with its history row, but its order 
 chain-linking. A cleared milestone is asserted as `---`. `remaining_hours` on `bug.create` is
 reported `unverifiable`, on the same ground as on `bug.update`.
 
+**Amended 2026-12-25 (issue #104): logged hours, estimates and remaining hours are asserted, with
+their history rows.** This ends both waivers above and reverses the entry on modelling
+`remaining_hours` under *Considered & rejected*. PR #23 said not to assert the declared value as
+the final one, and `verify` still does not: it asserts the value the declared events lead to.
+Read live at `bzr 0.11.0 (5137b98f)`, except where noted:
+
+- The rows are `work_time` from `""` to `2.50`, `estimated_time` from `8.00` to `10.5`, and
+  `remaining_time` from `8.00` to `5.5`. The old value and logged hours have two decimals; the new
+  estimate or remaining time is the number as written. One came back as `0.0100000000093132`,
+  because Bugzilla subtracts in floating point. The stored value was 0.01.
+- An account in `timetrackinggroup` reads the rows and both fields. A read with no key gets neither.
+- Same-second rows of one actor and field are joined: two estimates came back as `0.00 10.50` to
+  `12 0`, newest first. Nine logs sent together came back as two rows holding all nine values. A
+  number has no space in it, so `verify` counts each number in a row as one written value, and an
+  hours change is never reported as `joined`. A missing one is a divergence.
+- Creation writes no row and copies a non-zero estimate to the remaining time. Logging hours
+  subtracts them, down to 0. A closed status the bug did not hold, or a first duplicate marking,
+  sets the remaining time to 0, also over a value declared in the same update. Marking a duplicate
+  again does not; that was run against Bugzilla's own `set_all`, not through `bzr`.
+
+The final remaining time is compared on each bug that declares it, is created with an estimate, or
+logs hours. `scenarios/smoke/` has no unverifiable claim left. The list under *Consequences* no
+longer applies.
+
+**One replay can still end in another state.** An update that closes a bug and declares non-zero
+remaining hours stores 0. If its reply is lost, replay retries it, the status no longer changes, and
+Bugzilla stores the declared hours. `verify` then reports a divergence, correctly. No committed
+scenario declares such an update.
+
 Recording a limitation `bzr` has already removed is the same failure as routing around one
 it still has: both put something in `docs/bzr-findings.md` that the code does not support,
 and both drop a chartered assertion. So a waiver carries the revision it was observed at,

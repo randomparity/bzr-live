@@ -26,6 +26,7 @@ from .checks import (
 from .expected import (
     ESTIMATE_KEY,
     INSIDER_GROUP,
+    REMAINING_KEY,
     ExpectedBug,
     ExpectedScenario,
     fold,
@@ -152,27 +153,29 @@ def check_link_bound(expected: ExpectedScenario) -> None:
                 f"{LINKS_MAX_DEPTH}; bzr would reject the walk as a usage error")
 
 
-def check_estimate_readable(bug: ExpectedBug, observed: Mapping[str, object]) -> None:
-    """A declared estimate missing from the read is a refusal, not a divergence.
+def check_hours_readable(bug: ExpectedBug, observed: Mapping[str, object]) -> None:
+    """An expected estimate or remaining time missing from the read is a refusal.
 
     `resolve_ids` has already established that the write completed, and Bugzilla never
-    leaves the field out for a caller it recognises as a member of timetrackinggroup, so
-    its absence describes the read and not the bug (ADR 0015). The check reaches only a
-    bug that declares an estimate, so an anonymous read of a scenario declaring none can pass
+    leaves the fields out for a caller it recognises as a member of timetrackinggroup, so
+    an absence describes the read and not the bug (ADR 0015). It leaves the hours rows out of
+    `bug history` for the same callers, and each bug whose fold expects such a row expects one of
+    these fields, so the later history read by the same actor needs no check of its own. The
+    check reaches only a bug with hours, so an anonymous read of a scenario declaring none can pass
     silently. Three other checks notice one through other data: check_attachments reports a
     declared private attachment as a divergence, check_comment_transport refuses a missing
     declared private comment, and `Verifier._links` refuses a restricted bug's links read on
     a bzr older than v0.10.0.
     """
-    if ESTIMATE_KEY in bug.scalars and observed.get(ESTIMATE_KEY) is None:
-        raise VerifyError(
-            f"bug {bug.alias!r} declares estimated_hours "
-            f"{bug.scalars[ESTIMATE_KEY]}, journalled as written, but `bzr bug view` "
-            f"returned no {ESTIMATE_KEY}. Bugzilla withholds that field, while still "
-            "answering 200, from a caller outside timetrackinggroup ('editbugs' here). A "
-            "bzr without the bzr#713 fix reads without authenticating, so the reader's own "
-            "key is not applied (finding D8). Verify with bzr v0.11.0 or later, the "
-            "revision this repository has checked")
+    for key in (ESTIMATE_KEY, REMAINING_KEY):
+        if key in bug.scalars and observed.get(key) is None:
+            raise VerifyError(
+                f"bug {bug.alias!r} should hold {key} {bug.scalars[key]}, from events "
+                "journalled as written, but `bzr bug view` returned no value for it. Bugzilla "
+                "withholds that field, while still answering 200, from a caller outside "
+                "timetrackinggroup ('editbugs' here). A bzr without the bzr#713 fix reads "
+                "without authenticating, so the reader's own key is not applied (finding D8). "
+                "Verify with bzr v0.11.0 or later, the revision this repository has checked")
 
 
 def check_comment_transport(alias: str, bug: ExpectedBug, comments: list) -> None:
@@ -341,7 +344,7 @@ class Verifier:
         """
         emails = self._expected.actor_emails
         observed = reader.bug(bug_id, (*VIEW_FIELDS, *self._expected.custom_field_keys))
-        check_estimate_readable(bug, observed)
+        check_hours_readable(bug, observed)
         findings = check_fields(bug, observed, alias_of, emails)
         executed = 1
         if bug.history:

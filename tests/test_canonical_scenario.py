@@ -42,7 +42,8 @@ WORKFLOW = {
 }
 SCALARS = {"summary": "summary", "status": "status", "resolution": "resolution",
            "assignee": "assigned_to", "milestone": "target_milestone",
-           "estimated_hours": "estimated_time"}
+           "estimated_hours": "estimated_time",
+           "remaining_hours": "remaining_time"}
 
 
 def longest_chain(edges):
@@ -297,7 +298,7 @@ class CanonicalScenarioTest(ScenarioGuards, unittest.TestCase):
             return {r.name for r in value} != set(before.edges.get(key, ()))
         if key == "duplicate_of":
             return before.duplicate_of is None
-        return key not in {row for row, _ in before.unverifiable}
+        raise AssertionError(f"no comparison for {key!r}")
 
     def _walk(self):
         """(event, the touched bug's expected state before it, its declared values)."""

@@ -147,6 +147,14 @@ outsider's thread for a default-mode `comment list`: `verify` stopped and named 
 it still passed `--api hybrid`, the same run passed. The private attachment case was read from
 the code, not run: `scenarios/smoke` declares no private attachment.
 
+**Amended 2026-12-25 (issue #104): a missing remaining time is in this class too.** `verify` now
+asserts remaining and logged hours, so none of the time fields is waived. A bug whose events set a
+remaining time, which includes each bug that logs hours, is refused when `remaining_time` is missing
+from the read, as one with an estimate is for `estimated_time`. Bugzilla leaves hours rows out of
+`bug history` for the same callers. Those rows are read by the same actor after this check, so a
+withheld row is not reported as a divergence. Read live at `bzr 0.11.0 (5137b98f)`: a read with no
+key returned neither the fields nor the rows.
+
 - **Nothing changes today.** No committed scenario declares a bug group, so the refusal is
   unreachable and `make smoke` stays green. The consequences below are what happens the first
   time one does — which is why the scenario data was held back, and why they are stated here

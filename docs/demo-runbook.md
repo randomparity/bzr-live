@@ -249,9 +249,10 @@ run took 2 h 4 min.
 | divergences | 0 | 0 | 0 | 0 |
 | unverifiable | 0 | 30 | 68 | 68 |
 
-This run predates issue #59, which made `verify` assert `estimated_hours` instead of counting it
-as unverifiable. The scenario declares it on 17 bugs, so a later run should end with 51
-unverifiable claims, not 68. That figure is counted offline; the run has not been repeated.
+This run predates issues #59 and #104, which made `verify` assert estimates, remaining hours and
+logged hours instead of counting them as unverifiable. A later run should show the same checks and
+divergences, and 0 unverifiable at each boundary. Those figures are computed from the scenario with
+no fixture running; the run has not been repeated.
 
 ## Not run: arm64 macOS
 
