@@ -2,8 +2,9 @@ Canonical demo runbook
 ======================
 
 Stand the [canonical scenario](../README.md#canonical-scenario) up at one of four points in its
-history and demonstrate `bzr` there. Run the blocks in order, in one shell session, from the
-root of this checkout.
+history and demonstrate `bzr` there. Choose [automated preparation](#prepare-once-and-restore-by-name) or the
+[manual walkthrough](#first-run). Run the chosen path in one shell session
+from the root of this checkout.
 
 ## Prerequisites
 
@@ -25,6 +26,93 @@ API key per actor (directories 0700, files 0600). A checkpoint bundle holds a co
 database and `state/`, the administrator's key included, so keep the checkpoint directory
 owner-only and do not share or commit it. `bz` below passes a key through the environment and
 `--server-url`, so nothing is written to your own `bzr` configuration.
+
+## Prepare once and restore by name
+
+Use this path for repeated CLI experiments. The [manual walkthrough](#first-run)
+below shows the individual commands. Start at a clean, dedicated checkout root
+with the prerequisites above, no other writers and no exported `BZ_*`,
+`MARIADB_*` or `COMPOSE_*` overrides. Keep the checkout, inputs, port and local
+images fixed during the run. Leave `state/` and the physical sibling
+`<checkout>-checkpoints` absent. Preparation refuses either path, existing
+project containers or volumes, and a busy port.
+
+Run `make init` and set **only** `BZ_PORT` in the generated private `.env` to
+an unused port, for example 18167. Keep the CLI outside the checkout. Record
+its build revision alongside the output if `--version` omits it.
+
+```sh
+ROOT=$(pwd -P)
+STATE="$ROOT/state"
+STORE="$ROOT-checkpoints"
+BASE="http://127.0.0.1:$(sed -n 's/^BZ_PORT=//p' .env)/"
+BZR=${BZR_LIVE_BZR:?set the path to bzr}
+demo() { uv run --python 3.11 python -m bzr_live.demo "$@"; }
+"$BZR" --version && demo prepare --bzr "$BZR"
+```
+
+Expect four `acceptance passed` lines, each followed by a completed save.
+Preparation starts the stack, checks its published port, provisions once and
+advances the same journal through the [four events](#boundaries). Only the
+exact successful `verify --acceptance` result for that event and digest allows
+its save. Each private bundle includes the database, Bugzilla data, journal
+and keys. A failed stage stops the sequence. Child output stays private.
+
+With the stack running, use any event from the table. **`--replace` discards
+both active volumes and the entire active `state/` directory in this checkout.**
+Stop other writers first. Restore skips replay and verification. This example
+uses the Intake report ID from the matching journal, edits it as Rosa, then
+discards the edit and runs strict acceptance again. Stop on any failure.
+
+```sh
+demo restore intake-closed --replace
+ID=$(uv run --python 3.11 python - "$STATE" <<'PY'
+import sys
+from pathlib import Path
+from bzr_live.scenario import JournalStore, load_scenario
+from bzr_live.verify import canonical
+
+scenario = load_scenario("scenarios/canonical")
+with JournalStore(Path(sys.argv[1]) / "journal" / scenario.name) as store:
+    print(canonical.resolve(scenario, store, "intake-closed")[canonical.REPORT])
+PY
+)
+bz() {
+  BZR_LIVE_API_KEY=$(cat "$STATE/actor-keys/rosa-marin.key") "$BZR" \
+    --server-url "$BASE" --server-api-key-env BZR_LIVE_API_KEY \
+    --server-email rosa-marin@harborline.test "$@"
+}
+bz bug view "$ID"
+bz bug update --assignee priya-raman@harborline.test --target-milestone store-m-4-0 --comment "Demo: taking this on for 4.0." -- "$ID"
+bz bug view "$ID"
+demo restore intake-closed --replace
+bz bug view "$ID"
+uv run --python 3.11 python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed --base-url "$BASE"
+```
+
+Expect Priya and the 4.0 milestone after the update, then the original
+assignee and milestone and a passing Intake check. To try a different CLI,
+change `BZR` and record its revision before repeating the experiment.
+
+### Recovery for the automated commands
+
+Keep writers stopped on interruption. Check [State and recovery](../README.md#state-and-recovery)
+before clearing a stale lock. If preparation stopped during replay, continue
+with the manual `resume` and acceptance steps at that event using the same
+state, CLI and `--base-url "$BASE"`. Save only after acceptance. Earlier
+completed bundles remain available. Check whether a save completed before
+a failed restart. For a stopped stack after save, run `make up` with the
+original inputs. After a failed restore that leaves the stack down, retry
+directly with `scripts/checkpoint restore EVENT --store "$STORE" --runner-state "$STATE"`
+using the original event name and paths. If `state/` is missing, its parent
+must be owned by you, mode 0700, and not a mount point. Wait for healthy
+startup before resuming experiments.
+
+For occupied destinations choose a fresh checkout and free port. For changed
+fixture pins, paths, stack files, images or credentials, return to the original
+inputs or rebuild from scratch. Use [Full cleanup](#full-cleanup) only for a
+fixture you own, then repeat preparation from `make init`. Never reuse a journal
+after a database reset.
 
 ## First run
 
@@ -330,6 +418,29 @@ CONFIRM_CLEAN=1 make clean &&
   done
 )
 ```
+
+## Automated run on x86_64 Linux
+
+On 2026-12-27 UTC at fixture commit `fa278fdb69a8707bf9ec5c36f1858383a131d142`
+with the Linux release of bzr 0.11.0 (`5137b98f`), the canonical digest was
+`a5ff96b8fadbdd04f75030c302c002a446bb822e0eed8c8a6296a44529373a39`.
+Fedora 45 used Docker 29.10.2, Compose 5.8.1, uv 0.9.18 and Python 3.11.14.
+Cold startup took 154.5 s and provision took 180.8 s on port 18167.
+Each boundary passed strict acceptance before save. Times below are seconds.
+
+| Boundary | Replay or resume | Acceptance | Save | Direct restore |
+| --- | ---: | ---: | ---: | ---: |
+| Intake | 229.1 | 170.0 | 28.6 | 25.1 |
+| Active triage | 164.7 | 240.4 | 28.9 | 25.3 |
+| Release-blocker analysis | 180.0 | 298.5 | 29.8 | 25.4 |
+| Post-release cleanup | 108.3 | 308.8 | 29.8 | 24.5 |
+
+Restoring out of order resolved the expected IDs through each journal.
+After the Intake update above, a second restore took 24.1 s and recovered the
+original bug view byte for byte. Rechecking took 167 s and reported 722 checks,
+zero divergences and zero unverifiable claims. A second preparation, restore
+without `--replace` and restore with changed `.env` were refused. The macOS
+timings below cover the earlier manual walkthrough only.
 
 ## Observed durations
 
