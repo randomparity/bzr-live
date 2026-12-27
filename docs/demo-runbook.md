@@ -65,6 +65,8 @@ uses the Intake report ID from the matching journal, edits it as Rosa, then
 discards the edit and runs strict acceptance again. Stop on any failure.
 
 ```sh
+(
+set -e
 demo restore intake-closed --replace
 ID=$(uv run --python 3.11 python - "$STATE" <<'PY'
 import sys
@@ -88,6 +90,7 @@ bz bug view "$ID"
 demo restore intake-closed --replace
 bz bug view "$ID"
 uv run --python 3.11 python -m bzr_live.replay verify --acceptance scenarios/canonical --state-root "$STATE" --bzr "$BZR" --through intake-closed --base-url "$BASE"
+)
 ```
 
 Expect Priya and the 4.0 milestone after the update, then the original
