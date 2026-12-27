@@ -32,8 +32,10 @@ owner-only and do not share or commit it. `bz` below passes a key through the en
 Use this path for repeated CLI experiments. The [manual walkthrough](#first-run)
 below shows the individual commands. Start at a clean, dedicated checkout root
 with the prerequisites above, no other writers and no exported `BZ_*`,
-`MARIADB_*` or `COMPOSE_*` overrides. Keep the checkout, inputs, port and local
-images fixed during the run. Leave `state/` and the physical sibling
+`MARIADB_*` or `COMPOSE_*` overrides. Both commands refuse `GIT_DIR`,
+`GIT_WORK_TREE`, `GIT_COMMON_DIR` and `GIT_INDEX_FILE` so Git checks the
+fixture checkout and its own index. Keep the checkout, inputs, port and
+local images fixed during the run. Leave `state/` and the physical sibling
 `<checkout>-checkpoints` absent. Preparation refuses either path, existing
 project containers or volumes, and a busy port.
 

@@ -46,6 +46,8 @@ def endpoint():
 def execute(options):
     if Path.cwd() != ROOT or any(k.startswith(("BZ_", "MARIADB_", "COMPOSE_")) for k in os.environ):
         raise ValueError("use the checkout root without BZ_, MARIADB_ or COMPOSE_ overrides")
+    if os.environ.keys() & {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"}:
+        raise ValueError("unset Git checkout and index overrides")
     if run("check checkout", "git", "status", "--porcelain"):
         raise ValueError("use a clean dedicated checkout")
     print("fixture", run("revision", "git", "rev-parse", "HEAD"))

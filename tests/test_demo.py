@@ -92,9 +92,11 @@ class DemoTest(unittest.TestCase):
         self.assertFalse(any("up" in a for a in self.calls))
 
     def test_override(self):
-        os.environ["BZ_LIVE_ROOT"] = "other"
-        self.assertEqual(demo.main(self.prepare), 1)
-        self.assertEqual(self.calls, [])
+        for key in ("BZ_LIVE_ROOT", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
+            with self.subTest(key=key), patch.dict(os.environ, {key: "other"}):
+                self.assertEqual(demo.main(["restore", "intake-closed", "--replace"]), 1)
+                self.assertEqual(demo.main(self.prepare), 1)
+                self.assertEqual(self.calls, [])
 
     def test_port(self):
         self.port = "127.0.0.1:8080"
