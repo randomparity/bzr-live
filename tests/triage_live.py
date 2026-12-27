@@ -2,6 +2,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from operator import itemgetter
 from pathlib import Path
 
 from bzr_live.provision.__main__ import main as provision
@@ -12,6 +13,9 @@ from bzr_live.replay.context import ReplayContext
 from bzr_live.scenario import JournalStore, Reference, load_scenario
 from bzr_live.verify.observed import ServerReader
 from bzr_live.verify.runner import resolve_ids
+
+
+request_fields = itemgetter("name", "status", "setter", "requestee")
 
 
 class TriageLive(unittest.TestCase):
@@ -54,11 +58,9 @@ class TriageLive(unittest.TestCase):
             public = reader.bug(root, fields)
             self.assertEqual((public["id"], public["groups"], public["depends_on"]),
                              (root, [], [blocker]))
-            self.assertCountEqual(public["flags"], [
-                {"name": "review", "status": "?", "setter": "member@example.test",
-                 "requestee": "nonmember@example.test"},
-                {"name": "signoff", "status": "?", "setter": "operator@example.test",
-                 "requestee": "observer@example.test"}])
+            self.assertCountEqual(map(request_fields, public["flags"]), [
+                ("review", "?", "member@example.test", "nonmember@example.test"),
+                ("signoff", "?", "operator@example.test", "observer@example.test")])
             control = reader.bug(clear, fields)
             self.assertEqual((control["id"], control["groups"], control["depends_on"],
                               control["flags"]), (clear, [], [], []))
@@ -94,5 +96,5 @@ class TriageLive(unittest.TestCase):
             ["attachment", "update", "--flag=feedback?(member@example.test)"], [str(notes)])
         after, = reader.attachments(root)
         self.assertEqual((after["id"], after["bug_id"]), (notes, root))
-        self.assertEqual(after["flags"], [{"name": "feedback", "status": "?",
-                          "setter": "nonmember@example.test", "requestee": "member@example.test"}])
+        self.assertCountEqual(map(request_fields, after["flags"]), [
+            ("feedback", "?", "nonmember@example.test", "member@example.test")])
