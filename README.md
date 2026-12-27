@@ -179,7 +179,9 @@ recorded in [docs/bzr-findings.md](docs/bzr-findings.md) or against a tracking i
 For a reviewed fixture, add `--acceptance` to the verify command above. It requires a
 completed report with at least 73 checks for smoke, zero divergences and zero unverifiable
 findings. The [canonical runbook](docs/demo-runbook.md#boundaries) gives the four release
-floors. Other digests or boundaries have no reviewed baseline and fail acceptance.
+floors. The [triage fixture](docs/triage.md) adds a reviewed end boundary and a
+separate live test for hidden blockers and pending requests. Other digests or
+boundaries have no reviewed baseline and fail acceptance.
 Omit the switch for exploration.
 
 To change a baseline, compare the findings and counts before and after the change on

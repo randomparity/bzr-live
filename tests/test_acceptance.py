@@ -27,6 +27,7 @@ class AcceptanceTest(unittest.TestCase):
     def test_floors(self):
         for name, event, floor in (
                 ("smoke", None, 73),
+                ("triage", None, 13),
                 ("canonical", "intake-closed", 722),
                 ("canonical", "active-triage-closed", 998),
                 ("canonical", "release-blocker-analysis-closed", 1130),
