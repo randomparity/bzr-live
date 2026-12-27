@@ -112,7 +112,9 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(actions, expected)
 
     def test_failed_acceptance(self):
-        for self.marker, self.code in [("", 0), ("acceptance passed: wrong", 0), (None, 1)]:
+        digest = demo.load_scenario("scenarios/canonical").digest
+        padded = f"acceptance passed: canonical intake-closed {digest} "
+        for self.marker, self.code in [("", 0), (padded, 0), ("acceptance passed: wrong", 0), (None, 1)]:
             self.assertEqual(demo.main(self.prepare), 1)
             self.assertTrue(any("verify" in a for a in self.calls))
             self.assertFalse(any("save" in a for a in self.calls))
@@ -186,7 +188,7 @@ def run(stage, *args):
             raise ValueError(f"{stage} incompatible, return to the original pins or rebuild")
         raise ValueError(f"{stage} failed (exit {result.returncode})")
     print(f"{stage} completed in {time.monotonic() - start:.1f}s", flush=True)
-    return result.stdout.strip()
+    return result.stdout.rstrip("\r\n")
 
 
 def endpoint():
@@ -233,7 +235,7 @@ def execute(options):
                 raise ValueError("choose a free BZ_PORT in .env") from None
         run("bzr version", options.bzr, "--version")
         store.mkdir(mode=0o700)
-        run("start", "scripts/lifecycle", "up")
+        run("start", "./scripts/lifecycle", "up")
 
     actual = run("check running project port", "docker", "compose", "--project-name",
                  project, "--file", "compose.yaml", "port", "bugzilla", "80")
@@ -294,4 +296,6 @@ with `--base-url` set to the same endpoint. Expect acceptance again.
 Before changing HEAD, record fixture SHA, stage timings, digest, tools and
 Linux results. Follow Full cleanup only for the dedicated project and
 owned state. Document fresh setup, interruption, explicit replacement,
-pin rebuilds and results. Run `make test && make check` and expect exit 0.
+pin rebuilds and results. If a failed restore leaves the stack down, keep
+writers stopped and retry directly with `scripts/checkpoint restore EVENT
+--store "$STORE" --runner-state "$STATE"` at the original paths. Run `make test && make check` and expect exit 0.

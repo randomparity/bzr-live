@@ -27,6 +27,7 @@ active state. Changing fixture pins requires a fresh build.
 ## Considered & rejected
 
 - **Keep manual saves.** judgment: too easy to miss a failed acceptance check.
-- **Add release policy to checkpoint.** judgment: mixes scenario knowledge
-  into a general archive command that also saves pristine fixtures.
-- **Verify inside restore.** judgment: the extra wait undermines quick repeats.
+- **Add release policy to checkpoint.** verified: ADR 0005 defines
+  `save pristine`. Keep release policy independent of that generic command.
+- **Verify inside restore.** verified: the demo runbook's Linux timings
+  record 10 m 21 s for a second Intake verification, too slow for quick repeats.
