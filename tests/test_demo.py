@@ -21,8 +21,9 @@ class DemoTest(unittest.TestCase):
         env.chmod(0o600)
         self.enterContext(patch.dict(os.environ, {}, clear=True))
         self.enterContext(patch.object(demo, "ROOT", self.root))
-        self.enterContext(patch.object(demo, "load_scenario",
-                                      return_value=demo.load_scenario("scenarios/canonical")))
+        scenario = demo.load_scenario("scenarios/canonical")
+        self.digest = scenario.digest
+        self.enterContext(patch.object(demo, "load_scenario", return_value=scenario))
         self.enterContext(patch.object(Path, "cwd", return_value=self.root))
         self.enterContext(patch.object(demo.socket, "socket"))
         self.enterContext(patch.object(demo.subprocess, "run", side_effect=self.run_child))
@@ -39,13 +40,13 @@ class DemoTest(unittest.TestCase):
         self.calls.append(args)
         output, code = "", 0
         if self.incompatible and "restore" in args:
-            return subprocess.CompletedProcess(args, 1, "", "bundle: stack fingerprint is incompatible")
+            return subprocess.CompletedProcess(
+                args, 1, "", "bundle: stack fingerprint is incompatible")
         if "port" in args:
             output = self.port
         elif "verify" in args:
             event = args[args.index("--through") + 1]
-            digest = demo.load_scenario("scenarios/canonical").digest
-            output = (f"acceptance passed: canonical {event} {digest}"
+            output = (f"acceptance passed: canonical {event} {self.digest}"
                       if self.marker is None else self.marker)
             code = self.code
         return subprocess.CompletedProcess(args, code, output, "private diagnostic")
@@ -70,9 +71,9 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(actions, expected)
 
     def test_failed_acceptance(self):
-        digest = demo.load_scenario("scenarios/canonical").digest
-        padded = f"acceptance passed: canonical intake-closed {digest} "
-        for self.marker, self.code in [("", 0), (padded, 0), ("acceptance passed: wrong", 0), (None, 1)]:
+        padded = f"acceptance passed: canonical intake-closed {self.digest} "
+        cases = [("", 0), (padded, 0), ("acceptance passed: wrong", 0), (None, 1)]
+        for self.marker, self.code in cases:
             self.assertEqual(demo.main(self.prepare), 1)
             self.assertTrue(any("verify" in a for a in self.calls))
             self.assertFalse(any("save" in a for a in self.calls))
