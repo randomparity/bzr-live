@@ -3,6 +3,9 @@ from collections import Counter
 from . import VerifyError
 
 BASELINES = {
+    ("triage", "da91edc2887800ba3b59f6817cf80391b2cf7d29ffb5e1641a189ca119ace906"): {
+        "restrict-blocker": 13,
+    },
     ("smoke", "e0b314e82d71445c00ce948a23a114d1310218565f7ccf708c32c023fde103cb"): {
         "restrict-refund-rounding": 73,
     },
