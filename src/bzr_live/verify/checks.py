@@ -41,24 +41,19 @@ def _alias(bug_id: object, alias_of: Mapping[int, str]) -> str:
     return named or f"bug id {bug_id} (not named by this scenario)"
 
 
-def _same(declared: str, observed: object) -> bool:
-    """A declared scalar against the value `bzr bug view` returns for it.
+def _same(field: str, declared: str, observed: object) -> bool:
+    """Compare the scalar using its decoded `bzr bug view` type.
 
-    Four of the built-ins are not text on the wire (Bug in bzr src/types/bug.rs at
-    v0.11.0). `component` and `version` deserialize through
-    `deserialize_optional_string_list` and serialize back as arrays, and `estimated_time`,
-    like `remaining_time`, is an f64, so a scenario's "8" arrives as 8.0. Unwrapping a
-    one-element array and comparing numbers as numbers compares the value the scenario
-    declared; a genuinely different value still diverges.
+    bzr v0.11.0 src/types/bug.rs defines component/version as string arrays and
+    estimated_time/remaining_time as f64s. All other declared scalars are text.
     """
-    if isinstance(observed, list) and len(observed) == 1:
-        observed = observed[0]
-    if declared == observed:
-        return True
-    try:
-        return float(declared) == float(observed)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return False
+    if field in {"component", "version"}:
+        return (isinstance(observed, list) and len(observed) == 1
+                and isinstance(observed[0], str) and declared == observed[0])
+    if field in {"estimated_time", "remaining_time"}:
+        return (isinstance(observed, (int, float)) and not isinstance(observed, bool)
+                and float(declared) == observed)
+    return isinstance(observed, str) and declared == observed
 
 
 def _unverifiable(bug: ExpectedBug) -> list[Finding]:
@@ -69,7 +64,7 @@ def _unverifiable(bug: ExpectedBug) -> list[Finding]:
 def _scalars(bug: ExpectedBug, observed: Mapping[str, object]) -> list[Finding]:
     return [Finding("divergence", bug.alias, key, _detail(value, observed.get(key)))
             for key, value in bug.scalars.items()
-            if key not in bug.unasserted and not _same(value, observed.get(key))]
+            if key not in bug.unasserted and not _same(key, value, observed.get(key))]
 
 
 def _names(bug: ExpectedBug, observed: Mapping[str, object]) -> list[Finding]:
