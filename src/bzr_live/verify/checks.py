@@ -48,8 +48,7 @@ def _same(field: str, declared: str, observed: object) -> bool:
     estimated_time/remaining_time as f64s. All other declared scalars are text.
     """
     if field in {"component", "version"}:
-        return (isinstance(observed, list) and len(observed) == 1
-                and isinstance(observed[0], str) and declared == observed[0])
+        return isinstance(observed, list) and observed == [declared]
     if field in {"estimated_time", "remaining_time"}:
         return (isinstance(observed, (int, float)) and not isinstance(observed, bool)
                 and float(declared) == observed)
@@ -62,9 +61,16 @@ def _unverifiable(bug: ExpectedBug) -> list[Finding]:
 
 
 def _scalars(bug: ExpectedBug, observed: Mapping[str, object]) -> list[Finding]:
-    return [Finding("divergence", bug.alias, key, _detail(value, observed.get(key)))
-            for key, value in bug.scalars.items()
-            if key not in bug.unasserted and not _same(key, value, observed.get(key))]
+    findings = []
+    for field, declared in bug.scalars.items():
+        value = observed.get(field)
+        if field in bug.unasserted or _same(field, declared, value):
+            continue
+        detail = _detail(declared, value)
+        if _show(declared) == _show(value):
+            detail += f" (observed type {type(value).__name__})"
+        findings.append(Finding("divergence", bug.alias, field, detail))
+    return findings
 
 
 def _names(bug: ExpectedBug, observed: Mapping[str, object]) -> list[Finding]:
@@ -426,11 +432,14 @@ def _ordering(bug: ExpectedBug, records: list, observed_fields: Mapping[str, obj
             continue
         # Every CHAIN_FIELDS name is its own `bug view` key -- expected._SCALARS maps each
         # of the five to itself -- so the tail anchor needs no further translation.
-        ordered, reason = chain_order(seen, observed_fields.get(field))
+        current = observed_fields.get(field)
+        # A malformed scalar already diverges in check_fields; it cannot anchor history.
+        anchor = current if isinstance(current, str) else None
+        ordered, reason = chain_order(seen, anchor)
         wanted = [emails[change.actor] for change in declared]
         actual = [record["who"] for record in ordered or ()]
         in_order = reason is None and _subsequence(wanted, actual)
-        values = {observed_fields.get(field), *(change.value for change in declared)}
+        values = {anchor, *(change.value for change in declared)}
         if field == "resolution":
             # A duplicate marking writes this one undeclared, and a reopen can replace it.
             values.add("DUPLICATE")

@@ -157,6 +157,14 @@ class FieldCheckTest(unittest.TestCase):
                             self.assertEqual(self._check(bug=bug, **{field: control}), [])
                         self._assert_scalar_rejected(field, value, bug=bug)
 
+    def test_type_only_divergences_name_the_observed_type(self) -> None:
+        for field, value, shape in (("summary", [BUG_VIEW_1["summary"]], "list"),
+                                    ("component", "cart", "str"),
+                                    ("estimated_time", "8", "str")):
+            with self.subTest(field=field):
+                self.assertIn(f"observed type {shape}",
+                              self._only(**{field: value}).detail)
+
     def test_a_differing_status_names_the_declared_and_observed_value(self) -> None:
         bug = replace(self.bug, scalars={**self.bug.scalars, "status": "RESOLVED"})
         finding = self._only(bug=bug, status="CONFIRMED")
