@@ -3,11 +3,13 @@ from __future__ import annotations
 import hashlib
 import re
 import unittest
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
 from bzr_live.scenario import Reference, load_scenario
-from bzr_live.verify import Finding
+from bzr_live.verify import Finding, VerifyError
+from bzr_live.verify.acceptance import check as check_acceptance
 from bzr_live.verify.checks import (
     chain_order,
     check_attachments,
@@ -101,6 +103,67 @@ class FieldCheckTest(unittest.TestCase):
         # The bug's two unverifiable claims are exercised on their own below; clearing
         # them leaves the seven comparison groups as the only thing this case reports.
         self.assertEqual(self._check(bug=replace(self.bug, unverifiable=())), [])
+
+    def _assert_scalar_rejected(self, field, value, *, bug=None, drop=()):
+        findings = self._check(bug=bug, drop=drop, **{field: value})
+        self.assertEqual([(f.kind, f.subject, f.check) for f in findings],
+                         [("divergence", "cart-double-charge", field)])
+        with self.assertRaisesRegex(VerifyError, "divergences=1"):
+            check_acceptance((73, Counter(f.kind for f in findings)), 73)
+
+    def test_declared_text_requires_an_exact_string_after_decode(self) -> None:
+        for field, declared in self.bug.scalars.items():
+            if field in {"component", "version", "estimated_time", "remaining_time"}:
+                continue
+            for value in ([declared], [], [declared, declared], 8, 8.0, True, False, None,
+                          declared + " ", declared.swapcase()):
+                with self.subTest(field=field, value=value):
+                    self.assertEqual(self._check(), [])
+                    check_acceptance((73, Counter()), 73)
+                    self._assert_scalar_rejected(field, value)
+            with self.subTest(field=field, missing=True):
+                self._assert_scalar_rejected(field, None, drop=(field,))
+
+    def test_numeric_looking_text_is_not_compared_as_a_number(self) -> None:
+        # Legal text declarations can look numeric; no scenario file is changed.
+        for declared, invalid in (("8", (8, 8.0, "8.0", "08", " 8")),
+                                  ("1", (True,)), ("0", (False,))):
+            bug = replace(self.bug, scalars={**self.bug.scalars, "summary": declared})
+            for value in invalid:
+                with self.subTest(declared=declared, value=value):
+                    self.assertEqual(self._check(bug=bug, summary=declared), [])
+                    self._assert_scalar_rejected("summary", value, bug=bug)
+
+    def test_component_and_version_require_singleton_string_arrays(self) -> None:
+        for field in ("component", "version"):
+            declared = self.bug.scalars[field]
+            for value in (declared, [], [declared, declared], [8], [True], [None],
+                          8, True, None):
+                with self.subTest(field=field, value=value):
+                    self.assertEqual(self._check(), [])
+                    self._assert_scalar_rejected(field, value)
+            with self.subTest(field=field, missing=True):
+                self._assert_scalar_rejected(field, None, drop=(field,))
+
+    def test_hours_require_matching_numbers_excluding_booleans(self) -> None:
+        for field in ("estimated_time", "remaining_time"):
+            for declared, valid in (("8", (8, 8.0)), ("3.5", (3.5,)),
+                                    ("1", (1, 1.0)), ("0", (0, 0.0))):
+                bug = replace(self.bug, scalars={**self.bug.scalars, field: declared})
+                for value in (declared, [float(declared)], True, False, None, {},
+                              float(declared) + 1):
+                    with self.subTest(field=field, declared=declared, value=value):
+                        for control in valid:
+                            self.assertEqual(self._check(bug=bug, **{field: control}), [])
+                        self._assert_scalar_rejected(field, value, bug=bug)
+
+    def test_type_only_divergences_name_the_observed_type(self) -> None:
+        for field, value, shape in (("summary", [BUG_VIEW_1["summary"]], "list"),
+                                    ("component", "cart", "str"),
+                                    ("estimated_time", "8", "str")):
+            with self.subTest(field=field):
+                self.assertIn(f"observed type {shape}",
+                              self._only(**{field: value}).detail)
 
     def test_a_differing_status_names_the_declared_and_observed_value(self) -> None:
         bug = replace(self.bug, scalars={**self.bug.scalars, "status": "RESOLVED"})
@@ -607,7 +670,8 @@ class AssigneeResetTest(unittest.TestCase):
         bug = expected.bugs["cart-empty-crash"]
         records = [_record(f"2026-12-25T11:00:{second:02}Z", "developer", "assigned_to", old, new)
                    for second, (old, new) in enumerate(rows)]
-        observed = {**bug.scalars, "assigned_to": final}
+        observed = {**bug.scalars, "component": ["cart"], "version": ["checkout-v1"],
+                    "assigned_to": final}
         findings = [*check_fields(bug, observed, ALIAS_OF, expected.actor_emails),
                     *check_history(bug, records, observed, expected.actor_emails)]
         self.assertEqual({(f.kind, f.check) for f in findings}

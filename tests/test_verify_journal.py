@@ -6,8 +6,10 @@ import os
 import subprocess
 import tempfile
 import unittest
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from bzr_live.provision import KeyStore
 from bzr_live.provision.adapters import ProvisionError
@@ -22,12 +24,15 @@ from bzr_live.scenario import (
     load_scenario,
 )
 from bzr_live.verify import VerifyError
+from bzr_live.verify.acceptance import check as check_acceptance
 from bzr_live.verify.expected import (
     ExpectedAttachment,
     ExpectedBug,
     ExpectedComment,
     ExpectedScenario,
     fold,
+    link_edges,
+    reachable,
 )
 from bzr_live.verify.observed import (
     LINKS_MAX_DEPTH,
@@ -43,6 +48,10 @@ from bzr_live.verify.runner import (
     check_reader_keys,
     check_roles,
     resolve_ids,
+)
+
+from tests.test_verify_checks import (
+    ALIAS_OF, ATTACHMENTS_1, ATTACHMENT_BYTES, BUG_VIEW_1, COMMENTS_1, LINKS_1, SMOKE, WALK_1,
 )
 
 # Anchored to this file, not the CWD, matching tests/test_replay.py:32. The fixture
@@ -158,6 +167,75 @@ class _JournalFixture(unittest.TestCase):
         }
         for event in self.scenario.events:
             self._complete(event, resolved_ids=identities.get(event.name, ()))
+
+
+class ScalarVerifierTest(_JournalFixture):
+    """Decoded smoke observations through every verifier family and acceptance."""
+
+    def _report(self, field=None, value=None, *, omit_history=False):
+        scenario = load_scenario(SMOKE)
+        self.keys.store_actor_key("triager", "SECRET-KEY-triager")
+        # Constructed valid history, independently transcribed from smoke events.
+        rows = [
+            ("triager", "depends_on", "", "12"),
+            ("triager", "assigned_to", "triager@example.test", "developer@example.test"),
+            ("triager", "cc", "reporter@example.test", "triager@example.test"),
+            ("developer", "estimated_time", "0", "8"),
+            ("developer", "remaining_time", "0", "6"),
+            ("releaser", "target_milestone", "checkout-m1", "checkout-m2"),
+            ("releaser", "keywords", "regression", "perf"),
+            ("triager", "attachments.isobsolete", "0", "1"),
+            ("developer", "work_time", "0", "2.5"),
+            ("developer", "remaining_time", "6", "3.5"),
+            ("admin-ops", "cf_risk", "low", "high"),
+            ("admin-ops", "cf_subsystem", "", "cart, payment"),
+            ("admin-ops", "cf_tracker", "", "OPS-1042"),
+        ]
+        history = [{"when": f"2026-12-25T11:00:{index:02}Z",
+                    "who": f"{actor}@example.test", "field": key,
+                    "old_value": old, "new_value": new}
+                   for index, (actor, key, old, new) in enumerate(rows)
+                   if not (omit_history and key == field)]
+        context = ReplayContext(
+            scenario, self.keys, bzr_path="bzr", base_url="http://127.0.0.1:8080/",
+            workspace=self.workspace,
+            run=_FakeRun([(0, payload, None) for payload in (
+                BUG_VIEW_1, history, LINKS_1, WALK_1, COMMENTS_1,
+                ATTACHMENTS_1, ATTACHMENT_BYTES)]))
+        verifier = Verifier(scenario, context, self.store, str(SMOKE), self.keys)
+        reader = ServerReader(context, Reference("actor", "triager"))
+        observed = reader.bug(1, VIEW_FIELDS)
+        if field is not None:
+            observed[field] = value
+        edges = link_edges(verifier._expected.bugs)
+        with patch.object(reader, "bug", return_value=observed):
+            findings, executed = verifier._one_bug(
+                verifier._expected.bugs["cart-double-charge"], 1, reader, None,
+                ALIAS_OF, edges["cart-double-charge"], reachable(edges, "cart-double-charge"))
+        self.assertEqual(executed, 5)
+        return findings, (executed, Counter(f.kind for f in findings))
+
+    def test_invalid_history_anchors_reach_strict_acceptance(self):
+        for field in ("assigned_to", "target_milestone"):
+            for value in ([BUG_VIEW_1[field]], 8, True, False, None, {}):
+                with self.subTest(field=field, value=value):
+                    findings, control = self._report()
+                    self.assertEqual(findings, [])
+                    check_acceptance(control, 5)
+                    try:
+                        findings, report = self._report(field, value)
+                    except TypeError as exc:
+                        self.fail(f"verifier crashed instead of reporting {field}: {exc}")
+                    self.assertEqual([(f.kind, f.subject, f.check) for f in findings],
+                                     [("divergence", "cart-double-charge", field)])
+                    with self.assertRaisesRegex(VerifyError, "divergences=1"):
+                        check_acceptance(report, 5)
+
+    def test_invalid_anchor_still_checks_history_attribution(self):
+        findings, report = self._report("assigned_to", ["developer@example.test"],
+                                        omit_history=True)
+        self.assertEqual(report, (5, Counter(divergence=2)))
+        self.assertTrue(any("observed 0 of 1 records" in f.detail for f in findings))
 
 
 class ResolveIdsTest(_JournalFixture):
