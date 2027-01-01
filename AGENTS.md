@@ -8,6 +8,10 @@ A disposable, repeatable local Bugzilla test fixture: a pinned Bugzilla + MariaD
 Docker Compose stack plus Python tooling that populates it from versioned scenario
 definitions so `bzr` (the Bugzilla CLI) can be exercised against live, realistic data.
 
+## Project goal
+
+See [the project goal](PROJECT_GOAL.md).
+
 ## Project scope: temporary test fixture, not a production server
 
 This is the single most important constraint in this repository, and past work has
